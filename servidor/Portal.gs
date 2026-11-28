@@ -533,7 +533,28 @@ function solState_(d, u) {
     const cur = read_('Solicitudes').find(x => x.id === d.id);
     if (!cur) fail_('Solicitud no encontrada.');
     if (estado === 'Hecha') { solDoneCore_(cur, u); update_('Solicitudes', cur); return solAdmin_(cur); }
+    const diaAntes = dd_(cur.dia), estabaProgramada = cur.estado === 'Programada';
     cur.estado = estado; cur.actualizado = iso_();
+    if (estado === 'Programada' && estabaProgramada && diaAntes && dayOk_(d.dia) && dayOk_(d.dia) !== diaAntes) {
+      const dia = dayOk_(d.dia);
+      cur.dia = dia; cur.actualizado = iso_();
+      cur.chat = (cur.chat || []).concat([{ at: iso_(), de: 'sistema', texto: 'Cita cambiada del ' + diaAntes.split('-').reverse().join('/') + ' al ' + dia.split('-').reverse().join('/') + '.' }]);
+      cur.evento = calService_(cur.evento, dia, cur);
+      if (d.avisar !== false) pmail_(cur.email, 'Cambio de día · ' + dia.split('-').reverse().join('/'), 'Hemos cambiado el día de tu servicio', ['Hola, ' + esc_(cur.nombre.split(' ')[0]) + ':', 'Tu servicio pasa del ' + diaAntes.split('-').reverse().join('/') + ' al <b>' + dia.split('-').reverse().join('/') + '</b> · ' + esc_(P_PLACES[Number(cur.sel && cur.sel.w)] || '') + '.', 'Si este día no te viene bien, contéstanos desde tu enlace o por WhatsApp.'], 'Ver mi solicitud', clientUrl_() + '#s=' + cur.token, 'Cambio de día');
+      if (cur.contacto) { const c = read_('Contactos').find(x => x.id === cur.contacto); if (c && ['Ganado', 'Perdido', 'Archivado'].indexOf(c.fase) < 0) { c.proxAccion = 'Servicio programado ' + dia.split('-').reverse().join('/'); c.proxFecha = dia; c.actualizado = iso_(); update_('Contactos', c); } }
+      update_('Solicitudes', cur);
+      return solAdmin_(cur);
+    }
+    if (estado === 'Cancelada' && cur.evento) {
+      try { const cal = cal_(), ev = cal ? cal.getEventById(cur.evento) : null; if (ev) ev.deleteEvent(); } catch (e) { console.error(e); }
+      cur.evento = '';
+    }
+    if (estado === 'Cancelada') {
+      const motivo = clean_(d.motivo, 200);
+      cur.chat = (cur.chat || []).concat([{ at: iso_(), de: 'sistema', texto: 'Cita cancelada' + (diaAntes ? ' (era el ' + diaAntes.split('-').reverse().join('/') + ')' : '') + (motivo ? ': ' + motivo : '') + '.' }]);
+      if (d.avisar) pmail_(cur.email, 'Servicio cancelado · ' + cur.numero, 'Tu cita queda cancelada', ['Hola, ' + esc_(cur.nombre.split(' ')[0]) + ':', 'Hemos cancelado tu cita' + (diaAntes ? ' del <b>' + diaAntes.split('-').reverse().join('/') + '</b>' : '') + '.' + (motivo ? ' ' + esc_(motivo) : ''), 'Cuando quieras retomarla, escríbenos desde tu enlace o por WhatsApp y buscamos otro día.'], 'Ver mi solicitud', clientUrl_() + '#s=' + cur.token, 'Cita cancelada');
+      cur.dia = '';
+    }
     if (estado === 'Programada') {
       const dia = dayOk_(d.dia) || dd_(cur.propuesto);
       if (!dia) fail_('Indica el día.');
@@ -979,6 +1000,7 @@ function giftCode_(all) {
 }
 function valeEstado_(m) {
   if (m.activo === false) return 'Anulado';
+  if (m.estado === 'Pendiente de pago') return 'Pendiente de pago';
   if (Number(m.saldo) <= 0.004) return 'Usado';
   if (m.caduca && dd_(m.caduca) < day_()) return 'Caducado';
   return m.cuenta || m.cliente || m.usuario ? 'Asignado' : 'Sin usar';
@@ -1205,10 +1227,11 @@ function cBonoAviso_(d, u, req) {
 function walletPago_(d, u) {
   admin_(u);
   return locked_(() => {
-    const m = read_('Monedero').find(x => x.id === d.id && x.tipo === 'bono');
-    if (!m) fail_('Bono no encontrado.');
+    const m = read_('Monedero').find(x => x.id === d.id && (x.tipo === 'bono' || (x.tipo === 'regalo' && x.estado === 'Pendiente de pago')));
+    if (!m) fail_('Bono o tarjeta no encontrado.');
     const imp = money_(d.importe);
     if (!(imp > 0)) fail_('Indica el importe recibido.');
+    if (m.tipo === 'regalo') return regaloPago_(m, imp, d);
     m.pagado = r2_((Number(m.pagado) || 0) + imp);
     m.movs = (m.movs || []).concat([{ at: iso_(), texto: 'Pago recibido (' + (clean_(d.metodo, 20) || 'Bizum') + ')' + (clean_(d.nota, 120) ? ' · ' + clean_(d.nota, 120) : ''), imp: imp }]);
     if (m.estado === 'Pendiente de pago' && m.pagado + 0.01 >= r2_(Number(m.total) / 2)) {
@@ -1288,7 +1311,7 @@ function atender_(d, u) {
     nuevas: sols.filter(s => s.estado === 'Recibida').map(mini),
     mensajes: sols.filter(s => ['Hecha', 'Rechazada', 'Cancelada'].indexOf(s.estado) < 0 && (s.chat || []).length && s.chat[s.chat.length - 1].de === 'cliente').map(mini),
     programadas: sols.filter(s => s.estado === 'Programada' && !s.servicio && dd_(s.dia) && dd_(s.dia) <= shift_(hoy, 1)).map(mini),
-    bonos: read_('Monedero').filter(m => m.tipo === 'bono' && m.activo !== false && m.estado === 'Pendiente de pago').map(m => ({ id: m.id, ref: m.ref, nombre: m.nombre, total: Number(m.total) || 0, email: m.email })),
+    bonos: read_('Monedero').filter(m => (m.tipo === 'bono' || m.tipo === 'regalo') && m.activo !== false && m.estado === 'Pendiente de pago').map(m => ({ id: m.id, ref: m.ref, nombre: m.tipo === 'regalo' ? 'Tarjeta regalo · ' + ((m.comp && m.comp.comprador) || m.email) : m.nombre, total: Number(m.total) || 0, email: m.email })),
     sinSolicitud: sinSol,
     nuevosHoy: cs.filter(c => day_(c.creado) === hoy && !c.cliente).map(c => ({ id: c.id, nombre: c.nombre, origen: c.origen, telefono: c.telefono }))
   };
@@ -1549,4 +1572,135 @@ function quotesAuto_() {
   });
   if (!cerrar.length) return;
   locked_(() => { read_('Presupuestos').filter(p => cerrar.some(x => x.id === p.id) && p.estado === 'Enviado').forEach(p => { p.estado = 'Aceptado'; update_('Presupuestos', p); }); });
+}
+
+
+/* ================================================================== */
+/* v4.3.0 · Tarjeta regalo pedida desde la web, y limpieza de pruebas  */
+/* La tarjeta entra «Pendiente de pago»; al registrar el pago se crea  */
+/* su código VR y se envía por correo. Igual que los bonos.            */
+/* ================================================================== */
+
+const REGALO_IMPORTES = [50, 100, 150, 200, 250, 300, 500];
+const REGALO_TIPOS = { esencial: 'Esencial', completa: 'Completa', premium: 'Premium', libre: 'Importe libre' };
+Object.assign(PORTAL_OPEN, { pRegalo: 1 });
+Object.assign(PORTAL_ACTIONS, { pRegalo: pRegalo_, solDelete: solDelete_, contactDelete: contactDelete_ });
+
+/** Pedido de tarjeta regalo desde la web (sin cuenta). */
+function pRegalo_(d) {
+  const dev = clean_(d.device, 64);
+  throttle_('regalo:' + dev, 4);
+  throttle_('regalo:all', 60);
+  const nombre = clean_(d.nombre, 80), tel = clean_(d.telefono, 30), email = clean_(d.email, 120).toLowerCase();
+  if (!nombre) fail_('Escribe tu nombre.');
+  if (norm_(tel).length < 9) fail_('Escribe un teléfono válido.');
+  if (!mailOk_(email)) fail_('Escribe un correo válido: ahí te llegan los datos de pago y el código.');
+  if (!d.privacidad) fail_('Acepta la política de privacidad para continuar.');
+  const imp = Number(d.importe);
+  if (REGALO_IMPORTES.indexOf(imp) < 0) fail_('Importe no válido.');
+  const tipo = REGALO_TIPOS[d.tipo] ? d.tipo : 'libre';
+  const formato = d.formato === 'impresa' && tipo !== 'libre' ? 'impresa' : 'digital';
+  const emailPara = clean_(d.emailPara, 120).toLowerCase();
+  if (emailPara && !mailOk_(emailPara)) fail_('El correo de quien la recibe no es válido. Déjalo vacío si prefieres dársela tú.');
+  const o = origen_(d);
+  return locked_(() => {
+    const all = read_('Monedero'), y = new Date().getFullYear();
+    let max = 0;
+    all.forEach(m => { const x = String(m.ref || '').match(/^TR(\d{4})-(\d+)$/); if (x && Number(x[1]) === y) max = Math.max(max, Number(x[2])); });
+    const ref = 'TR' + y + '-' + ('00' + (max + 1)).slice(-3);
+    const comp = { comprador: nombre, telefono: tel, tipo: REGALO_TIPOS[tipo], formato: formato, dedicatoria: clean_(d.dedicatoria, 140), emailPara: emailPara, procedencia: o.texto };
+    const resumen = 'Tarjeta regalo ' + comp.tipo + ' de ' + eurP_(imp) + ' (' + (formato === 'impresa' ? 'impresa en caja regalo' : 'digital') + ')';
+    const m = { id: 'w-' + uid_().slice(0, 8), tipo: 'regalo', cliente: '', cuenta: '', nombre: 'Vale regalo', codigo: '', visitas: 0, usadas: 0, saldo: 0, inicial: 0, caduca: '',
+      para: clean_(d.para, 120), de: clean_(d.de, 120), email: email, notas: [comp.dedicatoria && 'Dedicatoria: «' + comp.dedicatoria + '»', 'Formato: ' + formato, 'Tel. ' + tel].filter(Boolean).join(' · '),
+      movs: [{ at: iso_(), texto: 'Pedida desde la web por ' + nombre + ': ' + resumen }], creado: iso_(), activo: true, usuario: '', total: imp, pagado: 0, ref: ref, matricula: '', comp: comp, estado: 'Pendiente de pago' };
+    const acc = read_('Cuentas').find(a => a.email === email && a.activo !== false);
+    if (acc) { m.cuenta = acc.id; m.cliente = acc.cliente || ''; }
+    insert_('Monedero', m);
+    const detalle = resumen + (m.para ? '\nPara: ' + m.para : '') + (m.de ? '\nDe: ' + m.de : '') + (comp.dedicatoria ? '\nDedicatoria: «' + comp.dedicatoria + '»' : '') + (emailPara ? '\nEnviar el código también a: ' + emailPara : '') + '\n' + o.texto;
+    regaloCrm_(nombre, tel, email, ref, imp, detalle, o, d.ofertas);
+    const pi = pagoInfo_();
+    pmail_(email, 'Tu tarjeta regalo · ' + ref, 'Hemos recibido tu pedido', ['Hola, ' + esc_(nombre.split(' ')[0]) + ':', 'Gracias por regalar Efecto Mariposa. Tu pedido: <b>' + esc_(resumen) + '</b>' + (m.para ? ' para ' + esc_(m.para) : '') + '.',
+      'Para activarla, haz el pago de <b>' + eurP_(imp) + '</b>' + (pi.bizum ? ' por Bizum al <b>' + esc_(pi.bizum) + '</b>' : '') + (pi.iban ? (pi.bizum ? ' o' : '') + ' por transferencia a <b>' + esc_(pi.iban) + '</b> (' + esc_(pi.titular) + ')' : '') + ', con el concepto <b>' + ref + '</b>.',
+      'En cuanto lo recibamos te enviamos el código de la tarjeta' + (formato === 'impresa' ? ' y te avisamos para entregarte la tarjeta impresa en su caja regalo' : '') + '. Es válida 12 meses desde ese momento.'], '', '', 'Tarjeta regalo');
+    pmail_(ownerMail_(), '🎁 Tarjeta regalo pedida · ' + nombre + ' · ' + ref, 'Tarjeta regalo pedida desde la web', ['<b>' + esc_(nombre) + '</b> · ' + esc_(tel) + ' · ' + esc_(email), esc_(detalle).replace(/\n/g, '<br>'), 'Cuando te llegue el pago, entra en <b>Bonos y ofertas</b> y pulsa <b>Registrar pago</b>: se crea el código y se le envía solo.'], 'Abrir Bonos y ofertas', APP.appUrl + '#/monedero', 'Tarjeta regalo');
+    return { ref: ref, total: imp };
+  });
+}
+/** Anota el pedido de tarjeta en el CRM: en la ficha si ya es cliente, si no como prospecto. */
+function regaloCrm_(nombre, tel, email, ref, imp, detalle, o, ofertas) {
+  const nota = note_(null, 'Pide la tarjeta regalo ' + ref + ' desde la web (pendiente de pago).\n' + detalle, 'Nota');
+  const cl = read_('Clientes').find(c => (norm_(tel) && norm_(c.telefono) === norm_(tel)) || emailsOf_(c).indexOf(email) >= 0);
+  if (cl) { cl.crm = cl.crm || {}; cl.crm.notas = (cl.crm.notas || []).concat([nota]); cl.crm.proxFecha = day_(); cl.crm.proxAccion = 'Cobrar tarjeta regalo ' + ref; update_('Clientes', cl); return; }
+  let c = read_('Contactos').find(x => !x.cliente && ((norm_(tel) && norm_(x.telefono) === norm_(tel)) || (x.email && String(x.email).toLowerCase() === email)));
+  if (c) {
+    c.notas = (c.notas || []).concat([nota]); c.proxAccion = 'Cobrar tarjeta regalo ' + ref; c.proxFecha = day_(); c.actualizado = iso_();
+    if (['Perdido', 'Archivado'].indexOf(c.fase) >= 0 || !c.fase) c.fase = 'Nuevo';
+    update_('Contactos', c);
+  } else {
+    c = { id: 'p-' + uid_().slice(0, 8), nombre: nombre, tipo: 'Particular', contacto: '', telefono: tel, email: email, vehiculo: '', ubicacion: '', fase: 'Nuevo', prioridad: 'A', proxAccion: 'Cobrar tarjeta regalo ' + ref, proxFecha: day_(), origen: o.etiqueta, colaborador: o.colabId, importe: r2_(imp / 1.21), notas: [nota], revisar: false, cliente: '', evento: '', carpeta: '', creado: iso_(), actualizado: iso_(), ref: 'regalo:' + ref };
+    insert_('Contactos', c);
+  }
+}
+/** Pago de una tarjeta pedida desde la web: con el importe completo se crea el código y se envía. */
+function regaloPago_(m, imp, d) {
+  m.pagado = r2_((Number(m.pagado) || 0) + imp);
+  m.movs = (m.movs || []).concat([{ at: iso_(), texto: 'Pago recibido (' + (clean_(d.metodo, 20) || 'Bizum') + ')' + (clean_(d.nota, 120) ? ' · ' + clean_(d.nota, 120) : ''), imp: imp }]);
+  if (m.pagado + 0.01 >= Number(m.total)) {
+    const all = read_('Monedero'), comp = m.comp || {};
+    m.codigo = giftCode_(all); m.saldo = Number(m.total); m.inicial = Number(m.total); m.estado = 'Activo';
+    const c = new Date(); c.setFullYear(c.getFullYear() + 1); m.caduca = Utilities.formatDate(c, APP.zona, 'yyyy-MM-dd');
+    m.movs.push({ at: iso_(), texto: 'Tarjeta activada · código ' + m.codigo + ' · válida hasta ' + m.caduca.split('-').reverse().join('/'), imp: Number(m.total) });
+    const hasta = m.caduca.split('-').reverse().join('/');
+    const lineas = (saludo) => [saludo, (m.de ? esc_(m.de) + ' te regala' : 'Tienes') + ' una tarjeta de <b>' + eurP_(m.total) + '</b> para la limpieza de tu autocaravana, camper, caravana o coche.' + (comp.dedicatoria ? '<br><i>«' + esc_(comp.dedicatoria) + '»</i>' : ''), 'Código: <b style="font-size:20px;letter-spacing:2px">' + m.codigo + '</b>', 'Escríbelo al pedir el presupuesto en efectomariposaclean.es o guárdalo en tu área de cliente (Monedero). Válida hasta el ' + hasta + '.'];
+    pmail_(m.email, '🎁 Tu tarjeta regalo ya está activa · ' + m.codigo, 'Pago recibido: aquí tienes el código', ['Hola, ' + esc_(String(comp.comprador || '').split(' ')[0]) + ':', 'Hemos recibido el pago de la tarjeta ' + esc_(m.ref) + '. ¡Gracias!', 'Este es el código para ' + (m.para ? esc_(m.para) : 'la persona a la que se la regalas') + ': <b style="font-size:20px;letter-spacing:2px">' + m.codigo + '</b>', comp.formato === 'impresa' ? 'Te escribimos para entregarte la tarjeta impresa en su caja regalo.' : 'Puedes reenviarle este correo o darle el código como prefieras.' + (comp.emailPara ? ' También se lo hemos enviado a ' + esc_(comp.emailPara) + '.' : ''), 'Válida hasta el ' + hasta + '.'], 'Ir a la web', 'https://www.efectomariposaclean.es/', 'Tarjeta regalo');
+    if (comp.emailPara && mailOk_(comp.emailPara)) pmail_(comp.emailPara, '🎁 Tienes una tarjeta regalo de Efecto Mariposa', '¡Te han regalado una limpieza!', lineas(m.para ? 'Hola, ' + esc_(m.para) + ':' : 'Hola:'), 'Usar mi tarjeta', clientUrl_(), 'Tarjeta regalo');
+  }
+  update_('Monedero', m);
+  return walletOut_(m);
+}
+
+/** Borra una solicitud de prueba (sin servicio empezado) y lo que se creó con ella. */
+function solDelete_(d, u) {
+  admin_(u);
+  return locked_(() => {
+    const s = read_('Solicitudes').find(x => x.id === d.id);
+    if (!s) fail_('Solicitud no encontrada.');
+    if (s.servicio) fail_('Esta solicitud ya tiene un servicio empezado: no se puede borrar.');
+    solPurge_(s);
+    return { borrado: true };
+  });
+}
+function solPurge_(s) {
+  try { const cal = cal_(), ev = s.evento && cal ? cal.getEventById(s.evento) : null; if (ev) ev.deleteEvent(); } catch (e) {}
+  (s.fotos || []).forEach(f => { [f.archivo, f.mini].forEach(id => { if (id) try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }); });
+  if (s.vehiculoId) {
+    const v = read_('Vehiculos').find(x => x.id === s.vehiculoId);
+    const otros = read_('Solicitudes').some(x => x.id !== s.id && x.vehiculoId === s.vehiculoId) || read_('Monedero').some(m => String(m.matricula || '').indexOf(v ? v.matricula || '¬' : '¬') >= 0);
+    if (v && !v.cliente && !otros) { const sv = sheet_('Vehiculos'), r = findRow_(sv, v.id); if (r) { sv.deleteRow(r); bump_('Vehiculos'); } }
+  }
+  if (s.vale && s.vale.codigo) {
+    const vm = valeFind_(s.vale.codigo);
+    if (vm && vm.usuario === s.email && !read_('Solicitudes').some(x => x.id !== s.id && x.vale && x.vale.codigo === vm.codigo)) { vm.usuario = ''; vm.movs = (vm.movs || []).concat([{ at: iso_(), texto: 'Liberado al borrar la solicitud de prueba ' + s.numero }]); update_('Monedero', vm); }
+  }
+  const sh = sheet_('Solicitudes'), r = findRow_(sh, s.id);
+  if (r) { sh.deleteRow(r); bump_('Solicitudes'); }
+}
+/** Borra un prospecto de prueba con sus solicitudes, presupuestos y avisos de agenda. */
+function contactDelete_(d, u) {
+  admin_(u);
+  return locked_(() => {
+    const c = read_('Contactos').find(x => x.id === d.id);
+    if (!c) fail_('Prospecto no encontrado.');
+    if (c.cliente) fail_('Ya es cliente: bórralo desde su ficha de cliente.');
+    const sols = read_('Solicitudes').filter(s => s.contacto === c.id);
+    if (sols.some(s => s.servicio)) fail_('Tiene un servicio empezado: no se puede borrar.');
+    sols.forEach(solPurge_);
+    read_('Presupuestos').filter(p => p.contacto === c.id && !p.cliente).forEach(p => { if (p.archivo) try { DriveApp.getFileById(p.archivo).setTrashed(true); } catch (e) {} const sp = sheet_('Presupuestos'), r = findRow_(sp, p.id); if (r) { sp.deleteRow(r); bump_('Presupuestos'); } });
+    read_('Vehiculos').filter(v => v.contacto === c.id && !v.cliente && !v.cuenta).forEach(v => { const sv = sheet_('Vehiculos'), r = findRow_(sv, v.id); if (r) { sv.deleteRow(r); bump_('Vehiculos'); } });
+    read_('Cuentas').filter(a => a.contacto === c.id).forEach(a => { a.contacto = ''; update_('Cuentas', a); });
+    try { const cal = cal_(), ev = c.evento && cal ? cal.getEventById(c.evento) : null; if (ev) ev.deleteEvent(); } catch (e) {}
+    const sh = sheet_('Contactos'), r = findRow_(sh, c.id);
+    if (r) { sh.deleteRow(r); bump_('Contactos'); }
+    return { borrado: true, solicitudes: sols.length };
+  });
 }
