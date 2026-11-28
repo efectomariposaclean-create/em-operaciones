@@ -545,6 +545,13 @@ function solState_(d, u) {
       update_('Solicitudes', cur);
       return solAdmin_(cur);
     }
+    if (estado === 'Aceptada' && estabaProgramada) {   // «Dejar pendiente»: se quita la cita y vuelve a «confirmar día»
+      if (cur.evento) { try { const cal = cal_(), ev = cal ? cal.getEventById(cur.evento) : null; if (ev) ev.deleteEvent(); } catch (e) { console.error(e); } cur.evento = ''; }
+      cur.chat = (cur.chat || []).concat([{ at: iso_(), de: 'sistema', texto: 'Cita del ' + (diaAntes ? diaAntes.split('-').reverse().join('/') : '—') + ' sin fecha por ahora: queda pendiente de confirmar día' + (clean_(d.motivo, 200) ? ' (' + clean_(d.motivo, 200) + ')' : '') + '.' }]);
+      cur.propuesto = ''; cur.dia = '';
+      update_('Solicitudes', cur);
+      return solAdmin_(cur);
+    }
     if (estado === 'Cancelada' && cur.evento) {
       try { const cal = cal_(), ev = cal ? cal.getEventById(cur.evento) : null; if (ev) ev.deleteEvent(); } catch (e) { console.error(e); }
       cur.evento = '';
@@ -1304,7 +1311,8 @@ function atender_(d, u) {
   const sols = read_('Solicitudes'), accs = read_('Cuentas'), cs = read_('Contactos'), hoy = day_(), now = Date.now();
   const mini = s => ({ id: s.id, numero: s.numero, nombre: s.nombre, resumen: s.resumen, total: s.total, propuesto: dd_(s.propuesto), dia: dd_(s.dia), fecha: s.fecha });
   const conSol = {}; sols.forEach(s => { if (s.cuenta) conSol[s.cuenta] = 1; if (s.email) conSol[s.email] = 1; });
-  const sinSol = accs.filter(a => a.activo !== false && !a.cliente && !conSol[a.id] && !conSol[a.email] && now - Date.parse(a.creado) > 864e5 && now - Date.parse(a.creado) < 14 * 864e5)
+  const cerradoC = {}; cs.forEach(c => { if (['Perdido', 'Archivado'].indexOf(c.fase) >= 0) cerradoC[c.id] = 1; });
+  const sinSol = accs.filter(a => a.activo !== false && !a.cliente && !cerradoC[a.contacto] && !conSol[a.id] && !conSol[a.email] && now - Date.parse(a.creado) > 864e5 && now - Date.parse(a.creado) < 14 * 864e5)
     .map(a => { const c = cs.find(x => x.id === a.contacto); return { cuenta: a.id, nombre: a.nombre, telefono: a.telefono, email: a.email, contacto: a.contacto || '', creado: a.creado, ayuda: a.ayuda || '', cerrado: c && ['Perdido', 'Archivado', 'Ganado'].indexOf(c.fase) >= 0 }; }).filter(x => !x.cerrado);
   return {
     aceptadas: sols.filter(s => s.estado === 'Aceptada').map(mini),
@@ -1313,7 +1321,7 @@ function atender_(d, u) {
     programadas: sols.filter(s => s.estado === 'Programada' && !s.servicio && dd_(s.dia) && dd_(s.dia) <= shift_(hoy, 1)).map(mini),
     bonos: read_('Monedero').filter(m => (m.tipo === 'bono' || m.tipo === 'regalo') && m.activo !== false && m.estado === 'Pendiente de pago').map(m => ({ id: m.id, ref: m.ref, nombre: m.tipo === 'regalo' ? 'Tarjeta regalo · ' + ((m.comp && m.comp.comprador) || m.email) : m.nombre, total: Number(m.total) || 0, email: m.email })),
     sinSolicitud: sinSol,
-    nuevosHoy: cs.filter(c => day_(c.creado) === hoy && !c.cliente).map(c => ({ id: c.id, nombre: c.nombre, origen: c.origen, telefono: c.telefono }))
+    nuevosHoy: cs.filter(c => day_(c.creado) === hoy && !c.cliente && ['Perdido', 'Archivado'].indexOf(c.fase) < 0).map(c => ({ id: c.id, nombre: c.nombre, origen: c.origen, telefono: c.telefono }))
   };
 }
 
@@ -1541,17 +1549,67 @@ function colabLiquidar_(d, u) {
 /* Borrar clientes de prueba                                           */
 /* ------------------------------------------------------------------ */
 
+function delRow_(name, id) { const sh = sheet_(name), r = findRow_(sh, id); if (r) { sh.deleteRow(r); bump_(name); return true; } return false; }
+function trash_(id) { if (id) try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
+/** Todo lo que cuelga de un cliente (para «Eliminar cliente»). Las facturas nunca se tocan. */
+function clientTodo_(c) {
+  const accs = read_('Cuentas').filter(a => a.cliente === c.id || a.colab === c.id);
+  const accIds = accs.map(a => a.id);
+  const cons = read_('Contactos').filter(x => x.cliente === c.id);
+  const conIds = cons.map(x => x.id);
+  const servs = read_('Servicios').filter(x => x.cliente === c.id);
+  const sIds = {}; servs.forEach(x => sIds[x.id] = 1);
+  return {
+    accs: accs, cons: cons, servs: servs,
+    sols: read_('Solicitudes').filter(x => x.cliente === c.id || (x.contacto && conIds.indexOf(x.contacto) >= 0) || (x.cuenta && accIds.indexOf(x.cuenta) >= 0)),
+    quotes: read_('Presupuestos').filter(x => x.cliente === c.id || (x.contacto && conIds.indexOf(x.contacto) >= 0)),
+    albs: read_('Albaranes').filter(x => x.cliente === c.id),
+    fotos: read_('Fotos').filter(x => sIds[x.servicio]),
+    incs: read_('Incidencias').filter(x => sIds[x.servicio]),
+    tiempos: read_('Tiempos').filter(x => sIds[x.servicio]),
+    wallet: read_('Monedero').filter(x => x.cliente === c.id || (x.cuenta && accIds.indexOf(x.cuenta) >= 0)),
+    vehs: read_('Vehiculos').filter(x => x.cliente === c.id || (x.cuenta && accIds.indexOf(x.cuenta) >= 0) || (x.contacto && conIds.indexOf(x.contacto) >= 0)),
+    users: read_('Usuarios').filter(w => w.rol === 'cliente' && (w.acceso || []).length === 1 && w.acceso[0] === c.id),
+    coms: read_('Comisiones').filter(x => (x.colaborador === c.id || x.cliente === c.id) && x.estado !== 'Liquidada'),
+    facturas: read_('Facturas').filter(f => f.cliente === c.id).length
+  };
+}
 function clientDelete_(d, u) {
   admin_(u);
+  const c0 = read_('Clientes').find(x => x.id === d.id);
+  if (!c0) fail_('Cliente no encontrado.');
+  const t0 = clientTodo_(c0);
+  const resumen = { servicios: t0.servs.length, solicitudes: t0.sols.length, presupuestos: t0.quotes.length, albaranes: t0.albs.length, fotos: t0.fotos.length, incidencias: t0.incs.length, bonosVales: t0.wallet.length, vehiculos: t0.vehs.length, cuentas: t0.accs.length, prospectos: t0.cons.length, accesosEmpresa: t0.users.length, comisiones: t0.coms.length, facturas: t0.facturas };
+  if (d.ver) return { nombre: c0.nombre, resumen: resumen };
+  if (String(d.confirmar || '').trim().toUpperCase() !== 'BORRAR') fail_('Escribe BORRAR para confirmar.');
   return locked_(() => {
     const c = read_('Clientes').find(x => x.id === d.id);
     if (!c) fail_('Cliente no encontrado.');
-    if (read_('Facturas').some(f => f.cliente === c.id && f.estado !== 'Anulada')) fail_('Tiene facturas: por ley no se puede borrar. Puedes desactivarlo en «Datos».');
-    if (read_('Servicios').some(s => s.cliente === c.id)) { c.activo = false; update_('Clientes', c); return { desactivado: true }; }
-    const sh = sheet_('Clientes'); sh.deleteRow(findRow_(sh, c.id)); bump_('Clientes');
-    read_('Cuentas').filter(a => a.cliente === c.id).forEach(a => { a.cliente = ''; update_('Cuentas', a); });
-    read_('Contactos').filter(x => x.cliente === c.id).forEach(x => { x.cliente = ''; update_('Contactos', x); });
-    return { borrado: true };
+    const t = clientTodo_(c);
+    t.sols.forEach(x => { if (x.servicio) x.servicio = ''; solPurge_(x); });
+    t.fotos.forEach(f => { trash_(f.archivo); trash_(f.mini); delRow_('Fotos', f.id); });
+    t.incs.forEach(x => delRow_('Incidencias', x.id));
+    t.tiempos.forEach(x => delRow_('Tiempos', x.id));
+    t.servs.forEach(x => delRow_('Servicios', x.id));
+    t.albs.forEach(x => { trash_(x.archivo); delRow_('Albaranes', x.id); });
+    t.quotes.forEach(x => { trash_(x.archivo); delRow_('Presupuestos', x.id); });
+    t.wallet.forEach(x => delRow_('Monedero', x.id));
+    read_('Vehiculos').filter(v => t.vehs.some(y => y.id === v.id)).forEach(v => delRow_('Vehiculos', v.id));
+    t.coms.forEach(x => delRow_('Comisiones', x.id));
+    t.users.forEach(w => delRow_('Usuarios', w.id));
+    t.cons.forEach(x => { try { const cal = cal_(), ev = x.evento && cal ? cal.getEventById(x.evento) : null; if (ev) ev.deleteEvent(); } catch (e) {} delRow_('Contactos', x.id); });
+    t.accs.forEach(a => {
+      if (a.cliente === c.id || a.tipo === 'colaborador') delRow_('Cuentas', a.id);
+      else { a.colab = ''; update_('Cuentas', a); }
+    });
+    read_('Clientes').filter(x => x.colaborador === c.id).forEach(x => { x.colaborador = ''; x.colabDesde = ''; update_('Clientes', x); });
+    if (t.facturas) {   // las facturas se guardan siempre (obligación legal): la ficha queda oculta solo para ellas
+      c.activo = false; c.colab = null; c.crm = { notas: [], proxFecha: '', proxAccion: '' };
+      update_('Clientes', c);
+      return { borrado: false, ocultado: true, facturas: t.facturas, resumen: resumen };
+    }
+    delRow_('Clientes', c.id);
+    return { borrado: true, resumen: resumen };
   });
 }
 
@@ -1697,7 +1755,7 @@ function contactDelete_(d, u) {
     sols.forEach(solPurge_);
     read_('Presupuestos').filter(p => p.contacto === c.id && !p.cliente).forEach(p => { if (p.archivo) try { DriveApp.getFileById(p.archivo).setTrashed(true); } catch (e) {} const sp = sheet_('Presupuestos'), r = findRow_(sp, p.id); if (r) { sp.deleteRow(r); bump_('Presupuestos'); } });
     read_('Vehiculos').filter(v => v.contacto === c.id && !v.cliente && !v.cuenta).forEach(v => { const sv = sheet_('Vehiculos'), r = findRow_(sv, v.id); if (r) { sv.deleteRow(r); bump_('Vehiculos'); } });
-    read_('Cuentas').filter(a => a.contacto === c.id).forEach(a => { a.contacto = ''; update_('Cuentas', a); });
+    read_('Cuentas').filter(a => a.contacto === c.id).forEach(a => { if (!a.cliente && !a.usuario && !a.colab) delRow_('Cuentas', a.id); else { a.contacto = ''; update_('Cuentas', a); } });
     try { const cal = cal_(), ev = c.evento && cal ? cal.getEventById(c.evento) : null; if (ev) ev.deleteEvent(); } catch (e) {}
     const sh = sheet_('Contactos'), r = findRow_(sh, c.id);
     if (r) { sh.deleteRow(r); bump_('Contactos'); }

@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.3.0';
+const VERSION = '4.4.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -564,7 +564,7 @@ VIEWS.inicio = function () {
       ? '<div class="sec"><h2>En curso</h2><a class="link" href="#/servicios">Ver todo</a></div>' + (open.length ? '<div class="cols">' + open.sort(byUpdated).map(svcCard).join('') + '</div>' : empty('rv', 'No hay vehículos en curso', 'Cuando alguien registre un servicio aparecerá aquí.'))
       : '<div class="sec"><h2>Mis vehículos</h2></div>' + (mine.length ? '<div class="cols">' + mine.sort(byUpdated).map(svcCard).join('') + '</div>' : empty('rv', 'Ningún vehículo en marcha', 'Registra uno nuevo o únete a uno en curso.')) +
         (others.length ? '<div class="sec"><h2>Otros vehículos en curso</h2></div><div class="cols">' + others.sort(byUpdated).map(svcCard).join('') + '</div>' : ''));
-  return { title: 'Inicio', html: html, mount: () => { workChip(); mountInstall(); if (isAdmin()) loadAtender(); } };
+  return { title: 'Inicio', html: html, mount: el => { workChip(); mountInstall(); if (isAdmin()) loadAtender(); $$('[data-pm]', el).forEach(b => b.onclick = () => { const p = (S.data.programados || []).find(x => x.id === b.dataset.pm); if (!p) return; progManage(p, () => { S.newForm = { cliente: p.cliente || 'SOL', sol: p, tipo: p.tipo, vehiculo: p.vehiculo, suciedad: p.suciedad, extras: p.extras.slice(), exterior: p.exterior, pre: { mat: p.matricula, modelo: p.modelo, alcance: p.alcance } }; go('nuevo'); }); }); } };
 };
 const byUpdated = (a, b) => Date.parse(b.actualizado || b.creado) - Date.parse(a.actualizado || a.creado);
 
@@ -690,7 +690,7 @@ VIEWS.nuevo = function () {
       });
       el.addEventListener('change', e => { if (e.target.id === 'ext') st.exterior = e.target.checked; });
       $('#mat').oninput = dup; $('#cha').oninput = dup;
-      $$('[data-prog]', el).forEach(b => b.onclick = () => { const p = prog.find(x => x.id === b.dataset.prog); S.newForm = { cliente: p.cliente || 'SOL', sol: p, tipo: p.tipo, vehiculo: p.vehiculo, suciedad: p.suciedad, extras: p.extras.slice(), exterior: p.exterior, pre: { mat: p.matricula, modelo: p.modelo, alcance: p.alcance } }; render(); });
+      $$('[data-prog]', el).forEach(b => b.onclick = () => { const p = prog.find(x => x.id === b.dataset.prog); const empezar = () => { S.newForm = { cliente: p.cliente || 'SOL', sol: p, tipo: p.tipo, vehiculo: p.vehiculo, suciedad: p.suciedad, extras: p.extras.slice(), exterior: p.exterior, pre: { mat: p.matricula, modelo: p.modelo, alcance: p.alcance } }; render(); }; if (!isAdmin()) return empezar(); progManage(p, empezar); });
       if ($('#solX', el)) $('#solX', el).onclick = () => { S.newForm = null; render(); };
       if (st.pre) { $('#mat').value = st.pre.mat || ''; $('#modelo').value = st.pre.modelo || ''; $('#alcance').value = st.pre.alcance || ''; }
       const q = $('#cliQ', el);
@@ -2534,7 +2534,7 @@ VIEWS.clientes = function () {
       const isCol = c => c.colab && c.colab.activo, solo = c => isCol(c) && c.colab.solo;
       const grupos = [['part', 'Particulares', 'user', cs.filter(c => c.tipo !== 'empresa' && !solo(c))], ['emp', 'Empresas', 'building', cs.filter(c => c.tipo === 'empresa' && !solo(c))], ['col', 'Colaboradores', 'users', cs.filter(isCol)]];
       const prosp = C.activos().length;
-      return '<div class="kpis k4" style="margin-top:10px">' + grupos.map(g => '<div class="kpi"><small>' + g[1] + '</small><b>' + g[3].length + '</b></div>').join('') + '<div class="kpi"><small>Prospectos</small><b>' + prosp + '</b></div></div>' +
+      return '<div class="kpis k4" style="margin-top:10px">' + grupos.map(g => '<button class="kpi" data-kc="' + g[0] + '" style="cursor:pointer;text-align:left;border:' + (S.ui['cl_' + g[0]] ? '2px solid var(--navy)' : '1px solid var(--line)') + '"><small>' + g[1] + '</small><b>' + g[3].length + '</b></button>').join('') + '<button class="kpi" data-kc="pros" style="cursor:pointer;text-align:left"><small>Prospectos</small><b>' + prosp + '</b></button></div>' +
         grupos.map(g => '<details class="card" style="margin-top:10px;padding:10px 14px"' + (S.ui['cl_' + g[0]] || q ? ' open' : '') + ' data-cl="' + g[0] + '"><summary class="row" style="gap:8px;cursor:pointer;list-style:none"><span class="ic">' + icon(g[2]) + '</span><b class="grow">' + g[1] + '</b><span class="chip">' + g[3].length + '</span>' + icon('chev', 's') + '</summary><div class="list" style="margin-top:6px">' + (g[3].length ? g[3].map(row).join('') : '<p class="small muted">' + (g[0] === 'col' ? 'Aún no hay colaboradores. Crea uno con el botón de abajo o desde la ficha de un cliente («Hacer colaborador»).' : 'Ninguno.') + '</p>') + (g[0] === 'col' ? '<button class="btn sm soft" id="colnew" style="margin-top:8px">' + icon('plus', 's') + 'Colaborador (solo colabora, p. ej. un taller)</button>' : '') + '</div></details>').join('') +
         '<a class="card row" href="#/comercial" style="margin-top:10px;padding:12px 14px;gap:8px;text-decoration:none;color:inherit"><span class="ic">' + icon('tasks') + '</span><b class="grow">Prospectos</b><span class="chip">' + prosp + '</span><span class="small muted">En Comercial</span>' + icon('chev', 's') + '</a>';
     })() +
@@ -2543,6 +2543,7 @@ VIEWS.clientes = function () {
     const qi = $('#clq', el); qi.oninput = () => { S.ui.clQ = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { render(); const n = $('#clq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
     $('#clnew', el).onclick = () => editClient(null);
     $$('[data-cl]', el).forEach(d => d.ontoggle = () => { S.ui['cl_' + d.dataset.cl] = d.open; });
+    $$('[data-kc]', el).forEach(b => b.onclick = () => { const k = b.dataset.kc; if (k === 'pros') return go('comercial'); ['part', 'emp', 'col'].forEach(x => { S.ui['cl_' + x] = x === k; }); render(); setTimeout(() => { const d = $('[data-cl="' + k + '"]'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); });
     const cn = $('#colnew', el); if (cn) cn.onclick = () => sheet('Nuevo colaborador', '<p class="small muted" style="margin-top:0">Para quien solo te trae clientes (un taller, un camping…). Si ya es cliente, hazlo desde su ficha.</p><label class="f">Nombre o empresa</label><input class="in" id="nn"><label class="f">Teléfono</label><input class="in" id="nt" inputmode="tel"><label class="f">Correo</label><input class="in" id="ne" type="email"><label class="f">Comisión (%)</label><input class="in" id="np" inputmode="decimal" value="10"><div class="actions"><button class="btn" id="nok">Crear</button></div>', (sh, close) => {
       $('#nok', sh).onclick = async () => { if (!$('#nn', sh).value.trim()) return toast('Indica el nombre.', true); let r; if (await command(async () => { r = await api('colabSave', { nuevo: true, nombre: $('#nn', sh).value, telefono: $('#nt', sh).value, email: $('#ne', sh).value, pct: $('#np', sh).value, solo: true }); await loadCrm(true); }, 'Colaborador creado')) { close(); go('ficha/' + r.id); } };
     });
@@ -2575,7 +2576,7 @@ VIEWS.ficha = function (r) {
     '<div class="card"><div class="row between"><h2>Presupuestos</h2><button class="btn sm ghost" id="fq">' + icon('plus', 's') + 'Nuevo</button></div><div class="list">' + (quotes.length ? quotes.map(quoteRow).join('') : '<p class="small muted" style="padding:6px 0">Sin presupuestos.</p>') + '</div></div>' +
     '<div class="card"><h2>Historial</h2><div style="margin-top:8px">' + timeline(crm.notas) + '</div></div>' +
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn ghost grow" id="fdat">' + icon('edit') + 'Datos fiscales y tarifas</button>' + (op ? '<button class="btn ghost grow" id="fop">' + icon('sliders') + 'Ajustes de operación</button>' : '') + '</div>' +
-    '<button class="btn danger wide" id="fdel" style="margin-top:10px">' + icon('trash', 's') + 'Eliminar cliente</button><p class="tiny muted" style="margin-top:4px">Solo para fichas de prueba o duplicadas. Si tiene facturas no se puede borrar; si tiene servicios, se desactiva.</p>';
+    '<button class="btn danger wide" id="fdel" style="margin-top:10px">' + icon('trash', 's') + 'Eliminar cliente y todo lo suyo</button><p class="tiny muted" style="margin-top:4px">Para pruebas o duplicados: borra servicios, solicitudes, citas, bonos, cuentas… Las facturas se guardan siempre.</p>';
   return { title: 'Cliente', back: true, html: html, mount: el => {
     const vehDraw = async () => { try { const l = await api('vehList', { cliente: c.id }); const b = $('#fvehl', el); if (b) b.innerHTML = l.length ? l.map(v => '<div class="li" style="display:flex;align-items:center;gap:8px"><div class="grow"><b>' + esc(v.matricula || 'Sin matrícula') + '</b><div class="small muted">' + esc([v.tipo, v.modelo].filter(Boolean).join(' · ')) + '</div></div><button class="iconbtn" data-ved="' + esc(v.id) + '" data-m="' + esc(v.matricula) + '" aria-label="Editar matrícula">' + icon('edit', 's') + '</button></div>').join('') : '<p class="small muted">Sin vehículos guardados.</p>'; $$('[data-ved]', el).forEach(x => x.onclick = async () => { const m = await promptSheet('Matrícula', 'Matrícula del vehículo', { placeholder: x.dataset.m || '1234 ABC', ok: 'Guardar' }); if (m === null) return; if (await command(() => api('vehSave', { id: x.dataset.ved, matricula: m }), 'Guardado')) vehDraw(); }); } catch (e) {} };
     vehDraw();
@@ -2586,7 +2587,15 @@ VIEWS.ficha = function (r) {
       $('#sgsv', sh).onclick = () => go2({ proxFecha: $('#sgf', sh).value, proxAccion: $('#sga', sh).value }, 'Seguimiento actualizado');
       $('#sgdel', sh).onclick = () => go2({ proxFecha: '', proxAccion: '' }, 'Seguimiento eliminado');
     });
-    $('#fdel', el).onclick = async () => { if (!(await confirmSheet('Eliminar ' + c.nombre, 'Solo para fichas de prueba o duplicadas. No se puede deshacer.', 'Eliminar', true))) return; let r; if (await command(async () => { r = await api('clientDelete', { id: c.id }); await loadCrm(true); await sync(true); }, '')) { toast(r.borrado ? 'Cliente eliminado' : 'Tenía servicios: lo he desactivado'); go('clientes'); } };
+    $('#fdel', el).onclick = async () => {
+      let v; if (!(await command(async () => { v = await api('clientDelete', { id: c.id, ver: true }); }, ''))) return;
+      const R = v.resumen, L = [['servicios', 'servicios (con sus fotos, tiempos e incidencias)'], ['solicitudes', 'solicitudes y citas'], ['presupuestos', 'presupuestos'], ['albaranes', 'albaranes'], ['bonosVales', 'bonos y vales'], ['vehiculos', 'vehículos'], ['cuentas', 'cuentas del área de clientes'], ['prospectos', 'fichas en Comercial'], ['accesosEmpresa', 'accesos de empresa (Equipo)'], ['comisiones', 'comisiones sin liquidar']].filter(x => R[x[0]]);
+      sheet('Eliminar ' + c.nombre, '<p style="margin-top:0">Se borra <b>todo</b> lo de este cliente y desaparece de Inicio, Agenda y listas:</p>' + (L.length ? '<ul class="small" style="margin:6px 0 0 18px">' + L.map(x => '<li><b>' + R[x[0]] + '</b> ' + x[1] + '</li>').join('') + '</ul>' : '<p class="small muted">No tiene nada más asociado.</p>') +
+        (R.facturas ? '<div class="banner warn" style="margin-top:10px">Tiene ' + R.facturas + ' factura' + (R.facturas > 1 ? 's' : '') + ': esas no se borran nunca (obligación legal). La ficha queda oculta solo para guardarlas.</div>' : '') +
+        '<p class="small" style="margin-top:10px">No se puede deshacer. Úsalo con pruebas o duplicados. Para confirmar, escribe <b>BORRAR</b>:</p><input class="in" id="dconf" autocomplete="off" placeholder="BORRAR"><div class="actions"><button class="btn danger" id="dgo">' + icon('trash', 's') + 'Eliminar todo</button></div>', (sh, close) => {
+        $('#dgo', sh).onclick = async () => { let r; if (await command(async () => { r = await api('clientDelete', { id: c.id, confirmar: $('#dconf', sh).value }, 90000); S.sols = null; await loadCrm(true); await sync(true); }, '')) { close(); toast(r.borrado ? 'Cliente eliminado con todo lo suyo' : 'Borrado todo menos sus facturas (ficha oculta)'); go('clientes'); } };
+      });
+    };
     mountColab(el, c);
     const fpv = $('#fprev', el); if (fpv) fpv.onclick = async () => { const w = window.open('', '_blank'); try { const r = await api('clientPreview', { cliente: c.id }); if (w) w.location = r.url; else location.href = r.url; } catch (e) { if (w) w.close(); toast(e.message, true); } };
     $('#fnote', el).onclick = () => noteSheet('Registrar contacto', body => api('clientCrm', { id: c.id, nota: body.texto, canal: body.canal, proxAccion: body.proxAccion, proxFecha: body.proxFecha }), true, crm);
@@ -3133,8 +3142,28 @@ async function motivoPerdido() {
   if (!String(m).trim()) { toast('Indica el motivo.', true); return null; }
   return String(m).trim();
 }
+/* Cita programada: empezar, cambiar día, dejar pendiente, cancelar o borrar (pruebas). */
+function progManage(p, empezar) {
+  sheet(p.nombre, '<p class="small muted" style="margin-top:0">' + esc([p.numero, p.dia ? fDate(p.dia + 'T12:00:00Z') : 'sin día', p.matricula, p.lugar].filter(Boolean).join(' · ')) + '</p>' +
+    '<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">' +
+    '<button class="btn green wide" data-pa="go">' + icon('play', 's') + 'Empezar el servicio ahora</button>' +
+    '<button class="btn ghost wide" data-pa="dia">' + icon('calendar', 's') + 'Cambiar de día</button>' +
+    '<button class="btn ghost wide" data-pa="pend">' + icon('clock', 's') + 'Dejar pendiente (sin fecha)</button>' +
+    '<button class="btn ghost wide" data-pa="canc">' + icon('x', 's') + 'Cancelar la cita</button>' +
+    '<button class="btn ghost wide" data-pa="ver">' + icon('mail', 's') + 'Abrir la solicitud</button>' +
+    '<button class="btn danger wide" data-pa="del">' + icon('trash', 's') + 'Eliminar (solo pruebas)</button></div>', (sh, close) => {
+    const st = async (body, msg) => { if (await command(async () => { await api('solState', Object.assign({ id: p.id }, body)); S.sols = null; S.data = await api('sync', {}); if (S.crm) loadCrm(true); }, msg)) { close(); render(); if (typeof loadAtender === 'function' && $('#atender')) loadAtender(); } };
+    $('[data-pa="go"]', sh).onclick = () => { close(); empezar ? empezar() : go('solicitud/' + p.id); };
+    $('[data-pa="ver"]', sh).onclick = () => { close(); go('solicitud/' + p.id); };
+    $('[data-pa="dia"]', sh).onclick = () => { close(); sheet('Cambiar de día', '<label class="f">Nuevo día</label><input class="in" type="date" id="pd" value="' + esc(p.dia || '') + '"><label class="check" style="margin-top:10px"><input type="checkbox" id="pav" checked> Avisar al cliente por correo</label><div class="actions"><button class="btn" id="pok">Cambiar</button></div>', (s2, c2) => { $('#pok', s2).onclick = () => { const d = $('#pd', s2).value; if (!d) return toast('Elige el día', true); c2(); st({ estado: 'Programada', dia: d, avisar: $('#pav', s2).checked }, 'Cita cambiada'); }; }); };
+    $('[data-pa="pend"]', sh).onclick = () => { close(); st({ estado: 'Aceptada' }, 'Queda pendiente de fecha'); };
+    $('[data-pa="canc"]', sh).onclick = async () => { close(); const why = await promptSheet('Cancelar la cita', 'Motivo (opcional)', { chips: ['No puede ese día', 'Ya no lo necesita', 'Prueba'], ok: 'Cancelar cita' }); if (why === null) return; st({ estado: 'Cancelada', motivo: why }, 'Cita cancelada'); };
+    $('[data-pa="del"]', sh).onclick = async () => { close(); if (!(await confirmSheet('Eliminar ' + p.numero, 'Se borra para siempre con su cita del calendario. Solo para pruebas.', 'Eliminar', true))) return; if (await command(async () => { await api('solDelete', { id: p.id }); S.sols = null; S.data = await api('sync', {}); if (S.crm) loadCrm(true); }, 'Eliminada')) render(); };
+  });
+}
 function progHtml() {
   const hoy = madridDay(), l = (S.data.programados || []).filter(p => p.dia <= hoy);
+  if (l.length && isAdmin()) return '<div class="card" style="margin-top:10px;border:2px solid var(--green);padding:8px 14px"><b class="small">' + icon('calendar', 's') + ' Programados para hoy</b>' + l.map(p => '<button class="li" data-pm="' + esc(p.id) + '" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;padding:10px 0;display:flex;gap:8px;align-items:center"><div class="grow"><b>' + esc(p.nombre) + '</b><div class="small muted">' + esc([fDate(p.dia + 'T12:00:00Z'), p.matricula, p.lugar].filter(Boolean).join(' · ')) + '</div></div><span class="small muted">Gestionar</span>' + icon('chev', 's') + '</button>').join('') + '</div>';
   return l.length ? '<a class="banner wide" style="margin-top:10px;text-decoration:none;background:var(--ok-bg);color:var(--ok)" href="#/nuevo">' + icon('calendar') + '<span class="grow"><b>' + l.length + (l.length > 1 ? ' servicios programados' : ' servicio programado') + ' para hoy</b> · ' + esc(l.map(p => p.nombre).join(', ')) + '</span>' + icon('chev', 's') + '</a>' : '';
 }
 async function loadAtender() {
@@ -3204,7 +3233,7 @@ VIEWS.solicitud = function (r) {
     (s.procedencia ? '<p class="small" style="margin-top:4px;color:#a8842f">' + esc(s.procedencia) + '</p>' : '') +
     (s.matricula ? '<p class="small" style="margin-top:4px">Matrícula: <b>' + esc(s.matricula) + '</b></p>' : '') +
     (s.servicioId ? '<a class="btn sm green" style="margin-top:8px" href="#/servicio/' + esc(s.servicioId) + '">' + icon('rv', 's') + 'Ver el servicio</a> ' : '') +
-    (!s.servicioId && s.estado === 'Programada' ? '<div class="banner" style="margin-top:10px;background:var(--ok-bg);color:var(--ok);flex-wrap:wrap;gap:8px">' + icon('calendar') + '<span class="grow"><b>Cita: ' + esc(s.dia ? fDate(s.dia + 'T12:00:00Z') : 'sin día') + '</b></span><button class="btn sm green" id="sstart">' + icon('play', 's') + 'Empezar</button><button class="btn sm ghost" id="scdia">' + icon('calendar', 's') + 'Cambiar día</button><button class="btn sm ghost" id="scanc">Cancelar cita</button></div>' : '') +
+    (!s.servicioId && s.estado === 'Programada' ? '<div class="banner" style="margin-top:10px;background:var(--ok-bg);color:var(--ok);flex-wrap:wrap;gap:8px">' + icon('calendar') + '<span class="grow"><b>Cita: ' + esc(s.dia ? fDate(s.dia + 'T12:00:00Z') : 'sin día') + '</b></span><button class="btn sm green" id="sstart">' + icon('play', 's') + 'Empezar</button><button class="btn sm ghost" id="scdia">' + icon('calendar', 's') + 'Cambiar día</button><button class="btn sm ghost" id="spend">Dejar pendiente</button><button class="btn sm ghost" id="scanc">Cancelar cita</button></div>' : '') +
     (s.cliente ? '<a class="small" href="#/ficha/' + esc(s.cliente) + '">Ver ficha de cliente ›</a>' : s.contacto ? '<a class="small" href="#/contacto/' + esc(s.contacto) + '">Ver en Comercial ›</a>' : '') + '</div>' +
     '<div class="card"><h2>Fotos del cliente</h2>' + (s.fotos.length ? '<div class="grid3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px">' + s.fotos.map(f => '<button class="ph" data-sp="' + esc(f.id) + '" style="aspect-ratio:1;border:0;border-radius:10px;background:var(--bg) center/cover;position:relative;cursor:pointer"><span class="tiny" style="position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:1px 5px">' + esc(f.slot) + '</span></button>').join('') + '</div>' : '<p class="small muted" style="margin-top:6px">No ha enviado fotos. Puedes pedírselas por el chat.</p>') + '</div>' +
     '<div class="card"><div class="row between"><h2>Presupuesto</h2><span class="small muted">IVA incluido</span></div>' +
@@ -3241,6 +3270,7 @@ VIEWS.solicitud = function (r) {
     const canc = () => sheet('Cancelar cita', '<p class="small" style="margin-top:0">' + esc(s.nombre) + (s.dia ? ' · ' + esc(fDate(s.dia + 'T12:00:00Z')) : '') + '</p><label class="f">Motivo (opcional)</label><input class="in" id="cmot" placeholder="No puede ese día, lo retomamos más adelante"><div class="row between" style="margin-top:12px"><span class="small">Avisar al cliente por correo</span><label class="switch"><input type="checkbox" id="cav"><span></span></label></div><p class="small muted" style="margin-top:6px">Se borra de tu Google Calendar. La solicitud queda como «Cancelada» y su historial se guarda.</p><div class="actions"><button class="btn danger" id="cok">Cancelar cita</button></div>', (sh, close) => { $('#cok', sh).onclick = () => { close(); state('Cancelada', { motivo: $('#cmot', sh).value, avisar: $('#cav', sh).checked }); }; });
     if ($('#scdia', el)) $('#scdia', el).onclick = reprog;
     if ($('#scanc', el)) $('#scanc', el).onclick = canc;
+    if ($('#spend', el)) $('#spend', el).onclick = () => state('Aceptada');
     if ($('#sdel', el)) $('#sdel', el).onclick = async () => { if (!(await confirmSheet('Eliminar solicitud ' + s.numero, 'Se borra para siempre con sus fotos y su cita del calendario. Úsalo solo con pruebas o duplicados.', 'Eliminar', true))) return; if (await command(async () => { await api('solDelete', { id: s.id }); S.sol = null; S.sols = null; if (S.crm) await loadCrm(true); }, 'Solicitud eliminada')) history.back(); };
     $('#sprog', el).onclick = () => s.estado === 'Programada' ? reprog() : sheet('Programar servicio', '<label class="f">Día</label><input class="in" type="date" id="pd" value="' + esc(s.propuesto || s.dia || '') + '"><p class="small muted" style="margin-top:6px">Se añade a tu Google Calendar y el cliente recibe la confirmación.</p><div class="actions"><button class="btn" id="pok">Confirmar</button></div>', (sh, close) => { $('#pok', sh).onclick = () => { const d = $('#pd', sh).value; if (!d) return toast('Elige el día', true); close(); state('Programada', { dia: d }); }; });
     $('#sdone', el).onclick = async () => { if (await confirmSheet('Marcar como hecha', s.nombre + ' pasará a ser cliente.', 'Marcar hecha')) state('Hecha'); };
