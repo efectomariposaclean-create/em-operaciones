@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.4.1';
+const VERSION = '4.5.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -2269,6 +2269,83 @@ function prioScore(c) {
   if (c.prioridad === 'A') sc += 8; else if (c.prioridad === 'C') sc -= 5;
   return sc;
 }
+/* ------------------------------------------------------------------ */
+/* Comercial de un vistazo                                             */
+/* ------------------------------------------------------------------ */
+const CANAL_C = ['Llamada', 'WhatsApp', 'Correo', 'Visita', 'Reunión'];
+/** En qué punto está un prospecto: cerrar · conversa · sinresp · dormido · nuevo · no. */
+function comEstado(c) {
+  if (c.fase === 'Perdido') return { k: 'no', intentos: 0 };
+  if (c.fase === 'Presupuesto enviado' || c.fase === 'Negociando') return { k: 'cerrar', intentos: 0 };
+  const ns = (c.notas || []).filter(n => CANAL_C.indexOf(n.canal) >= 0 || n.contesto === true || n.contesto === false);
+  let seguidos = 0;
+  for (let i = ns.length - 1; i >= 0; i--) { if (ns[i].contesto === false) seguidos++; else break; }
+  if (ns.some(n => n.contesto === true)) return { k: seguidos ? (seguidos >= 3 ? 'dormido' : 'sinresp') : 'conversa', intentos: seguidos };
+  if (seguidos >= 3) return { k: 'dormido', intentos: seguidos };
+  if (seguidos) return { k: 'sinresp', intentos: seguidos };
+  if (!ns.length && c.fase === 'Nuevo') return { k: 'nuevo', intentos: 0 };
+  return { k: 'conversa', intentos: 0 };
+}
+function ultimaConv(c) {
+  const l = (c.notas || []).filter(n => n.canal !== 'Nota' || /^(Hecho|Perdido)/.test(n.texto || '') === false);
+  const n = l[l.length - 1]; if (!n) return '';
+  const d = sinceDays(n.at), hace = d == null ? '' : d <= 0 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' días';
+  const t = String(n.texto || '').replace(/\s+/g, ' ');
+  return (n.canal && n.canal !== 'Nota' ? n.canal + ' · ' : '') + hace + (n.contesto === false ? ' · no contestó' : n.contesto === true ? ' · contestó' : '') + (t ? ' — «' + (t.length > 90 ? t.slice(0, 86).replace(/\s+\S*$/, '') + '…' : t) + '»' : '');
+}
+function comPlantilla(c, k) {
+  const quien = (c.contacto || '').split(' ')[0] || (c.tipo === 'Particular' ? String(c.nombre).split(' ')[0] : '');
+  const hola = 'Hola' + (quien ? ' ' + quien : '') + ', soy Enrique de Efecto Mariposa Clean & Care. ';
+  return {
+    nuevo: hola + 'Nos dedicamos a la limpieza profesional de autocaravanas y campers, interior y exterior, en tu base o a domicilio. ¿Te puedo contar en dos minutos cómo trabajamos?',
+    conversa: hola + 'Te escribo para seguir con lo que hablamos. ¿Cómo lo ves? Si te va bien, te propongo fecha esta semana.',
+    sinresp: hola + 'Te escribí hace unos días y no quiero ser pesado: si te interesa la limpieza de vuestros vehículos, dime cuándo te viene bien hablar y te llamo yo.',
+    dormido: hola + 'Hace tiempo que no hablamos. Arrancamos nueva temporada y estamos cerrando calendario: ¿os viene bien que pasemos a dejar los vehículos listos?',
+    cerrar: hola + 'Te escribo por el presupuesto que te enviamos. ¿Tienes alguna duda? Si te encaja, te reservo fecha esta semana.',
+    no: hola + 'Hace unos meses hablamos y en ese momento no encajaba. Arrancamos temporada: si ahora os viene mejor, os preparo una propuesta sin compromiso.'
+  }[k];
+}
+function comAsunto(k) { return { nuevo: 'Limpieza profesional de autocaravanas · Efecto Mariposa', cerrar: 'Tu presupuesto de Efecto Mariposa', no: 'Nueva temporada · Efecto Mariposa' }[k] || 'Efecto Mariposa Clean & Care'; }
+function comCard(c) {
+  const e = comEstado(c), r = resumen(c), tel = String(c.telefono || '').replace(/[^\d]/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const txt = comPlantilla(c, e.k), mail = String(c.email || '').split(/[\s,;]+/)[0], u = ultimaConv(c);
+  const toca = c.proxFecha && C.days(c.proxFecha) <= 0;
+  const ib = (h, ic, t) => '<a class="iconbtn" style="width:34px;height:34px" target="_blank" rel="noopener" href="' + h + '" title="' + t + '">' + icon(ic, 's') + '</a>';
+  return '<div style="padding:10px 0;border-bottom:1px solid var(--line)' + (toca ? ';box-shadow:inset 3px 0 0 var(--warn);padding-left:8px' : '') + '"><a href="#/contacto/' + esc(c.id) + '" style="text-decoration:none;color:inherit;display:block"><div class="row between" style="gap:8px"><b class="ellipsis grow">' + esc(c.nombre) + (c.prioridad === 'A' ? ' <span class="chip info">A</span>' : '') + '</b>' + (c.proxFecha ? whenChip(c.proxFecha) : '<span class="chip bad">Sin fecha</span>') + '</div>' +
+    '<div class="small" style="margin-top:2px">→ <b>' + esc(c.proxAccion || r.hacer) + '</b>' + (c.contacto ? ' · con ' + esc(c.contacto) : '') + (c.importe && e.k === 'cerrar' ? ' · ' + C.eur0(c.importe) : '') + (e.intentos ? ' · ' + e.intentos + '/3 intentos' : '') + '</div>' +
+    (u ? '<div class="tiny muted ellipsis" style="margin-top:2px">' + esc(u) + '</div>' : '') + '</a>' +
+    '<div class="row" style="gap:6px;margin-top:6px">' + (tel ? ib('https://wa.me/' + esc(tel) + '?text=' + encodeURIComponent(txt), 'whatsapp', 'WhatsApp con mensaje preparado') + ib('tel:+' + esc(tel), 'phone', 'Llamar') : '') + (mail ? ib('mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean & Care\n614 065 526'), 'mail', 'Correo preparado') : '') + '<span class="grow"></span>' +
+    (e.k === 'no' ? '<button class="btn sm soft" data-react="' + esc(c.id) + '">Volver a intentarlo</button>' : '<button class="btn sm green" data-reg="' + esc(c.id) + '">' + icon('check', 's') + 'Hecho</button>') + '</div></div>';
+}
+function comLunes() { const d = new Date(C.hoy() + 'T12:00:00Z'), w = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - w); return d.toISOString().slice(0, 10); }
+function comVista() {
+  const all = S.crm.contactos.filter(c => !c.cliente && c.fase !== 'Archivado' && c.fase !== 'Ganado' && !c.revisar);
+  const G = { cerrar: [], conversa: [], sinresp: [], nuevo: [], no: [], dormido: [] };
+  all.forEach(c => G[comEstado(c).k].push(c));
+  const porFecha = (a, b) => String(a.proxFecha || '9999').localeCompare(String(b.proxFecha || '9999'));
+  G.cerrar.sort((a, b) => porFecha(a, b) || (C.num(b.importe) - C.num(a.importe)));
+  G.conversa.sort(porFecha); G.sinresp.sort(porFecha); G.dormido.sort(porFecha); G.no.sort(porFecha);
+  G.nuevo.sort((a, b) => (a.prioridad || 'B').localeCompare(b.prioridad || 'B') || porFecha(a, b));
+  const enJuego = G.cerrar.reduce((n, c) => n + C.num(c.importe), 0);
+  const sinFecha = all.filter(c => c.fase !== 'Perdido' && !c.proxFecha);
+  const lunes = comLunes(), ano = C.hoy().slice(0, 4), obj = (((S.crm.objetivos || {})[ano] || {}).contactosSemana) || 20;
+  const hechos = S.crm.contactos.reduce((n, c) => n + (c.notas || []).filter(x => CANAL_C.indexOf(x.canal) >= 0 && String(x.at).slice(0, 10) >= lunes).length, 0);
+  const B = [['cerrar', '🔥 Para cerrar', 'Presupuesto enviado o negociando: lo que más rinde atacar primero.'], ['conversa', '💬 En conversación', 'Nos han contestado: seguir el hilo y proponer fecha.'], ['sinresp', '📵 Sin respuesta', 'Aún no contestan: cambia de canal en cada intento (máximo 3).'], ['nuevo', '🆕 Sin empezar', 'Nadie les ha hablado todavía. Primero los A.'], ['no', '🙅 Dijeron que no', 'Contestaron que no por ahora. Volvemos a intentarlo a los 4 meses.'], ['dormido', '💤 Dormidos', '3 intentos sin respuesta. Vuelven solos en 3 meses.']];
+  const hoyN = k => G[k].filter(c => c.proxFecha && C.days(c.proxFecha) <= 0).length;
+  return '<div class="kpis k4" style="margin-top:4px">' +
+      '<div class="kpi"><small>En juego (presupuestos)</small><b>' + C.eur0(enJuego) + '</b><small class="tiny muted">' + G.cerrar.length + ' para cerrar</small></div>' +
+      '<div class="kpi"><small>En conversación</small><b>' + G.conversa.length + '</b><small class="tiny muted">' + G.sinresp.length + ' sin respuesta</small></div>' +
+      '<div class="kpi"><small>Sin empezar</small><b>' + G.nuevo.length + '</b><small class="tiny muted">' + G.nuevo.filter(c => c.prioridad === 'A').length + ' de prioridad A</small></div>' +
+      '<button class="kpi" id="cobj" style="text-align:left;cursor:pointer"><small>Contactos esta semana</small><b>' + hechos + ' / ' + obj + '</b><div class="progress" style="margin-top:6px"><i style="width:' + Math.min(100, Math.round(100 * hechos / obj)) + '%"></i></div></button></div>' +
+    (sinFecha.length ? '<details class="banner warn" style="margin-top:10px;display:block"><summary style="cursor:pointer"><b>' + sinFecha.length + ' sin próxima acción</b> · ponles fecha o archívalos para que no se pierdan</summary><div class="list" style="margin-top:6px">' + sinFecha.slice(0, 30).map(c => rowLink('contacto/' + c.id, esc(c.nombre), esc(resumen(c).estado), faseChip(c.fase))).join('') + '</div></details>' : '') +
+    B.map(b => { const l = G[b[0]], n = hoyN(b[0]); return '<details class="card" style="margin-top:10px;padding:10px 14px"' + (S.ui['cv_' + b[0]] !== undefined ? (S.ui['cv_' + b[0]] ? ' open' : '') : (b[0] === 'cerrar' && l.length ? ' open' : '')) + ' data-cv="' + b[0] + '"><summary class="row" style="gap:8px;cursor:pointer;list-style:none"><b class="grow">' + b[1] + '</b>' + (n ? '<span class="chip warn">' + n + ' hoy</span>' : '') + '<span class="chip">' + l.length + '</span>' + icon('chev', 's') + '</summary><p class="tiny muted" style="margin:4px 0 0">' + b[2] + '</p>' + (l.length ? '<div style="margin-top:4px">' + l.slice(0, S.ui['cvm_' + b[0]] ? 200 : 12).map(comCard).join('') + '</div>' + (l.length > 12 && !S.ui['cvm_' + b[0]] ? '<button class="btn sm ghost wide" data-cvm="' + b[0] + '" style="margin-top:8px">Ver los ' + l.length + '</button>' : '') : '<p class="small muted" style="padding:6px 0">Ninguno.</p>') + '</details>'; }).join('');
+}
+function comMount(el) {
+  $$('[data-cv]', el).forEach(d => d.ontoggle = () => { S.ui['cv_' + d.dataset.cv] = d.open; });
+  $$('[data-cvm]', el).forEach(b => b.onclick = () => { S.ui['cvm_' + b.dataset.cvm] = 1; render(); });
+  $$('[data-react]', el).forEach(b => b.onclick = async () => { const c = C.contact(b.dataset.react); if (await command(async () => { await api('contactSave', { id: c.id, fase: 'Contactado', proxAccion: 'Volver a contactar (reactivado)', proxFecha: C.hoy() }); await loadCrm(true); }, 'Vuelve a «En conversación» para hoy')) render(); });
+  const ob = $('#cobj', el); if (ob) ob.onclick = async () => { const ano = C.hoy().slice(0, 4), o = Object.assign({ anual: 0, mensual: 0, servicios: 0, clientes: 0 }, (S.crm.objetivos || {})[ano] || {}); const v = await promptSheet('Objetivo semanal', 'Contactos (llamadas, WhatsApp, correos, visitas) por semana', { placeholder: String(o.contactosSemana || 20), ok: 'Guardar' }); if (v === null || !Number(v)) return; o.contactosSemana = Number(v); if (await command(async () => { await api('crmSettings', { year: ano, objetivos: o }); await loadCrm(true); }, 'Objetivo guardado')) render(); };
+}
 function prospectCard(c) {
   const r = resumen(c);
   return '<div class="card pcard"><a class="row between" href="#/contacto/' + esc(c.id) + '" style="text-decoration:none;color:inherit;align-items:flex-start;gap:8px"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block;font-size:15px">' + esc(c.nombre) + '</b><div class="small muted">' + esc(r.estado) + '</div></div>' + whenChip(c.proxFecha) + '</a>' +
@@ -2302,21 +2379,43 @@ function timeline(notas) {
   if (!l.length) return '<p class="small muted">Sin notas todavía.</p>';
   return '<div class="tl">' + l.slice(0, 2).map(noteHtml).join('') + '</div>' + (l.length > 2 ? '<details class="tl-more"><summary class="link small">Ver historial completo (' + l.length + ')</summary><div class="tl" style="margin-top:6px">' + l.slice(2, 60).map(noteHtml).join('') + '</div></details>' : '');
 }
-function noteSheet(title, cb, withNext, next) {
+/* Seguimiento desde el Panel: hecho, cambiar fecha o abrir ficha. */
+function segSheet(k, id) {
+  const c = k === 'c' ? S.crm.clientes.find(x => x.id === id) : C.contact(id); if (!c) return;
+  const accion = k === 'c' ? (c.crm.proxAccion || 'Seguimiento') : (c.proxAccion || resumen(c).hacer), fecha = k === 'c' ? c.crm.proxFecha : c.proxFecha;
+  sheet(c.nombre, '<p style="margin-top:0"><b>' + esc(accion) + '</b><br><span class="small muted">' + esc(fDate(fecha + 'T12:00:00Z')) + (k === 'p' && c.contacto ? ' · con ' + esc(c.contacto) : '') + '</span></p>' + (k === 'p' && ultimaConv(c) ? '<p class="small muted">Última vez: ' + esc(ultimaConv(c)) + '</p>' : '') +
+    '<div style="display:flex;flex-direction:column;gap:8px;margin-top:8px"><button class="btn green wide" id="sgh">' + icon('check', 's') + 'Hecho</button><button class="btn ghost wide" id="sgc">' + icon('calendar', 's') + 'Cambiar fecha</button><button class="btn ghost wide" id="sga">Abrir ' + (k === 'c' ? 'ficha' : 'prospecto') + '</button></div>', (sh, close) => {
+    $('#sga', sh).onclick = () => { close(); go((k === 'c' ? 'ficha/' : 'contacto/') + id); };
+    $('#sgh', sh).onclick = () => { close(); if (k === 'c') noteSheet('Hecho · ' + c.nombre, body => api('clientCrm', { id: id, nota: body.texto, canal: body.canal, proxAccion: body.proxAccion, proxFecha: body.proxFecha }), true, { proxAccion: '', proxFecha: '' }); else noteSheet('Hecho · ' + c.nombre, body => api('contactNote', Object.assign({ id: id }, body)), true, { proxAccion: '', proxFecha: '' }, { prospecto: true }); };
+    $('#sgc', sh).onclick = () => { close(); sheet('Cambiar fecha', '<label class="f">Acción</label><input class="in" id="xa" value="' + esc(accion) + '"><label class="f">Nueva fecha</label><input class="in" type="date" id="xd" value="' + esc(fecha) + '"><div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">' + [['Mañana', 1], ['3 días', 3], ['1 semana', 7], ['2 semanas', 14]].map(x => '<button type="button" class="btn sm soft" data-xd="' + x[1] + '">' + x[0] + '</button>').join('') + '</div><div class="actions"><button class="btn" id="xok">Guardar</button></div>', (s2, c2) => {
+      $$('[data-xd]', s2).forEach(b => b.onclick = () => { $('#xd', s2).value = shiftDay(madridDay(), Number(b.dataset.xd)); });
+      $('#xok', s2).onclick = async () => { const d = $('#xd', s2).value, a = $('#xa', s2).value; if (!d) return toast('Elige la fecha', true); if (await command(async () => { await api(k === 'c' ? 'clientCrm' : 'contactSave', { id: id, proxFecha: d, proxAccion: a }); await loadCrm(true); }, 'Fecha cambiada')) { c2(); render(); } };
+    }); };
+  });
+}
+function noteSheet(title, cb, withNext, next, opt) {
+  opt = opt || {};
+  let contesto = null;
   const canales = (S.crm && S.crm.canales) || ['Llamada', 'WhatsApp', 'Correo', 'Visita', 'Reunión', 'Nota'];
   let canal = 'Llamada';
   sheet(title, '<div class="chips" id="nc">' + canales.map(c => '<button type="button" data-c="' + esc(c) + '" class="' + (c === canal ? 'on' : '') + '">' + esc(c) + '</button>').join('') + '</div>' +
+    (opt.prospecto ? '<div id="ncw"><label class="f">¿Contestó?</label><div class="seg" id="ncs"><button type="button" data-si="1">Sí, hablamos</button><button type="button" data-si="0">No contestó</button></div></div>' : '') +
     '<label class="f">Qué ha pasado</label><textarea class="in" id="nt" placeholder="Hablé con Luis, quiere presupuesto para 3 campers"></textarea>' +
     (withNext ? '<label class="f">Próxima acción</label><input class="in" id="na" value="' + esc(next && next.proxAccion || '') + '" placeholder="Llamar para cerrar fecha"><div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">' + [['Mañana', 1], ['3 días', 3], ['1 semana', 7], ['2 semanas', 14]].map(x => '<button type="button" class="btn sm soft" data-dd="' + x[1] + '">' + x[0] + '</button>').join('') + '<input type="date" class="in" id="nd" style="flex:1;min-width:140px" value="' + esc(next && next.proxFecha || '') + '"></div>' : '') +
     '<div class="actions"><button class="btn ghost" data-x2>Cancelar</button><button class="btn" id="nsv">Guardar</button></div>', (el, close) => {
-    $$('[data-c]', el).forEach(b => b.onclick = () => { canal = b.dataset.c; $$('[data-c]', el).forEach(x => x.classList.toggle('on', x === b)); });
+    const ncw = $('#ncw', el), syncC = () => { if (ncw) ncw.hidden = canal === 'Nota'; };
+    $$('[data-c]', el).forEach(b => b.onclick = () => { canal = b.dataset.c; $$('[data-c]', el).forEach(x => x.classList.toggle('on', x === b)); syncC(); });
+    $$('[data-si]', el).forEach(b => b.onclick = () => { contesto = b.dataset.si === '1'; $$('[data-si]', el).forEach(x => x.classList.toggle('on', x === b)); const t = $('#nt', el); if (!contesto && !t.value) t.value = 'No contesta (' + canal.toLowerCase() + ').'; });
+    if (opt.prospecto && withNext) { const act = $('.actions', el); act.insertAdjacentHTML('afterbegin', '<button class="btn ghost" id="narch">Archivar</button>'); $('#narch', el).onclick = async () => { const texto = $('#nt', el).value.trim() || 'Archivado sin seguimiento.'; if (await command(() => cb({ texto: texto, canal: canal, archivar: true, contesto: contesto === null ? undefined : contesto }), 'Archivado')) { close(); await loadCrm(true); render(); } }; }
     $$('[data-dd]', el).forEach(b => b.onclick = () => { $('#nd', el).value = shiftDay(madridDay(), Number(b.dataset.dd)); });
     $('[data-x2]', el).onclick = close;
     $('#nsv', el).onclick = async () => {
       const texto = $('#nt', el).value.trim();
       if (!texto) return toast('Escribe qué ha pasado.', true);
+      if (opt.prospecto && canal !== 'Nota' && contesto === null) return toast('Marca si contestó o no.', true);
       const body = { texto: texto, canal: canal };
-      if (withNext) { body.proxAccion = $('#na', el).value; body.proxFecha = $('#nd', el).value; }
+      if (opt.prospecto && canal !== 'Nota') body.contesto = contesto;
+      if (withNext) { body.proxAccion = $('#na', el).value; body.proxFecha = $('#nd', el).value; if (opt.prospecto && (!body.proxFecha || !body.proxAccion.trim())) return toast('Pon la próxima acción y su fecha, o pulsa Archivar.', true); }
       if (await command(() => cb(body), 'Guardado')) { close(); await loadCrm(true); render(); }
     };
   });
@@ -2334,8 +2433,10 @@ VIEWS.panel = function () {
   const pend = fs.reduce((n, f) => n + C.pendiente(f), 0), nPend = fs.filter(f => C.pendiente(f) > 0.01).length;
   const antic = fs.filter(f => C.porFacturar(f) > 0.01), porFac = antic.reduce((n, f) => n + C.porFacturar(f), 0);
   const q = quarterCalc(Number(ano), C.q(hoy));
-  const seg = C.activos().filter(c => !c.revisar && c.proxFecha && c.proxFecha <= shiftDay(hoy, 2)).sort((a, b) => a.proxFecha.localeCompare(b.proxFecha));
-  const segCl = S.crm.clientes.filter(c => c.crm && c.crm.proxFecha && c.crm.proxFecha <= shiftDay(hoy, 2));
+  const segAll = S.crm.contactos.filter(c => !c.cliente && !c.revisar && c.proxFecha && ['Ganado', 'Archivado'].indexOf(c.fase) < 0 && c.proxFecha <= shiftDay(hoy, 7)).map(c => ({ k: 'p', id: c.id, nombre: c.nombre, quien: c.contacto || '', accion: c.proxAccion || resumen(c).hacer, fecha: c.proxFecha }))
+    .concat(S.crm.clientes.filter(c => c.activo !== false && c.crm && c.crm.proxFecha && c.crm.proxFecha <= shiftDay(hoy, 7)).map(c => ({ k: 'c', id: c.id, nombre: c.nombre, quien: '', accion: c.crm.proxAccion || 'Seguimiento', fecha: c.crm.proxFecha })))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre));
+  const segG = [['Atrasados', x => x.fecha < hoy, 'bad'], ['Hoy', x => x.fecha === hoy, 'warn'], ['Mañana', x => x.fecha === shiftDay(hoy, 1), 'info'], ['Esta semana', x => x.fecha > shiftDay(hoy, 1), '']].map(g => [g[0], segAll.filter(g[1]), g[2]]).filter(g => g[1].length);
   const vigilar = S.crm.clientes.filter(c => c.activo && (c.estado === 'Se enfría' || c.estado === 'Preguntar')).sort((a, b) => (b.dias || 0) / (b.ritmo || 1) - (a.dias || 0) / (a.ritmo || 1));
   const revisar = S.crm.contactos.filter(c => c.revisar && !c.cliente && ['Perdido', 'Archivado'].indexOf(c.fase) < 0).length;
   const quotes = (S.crm.presupuestos || []).filter(p => p.estado === 'Enviado').sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
@@ -2348,7 +2449,7 @@ VIEWS.panel = function () {
     (!me().email ? '<div class="banner" style="margin-top:10px">' + icon('user') + '<span class="grow">Completa tu correo y teléfono para recibir avisos.</span><button class="btn sm" id="prof">Completar</button></div>' : '') +
     '<div class="grid2" style="margin-top:12px">' +
     '<div class="card"><div class="row between"><h2>' + icon('target', 's') + ' Seguimientos</h2><a class="link small" href="#/comercial">Ver todo</a></div><div class="list">' +
-    (seg.length + segCl.length ? segCl.map(c => rowLink('ficha/' + c.id, esc(c.nombre), 'Cliente · ' + esc(c.crm.proxAccion || 'Seguimiento'), whenChip(c.crm.proxFecha))).join('') + seg.slice(0, 8).map(c => rowLink('contacto/' + c.id, esc(c.nombre), esc(c.proxAccion || c.fase), whenChip(c.proxFecha))).join('') + (seg.length > 8 ? '<p class="tiny muted" style="padding-top:6px">y ' + (seg.length - 8) + ' más</p>' : '') : '<p class="small muted" style="padding:8px 0">Nada pendiente para hoy.</p>') + '</div></div>' +
+    (segAll.length ? segG.map(g => '<div class="row" style="gap:6px;margin-top:10px"><span class="chip ' + g[2] + '">' + g[1].length + '</span><b class="small">' + g[0] + '</b></div>' + g[1].slice(0, g[0] === 'Esta semana' ? 8 : 30).map(x => '<button class="li" data-sg="' + x.k + ':' + esc(x.id) + '" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;padding:9px 0;display:flex;gap:8px;align-items:center"><span class="small muted" style="min-width:42px">' + esc(C.dShort(x.fecha)) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(x.nombre) + '</b><div class="small muted ellipsis">' + esc(x.accion + (x.quien ? ' · con ' + x.quien : '')) + '</div></div><span class="chip">' + (x.k === 'c' ? 'Cliente' : 'Prospecto') + '</span></button>').join('')).join('') : '<p class="small muted" style="padding:8px 0">Nada pendiente esta semana.</p>') + '</div></div>' +
     '<div class="card"><div class="row between"><h2>' + icon('users', 's') + ' Clientes a vigilar</h2><a class="link small" href="#/clientes">Clientes</a></div><div class="list">' +
     '<p class="tiny muted" style="margin:2px 0 4px">Clientes que tardan más de lo que suelen en volver: conviene escribirles.</p>' + (vigilar.length ? vigilar.slice(0, 6).map(c => rowLink('ficha/' + c.id, esc(c.nombre), 'Suele: ' + ritmoTxt(c.ritmo) + ' · último: hace ' + c.dias + ' días', ritmoChip(c))).join('') : '<p class="small muted" style="padding:8px 0">Todos los clientes van a su ritmo.</p>') + '</div></div>' +
     '<div class="card"><div class="row between"><h2>' + icon('file', 's') + ' Presupuestos abiertos</h2><span class="small muted">' + quotes.length + '</span></div><div class="list">' +
@@ -2365,6 +2466,7 @@ VIEWS.panel = function () {
         $$('[data-qs]', sh).forEach(b => b.onclick = async () => { if (await command(async () => { await api('quoteState', { id: p.id, estado: b.dataset.qs }); await loadCrm(true); }, 'Presupuesto ' + b.dataset.qs.toLowerCase())) { close(); render(); } });
         $('#qopen', sh).onclick = () => { close(); go(p.cliente ? 'ficha/' + p.cliente : 'contacto/' + p.contacto); };
       }); });
+    $$('[data-sg]', el).forEach(b => b.onclick = () => segSheet(b.dataset.sg.slice(0, 1), b.dataset.sg.slice(2)));
     const pb = $('#prof', el); if (pb) pb.onclick = profileSheet;
   } };
 };
@@ -2385,14 +2487,7 @@ VIEWS.comercial = function (r) {
     const l = all.filter(c => norm(c.nombre + c.telefono + c.email + c.ubicacion + c.vehiculo + c.contacto).indexOf(q) >= 0);
     body = '<div class="card list" style="padding:2px 14px">' + (l.length ? l.slice(0, 60).map(c => rowLink('contacto/' + c.id, esc(c.nombre), esc(resumen(c).estado), faseChip(c.fase))).join('') : '<p class="small muted" style="padding:12px 0">Nada con ese nombre.</p>') + '</div>';
   } else if (tab === 'hoy') {
-    const top = work.map(c => [c, prioScore(c)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]);
-    const next = work.filter(c => top.indexOf(c) < 0 && c.proxFecha && C.days(c.proxFecha) >= 0 && C.days(c.proxFecha) <= 7).sort((a, b) => a.proxFecha.localeCompare(b.proxFecha));
-    const atras = work.filter(c => top.indexOf(c) < 0 && c.proxFecha && C.days(c.proxFecha) < 0).length;
-    body = '<div class="sec" style="margin-top:4px"><h2>Lo más importante hoy</h2><span class="small muted">' + top.length + '</span></div>' +
-      (top.length ? '<div class="cols">' + top.map(prospectCard).join('') + '</div>' : '<div class="card empty">' + icon('check', 'l') + '<p>Nada urgente. Buen momento para revisar prospectos.</p></div>') +
-      (next.length ? '<div class="sec"><h2>Próximos 7 días</h2></div><div class="card list" style="padding:2px 14px">' + next.map(c => rowLink('contacto/' + c.id, esc(c.nombre), esc(c.proxAccion || resumen(c).hacer), whenChip(c.proxFecha))).join('') + '</div>' : '') +
-      (atras ? '<p class="small muted" style="margin-top:10px">Hay ' + atras + ' seguimientos atrasados más. Están en «Todos».</p>' : '') +
-      (rev.length ? '<button class="banner warn wide" style="margin-top:12px;text-align:left" data-ct="revisar">' + icon('target') + '<span class="grow"><b>' + rev.length + ' por revisar</b> del CRM anterior · unos 20 al día</span>' + icon('chev', 's') + '</button>' : '');
+    body = comVista() + (rev.length ? '<button class="banner warn wide" style="margin-top:12px;text-align:left" data-ct="revisar">' + icon('target') + '<span class="grow"><b>' + rev.length + ' por revisar</b> del CRM anterior · unos 20 al día</span>' + icon('chev', 's') + '</button>' : '');
   } else if (tab === 'revisar') {
     body = '<p class="small muted" style="margin:0 2px 8px">Abre cada uno y decide: seguimiento con fecha, o archivar. Así limpiamos la lista esta semana.</p><div class="card list" style="padding:2px 14px">' + (rev.length ? rev.sort((a, b) => (a.prioridad || 'Z').localeCompare(b.prioridad || 'Z')).slice(0, 150).map(c => rowLink('contacto/' + c.id, esc(c.nombre) + (c.prioridad === 'A' ? ' <span class="chip info" style="margin-left:4px">A</span>' : ''), esc([c.vehiculo, c.ubicacion].filter(Boolean).join(' · ') || resumen(c).estado), faseChip(c.fase))).join('') : '<p class="small muted" style="padding:12px 0">Todo revisado. ¡Bien!</p>') + '</div>';
   } else if (tab === 'todos') {
@@ -2409,12 +2504,13 @@ VIEWS.comercial = function (r) {
     body = '<div class="card list" style="padding:2px 14px">' + (l.length ? l.map(c => rowLink('contacto/' + c.id, esc(c.nombre), esc(c.fase), '')).join('') : '<p class="small muted" style="padding:12px 0">Nada archivado.</p>') + '</div>';
   }
   const html = '<div class="row" style="gap:8px"><div class="search grow"><input class="in" id="cq" placeholder="Buscar prospecto" value="' + esc(S.ui.comQ || '') + '"></div><button class="btn green" id="cnew">' + icon('plus') + '<span class="hide-s">Prospecto</span></button></div>' +
-    solBanner() + '<div class="seg" style="margin:10px 0">' + [['hoy', 'Hoy'], ['todos', 'Todos ' + work.length], ['revisar', 'Revisar ' + rev.length], ['cerrados', 'Cerrados']].map(t => '<button data-ct="' + t[0] + '" class="' + (tab === t[0] && !q ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body;
+    solBanner() + '<div class="seg" style="margin:10px 0">' + [['hoy', 'Vista'], ['todos', 'Todos ' + work.length], ['revisar', 'Revisar ' + rev.length], ['cerrados', 'Cerrados']].map(t => '<button data-ct="' + t[0] + '" class="' + (tab === t[0] && !q ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body;
   return { title: 'Comercial', html: html, mount: el => {
     loadSols();
     $$('[data-ct]', el).forEach(b => b.onclick = () => { S.ui.comTab = b.dataset.ct; S.ui.comQ = ''; go('comercial/' + b.dataset.ct); });
     $$('[data-cf]', el).forEach(b => b.onclick = () => { S.ui.comFase = b.dataset.cf; render(); });
-    $$('[data-reg]', el).forEach(b => b.onclick = () => { const c = C.contact(b.dataset.reg); noteSheet('Hecho · ' + c.nombre, body => api('contactNote', Object.assign({ id: c.id }, body)), true, { proxAccion: '', proxFecha: '' }); });
+    $$('[data-reg]', el).forEach(b => b.onclick = () => { const c = C.contact(b.dataset.reg); noteSheet('Hecho · ' + c.nombre, body => api('contactNote', Object.assign({ id: c.id }, body)), true, { proxAccion: '', proxFecha: '' }, { prospecto: true }); });
+    comMount(el);
     const qi = $('#cq', el); qi.oninput = () => { S.ui.comQ = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { render(); const n = $('#cq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
     $('#cnew', el).onclick = () => contactSheet(null);
     $$('[data-kc]', el).forEach(k => k.ondragstart = e => { e.dataTransfer.setData('text/plain', k.dataset.kc); k.classList.add('drag'); });
@@ -2469,7 +2565,7 @@ VIEWS.contacto = function (r) {
     $('#ced', el).onclick = () => contactSheet(c);
     $('#cdel', el).onclick = async () => { if (!(await confirmSheet('Eliminar ' + c.nombre, 'Se borra para siempre el prospecto' + (csols.length ? ', sus ' + csols.length + ' solicitudes (con fotos y citas)' : '') + ' y sus presupuestos. Úsalo solo con pruebas o duplicados; para los reales, mejor «Archivar».', 'Eliminar', true))) return; if (await command(async () => { await api('contactDelete', { id: c.id }); S.sols = null; await loadCrm(true); }, 'Eliminado')) go('comercial'); };
     $$('[data-f]', el).forEach(b => b.onclick = async () => { const motivo = b.dataset.f === 'Perdido' ? await motivoPerdido() : ''; if (motivo === null) return; command(async () => { await api('contactSave', { id: c.id, fase: b.dataset.f, motivo: motivo }); await loadCrm(true); render(); }, 'Fase actualizada'); });
-    $('#cnote', el).onclick = () => noteSheet('Registrar contacto', body => api('contactNote', Object.assign({ id: c.id }, body)), true, c);
+    $('#cnote', el).onclick = () => noteSheet('Registrar contacto', body => api('contactNote', Object.assign({ id: c.id }, body)), true, c, { prospecto: true });
     const rv = $('#crev', el); if (rv) rv.onclick = () => command(async () => { await api('contactSave', { id: c.id, revisar: false }); await loadCrm(true); render(); }, 'Marcado como revisado');
     $('#cq', el).onclick = () => quoteSheet(null, { contacto: c.id, nombre: c.nombre });
     bindQuotes(el);
@@ -3137,7 +3233,7 @@ setInterval(tick, 1000);
 const TIPO_LBL = { 'Interior completo': 'Interior estándar', 'Interior profundo': 'Interior intensiva', 'Integral completo': 'Estándar + exterior', 'Integral profundo': 'Intensiva + exterior', Exterior: 'Solo exterior' };
 const EXTRA_LBL = { 'Extracción tapicerías': 'Tapicerías', 'Desmontaje autorizado': 'Desmontaje de asientos' };
 async function motivoPerdido() {
-  const m = await promptSheet('¿Por qué no contrata?', 'Motivo (obligatorio)', { chips: ['Precio', 'Fecha', 'Fuera de zona', 'No contesta', 'Lo hace él mismo', 'Otra empresa', 'Ya no lo necesita'], ok: 'Marcar perdido' });
+  const m = await promptSheet('¿Por qué no contrata?', 'Motivo (obligatorio). Volveremos a intentarlo en 4 meses: te aparecerá en seguimientos.', { chips: ['Precio', 'Fecha', 'Fuera de zona', 'No contesta', 'Lo hace él mismo', 'Otra empresa', 'Ya no lo necesita'], ok: 'Marcar perdido' });
   if (m === null) return null;
   if (!String(m).trim()) { toast('Indica el motivo.', true); return null; }
   return String(m).trim();

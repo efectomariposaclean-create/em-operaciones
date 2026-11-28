@@ -239,6 +239,10 @@ function contactSave_(d, u) {
       const motivo = clean_(d.motivo, 200);
       if (!motivo) fail_('Indica el motivo por el que no contrata.');
       c.notas = (c.notas || []).concat([note_(u, 'Perdido · motivo: ' + motivo, 'Nota')]);
+      // Dijeron que no: volvemos a intentarlo en 4 meses (o la fecha que se elija).
+      c.proxFecha = dayOk_(d.volver) || shift_(day_(), 120);
+      c.proxAccion = 'Volver a intentarlo (dijeron que no: ' + motivo + ')';
+      d.proxFecha = c.proxFecha; d.proxAccion = undefined;
     }
     if (d.fase !== undefined) c.fase = FASES.indexOf(d.fase) >= 0 ? d.fase : 'Nuevo';
     if (!c.fase) c.fase = 'Nuevo';
@@ -259,10 +263,17 @@ function contactNote_(d, u) {
     const c = read_('Contactos').find(x => x.id === d.id);
     if (!c) fail_('Prospecto no encontrado.');
     if (!clean_(d.texto)) fail_('Escribe la nota.');
-    c.notas = (c.notas || []).concat([note_(u, d.texto, d.canal)]);
+    const nota = note_(u, d.texto, d.canal);
+    if (d.contesto === true || d.contesto === false) nota.contesto = d.contesto;
+    c.notas = (c.notas || []).concat([nota]);
     if (c.fase === 'Nuevo' && ['Llamada', 'WhatsApp', 'Correo', 'Visita', 'Reunión'].indexOf(d.canal) >= 0) c.fase = 'Contactado';
     c.revisar = false;
     if (d.proxFecha !== undefined) { c.proxFecha = dayOk_(d.proxFecha); c.proxAccion = clean_(d.proxAccion, 200); }
+    // Regla de 3 intentos: a la tercera sin respuesta seguida, queda «dormido» y vuelve en 3 meses.
+    let seguidos = 0;
+    for (let i = c.notas.length - 1; i >= 0; i--) { const n = c.notas[i]; if (n.contesto === false) seguidos++; else if (n.contesto === true || ['Llamada', 'WhatsApp', 'Correo', 'Visita', 'Reunión'].indexOf(n.canal) >= 0) break; }
+    if (d.contesto === false && seguidos >= 3) { c.proxFecha = shift_(day_(), 90); c.proxAccion = 'Reintentar: 3 intentos sin respuesta (dormido)'; }
+    if (d.archivar) { c.fase = 'Archivado'; c.proxFecha = ''; c.proxAccion = ''; }
     c.actualizado = iso_();
     c.evento = calFollow_(c.evento, c.proxFecha, c.proxAccion, c.nombre, c.telefono);
     update_('Contactos', c);
@@ -603,7 +614,7 @@ function crmSettings_(d, u) {
   if (d.objetivos) {
     const y = /^\d{4}$/.test(String(d.year)) ? String(d.year) : day_().slice(0, 4);
     const all = objetivos_(), o = {};
-    ['anual', 'mensual', 'servicios', 'clientes'].forEach(k => o[k] = Math.max(0, Number(d.objetivos[k]) || 0));
+    ['anual', 'mensual', 'servicios', 'clientes', 'contactosSemana'].forEach(k => o[k] = Math.max(0, Number(d.objetivos[k]) || 0));
     all[y] = o;
     props_().setProperty('OBJETIVOS', JSON.stringify(all));
   }
