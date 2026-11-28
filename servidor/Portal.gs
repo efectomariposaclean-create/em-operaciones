@@ -1762,3 +1762,6 @@ function contactDelete_(d, u) {
     return { borrado: true, solicitudes: sols.length };
   });
 }
+
+/* Marca de final de archivo: si doGet dice «completo: true», se ha pegado el archivo entero. */
+var EM_FIN = '4.4.1';

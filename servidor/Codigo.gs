@@ -10,7 +10,7 @@
 
 const APP = {
   nombre: 'Efecto Mariposa · Operaciones',
-  version: '4.4.0',
+  version: '4.4.1',
   appUrl: 'https://efectomariposaclean-create.github.io/em-operaciones/',
   diasEnlace: 30,          // días que el enlace del particular sigue activo tras la entrega
   zona: 'Europe/Madrid',
@@ -121,7 +121,8 @@ function restablecerPinDireccion() {
 /* ------------------------------------------------------------------ */
 
 function doGet() {
-  return out_({ ok: true, app: APP.nombre, version: APP.version });
+  const acc = Object.keys(ACTIONS).length + (typeof CRM_ACTIONS !== 'undefined' ? Object.keys(CRM_ACTIONS).length : 0) + (typeof PORTAL_ACTIONS !== 'undefined' ? Object.keys(PORTAL_ACTIONS).length : 0);
+  return out_({ ok: true, app: APP.nombre, version: APP.version, completo: typeof EM_FIN !== 'undefined' && EM_FIN === APP.version, acciones: acc, borrarProspecto: typeof PORTAL_ACTIONS !== 'undefined' && !!PORTAL_ACTIONS.contactDelete });
 }
 
 function doPost(e) {

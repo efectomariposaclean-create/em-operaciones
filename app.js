@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.4.0';
+const VERSION = '4.4.1';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
