@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.6.0';
+const VERSION = '4.6.1';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -2297,7 +2297,7 @@ function comPlantilla(c, k) {
   const quien = (c.contacto || '').split(' ')[0] || (c.tipo === 'Particular' ? String(c.nombre).split(' ')[0] : '');
   const hola = 'Hola' + (quien ? ' ' + quien : '') + ', soy Enrique de Efecto Mariposa Clean & Care. ';
   return {
-    nuevo: hola + 'Nos dedicamos a la limpieza profesional de autocaravanas y campers, interior y exterior, en tu base o a domicilio. ¿Te puedo contar en dos minutos cómo trabajamos?',
+    nuevo: hola + 'Nos dedicamos a la limpieza profesional de vehículos (coches, furgonetas, autocaravanas, campers y flotas), interior y exterior, en tu base o a domicilio. ¿Te puedo contar en dos minutos cómo trabajamos?',
     conversa: hola + 'Te escribo para seguir con lo que hablamos. ¿Cómo lo ves? Si te va bien, te propongo fecha esta semana.',
     sinresp: hola + 'Te escribí hace unos días y no quiero ser pesado: si te interesa la limpieza de vuestros vehículos, dime cuándo te viene bien hablar y te llamo yo.',
     dormido: hola + 'Hace tiempo que no hablamos. Arrancamos nueva temporada y estamos cerrando calendario: ¿os viene bien que pasemos a dejar los vehículos listos?',

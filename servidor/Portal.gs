@@ -1564,7 +1564,7 @@ const COLAB_TRAMOS = [[0, 10], [2000, 12], [5000, 15]];   // facturado (sin IVA)
 const COLAB_PREMIO = [5000, 100];                          // al pasar de 5.000 € en el año: 100 € de premio
 const COLAB_COND_V = '2026-1';
 const COLAB_COND = [
-  ['Qué es', 'Recomiendas los servicios de Efecto Mariposa Clean & Care (limpieza de autocaravanas, campers y vehículos) con tu enlace, tu QR o tu código personal, y ganas una comisión por cada cliente nuevo que llegue por ti.'],
+  ['Qué es', 'Recomiendas los servicios de Efecto Mariposa Clean & Care (limpieza profesional de todo tipo de vehículos: coches, furgonetas, autocaravanas, campers y flotas) con tu enlace, tu QR o tu código personal, y ganas una comisión por cada cliente nuevo que llegue por ti.'],
   ['Sin inversión ni ataduras', 'No pagas nada, no hay exclusividad ni mínimos y puedes dejarlo cuando quieras. No es una relación laboral: colaboras por tu cuenta.'],
   ['Qué clientes cuentan', 'Los clientes nuevos que pidan presupuesto o se registren con tu enlace o tu código, o que nos indiques antes de su primer servicio. No cuentan quienes ya eran clientes o ya estaban en contacto con nosotros.'],
   ['Cuánto ganas', 'Un porcentaje de lo que facturamos a tus clientes (base sin IVA) durante sus primeros 12 meses: 10 % hasta 2.000 € al año, 12 % desde 2.000 € y 15 % desde 5.000 €, con un premio de 100 € al superar los 5.000 € en el año. El año va de enero a diciembre y cada tramo se aplica desde que lo alcanzas.'],
@@ -1872,4 +1872,4 @@ function contactDelete_(d, u) {
 }
 
 /* Marca de final de archivo: si doGet dice «completo: true», se ha pegado el archivo entero. */
-var EM_FIN = '4.6.0';
+var EM_FIN = '4.6.1';
