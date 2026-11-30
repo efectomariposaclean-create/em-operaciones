@@ -166,9 +166,9 @@ function throttle_(key, max) {
   c.put(k, String(n + 1), 900);
 }
 function ownerMail_() { try { return emisor_().email || Session.getEffectiveUser().getEmail(); } catch (e) { return ''; } }
-function pmail_(to, subject, title, lines, button, link, badge) {
+function pmail_(to, subject, title, lines, button, link, badge, att) {
   if (!to) return;
-  _mail.push({ raw: true, to: to, subject: subject, html: mailHtml_(title, lines, button, link, 'Efecto Mariposa Clean &amp; Care · Comunidad de Madrid · 614 065 526', badge) });
+  _mail.push({ raw: true, to: to, subject: subject, html: mailHtml_(title, lines, button, link, 'Para cualquier duda: 614 065 526 (WhatsApp) · efectomariposaclean.es', badge), att: att || null });
 }
 
 function pRegister_(d) {
@@ -1552,7 +1552,7 @@ function colabLiquidar_(d, u) {
     } catch (e) { console.error('PDF liquidación: ' + e); }
     pend.forEach(x => { x.estado = 'Liquidada'; x.liquidacion = ref; update_('Comisiones', x); });
     const to = k.colab.acceso || emailsOf_(k)[0];
-    if (to) pmail_(to, 'Liquidación de comisiones ' + ref, 'Tu liquidación está lista', ['Hola:', 'Hemos cerrado tus comisiones hasta el ' + hasta.split('-').reverse().join('/') + ': <b>' + eurP_(total) + '</b> (' + pend.length + (pend.length > 1 ? ' facturas' : ' factura') + ').', 'Envíanos tu factura con la referencia <b>' + ref + '</b> y te la pagamos. Tienes el detalle en tu área de colaborador.'], 'Ver mi área', clientUrl_() + '#area', 'Comisiones');
+    if (to) pmail_(to, 'Liquidación de comisiones ' + ref, 'Tu liquidación está lista', ['Hola, ' + esc_(String(k.nombre).split(' ')[0]) + ':', 'Hemos cerrado tus comisiones hasta el ' + hasta.split('-').reverse().join('/') + ': <b>' + eurP_(total) + '</b> (' + pend.length + (pend.length > 1 ? ' movimientos' : ' movimiento') + ').', k.tipo === 'empresa' ? 'Envíanos tu factura por ese importe con la referencia <b>' + ref + '</b> y te la pagamos. Tienes el detalle en tu área de colaborador.' : 'Te lo ingresamos en los próximos días' + (k.colab.cobro && k.colab.cobro.dato ? ' por <b>' + esc_(k.colab.cobro.metodo || 'Bizum') + '</b>' : ' por Bizum o transferencia') + ' con la referencia <b>' + ref + '</b>. Tienes el detalle en tu área de colaborador. ¡Gracias por recomendarnos!'], 'Ver mi área', clientUrl_() + '#area', 'Comisiones');
     return { ref: ref, total: total, n: pend.length, archivo: archivo };
   });
 }
@@ -1574,6 +1574,33 @@ const COLAB_COND = [
   ['Datos personales', 'No nos pases datos de otras personas sin su permiso: lo mejor es que entren por tu enlace. En tu área solo verás el nombre y la inicial de tus clientes.'],
   ['Cambios y baja', 'Podemos actualizar estas condiciones avisándote con 30 días de antelación; las comisiones ya generadas se respetan siempre. Si no se cumplen estas normas, podemos dar de baja la colaboración.']
 ];
+/** Guía del colaborador en PDF (A4, logo y marca de agua), para el correo de bienvenida. */
+function guiaPdf_() {
+  const logo = dataUri_(APP.logoDriveId), wm = dataUri_(APP.marcaAguaDriveId) || logo;
+  const navy = '#102d48', gold = '#ac812e', green = '#176447';
+  const h3 = t => '<h3 style="color:' + navy + ';font-size:13px;margin:16px 0 5px">' + t + '</h3>';
+  const p = t => '<p style="margin:0 0 7px;font-size:10.5px;line-height:1.55">' + t + '</p>';
+  const ul = l => '<ul style="margin:0 0 6px 16px;padding:0;font-size:10.5px;line-height:1.55">' + l.map(x => '<li>' + x + '</li>').join('') + '</ul>';
+  const tier = (pct, txt, hi) => '<td style="width:33%;padding:4px"><div style="border:' + (hi ? '2px solid ' + gold : '1px solid #e6e1d4') + ';border-radius:8px;padding:10px;text-align:center;background:#fffdf8"><div style="font-size:24px;font-weight:bold;color:' + gold + '">' + pct + '</div><div style="font-size:9.5px;color:#5f7480">' + txt + '</div></div></td>';
+  const step = (n, t) => '<tr><td style="width:26px;vertical-align:top;padding:4px 0"><div style="width:20px;height:20px;border-radius:10px;background:' + green + ';color:#fff;font-weight:bold;font-size:10px;text-align:center;line-height:20px">' + n + '</div></td><td style="padding:4px 0;font-size:10.5px;line-height:1.5">' + t + '</td></tr>';
+  const body =
+    '<table style="width:100%;border-collapse:collapse;border-bottom:3px solid ' + gold + ';margin-bottom:14px"><tr><td style="width:120px;padding-bottom:12px">' + (logo ? '<img src="' + logo + '" style="height:70px">' : '') + '</td><td style="padding-bottom:12px"><div style="color:' + gold + ';font-weight:bold;font-size:10px;letter-spacing:.5px">GUÍA DEL COLABORADOR</div><div style="color:' + navy + ';font-size:21px;font-weight:bold;margin-top:3px">Gana un dinero extra recomendándonos</div></td></tr></table>' +
+    p('Gracias por formar parte del programa de colaboradores de <b>Efecto Mariposa Clean &amp; Care</b>. Esta guía te explica cómo funciona, cuánto puedes ganar y cómo recomendarnos bien.') +
+    h3('Qué es') + p('Recomiendas nuestros servicios a quien conozcas y, por cada cliente nuevo que llegue por ti, te llevas un porcentaje de todo lo que facture durante su primer año con nosotros. No inviertes nada, no hay mínimos ni exclusividad, y lo dejas cuando quieras.') +
+    h3('Qué recomiendas') + p('Limpieza profesional de todo tipo de vehículos en la Comunidad de Madrid, a domicilio o en nuestro recinto: <b>coches y SUV, furgonetas, autocaravanas, campers, caravanas y flotas de empresa</b>. Limpieza interior y exterior, tapicerías, tratamiento de ozono, bonos de varias limpiezas y tarjetas regalo. Los precios están siempre en efectomariposaclean.es.') +
+    h3('Cuánto ganas') + p('Un porcentaje de lo que facturan tus clientes en el año, sin IVA. Cuanto más recomiendas, más subes:') +
+    '<table style="width:100%;border-collapse:collapse"><tr>' + tier('10 %', 'hasta 2.000 € al año') + tier('12 %', 'desde 2.000 €', true) + tier('15 %', 'desde 5.000 € + 100 € de premio') + '</tr></table>' +
+    '<div style="background:#f6f1e6;border-left:3px solid ' + gold + ';border-radius:4px;padding:8px 12px;margin:8px 0;font-size:10.5px;line-height:1.5"><b>Ejemplo.</b> Traes a cinco personas y entre todas facturan 3.000 € en el año: ganas unos <b>320 €</b>. Si alguna repite durante su primer año, vuelves a ganar.</div>' +
+    h3('Cómo funciona') + '<table style="border-collapse:collapse">' + step(1, '<b>Te apuntas.</b> Creas tu cuenta en el área de clientes y pides ser colaborador. Lo revisamos en 24–48 horas.') + step(2, '<b>Aceptas las condiciones</b> en tu área (pestaña Colaborador). Se activan tu enlace, tu QR y tu código.') + step(3, '<b>Compartes.</b> Quien pida presupuesto con tu enlace queda asociado a ti automáticamente.') + step(4, '<b>Lo ves crecer.</b> En tu área aparecen tus clientes (nombre e inicial) y cada comisión cuando pagan su servicio.') + step(5, '<b>Cobras cada mes.</b> Si eres particular, por Bizum o transferencia; si eres empresa o autónomo, con tu factura.') + '</table>' +
+    h3('Cómo recomendarnos bien') + ul(['Mándalo por WhatsApp a quien sepas que tiene un vehículo que limpiar, o súbelo a tus estados y redes.', 'Si tienes un negocio (taller, camping, tienda, oficina), imprime tu QR y déjalo a la vista.', 'Cuenta tu experiencia si ya eres cliente: es lo que más convence.']) +
+    '<div style="background:#e9f6ef;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:10.5px;line-height:1.5"><i>«¡Hola! Te paso a los de Efecto Mariposa: limpian coches, furgonetas y autocaravanas a domicilio y lo dejan como nuevo. Con este enlace calculas el precio en un minuto: (tu enlace)»</i></div>' +
+    h3('Lo que no se puede hacer') + ul(['Prometer precios, descuentos o condiciones que no estén publicados.', 'Enviar publicidad a quien no la quiere o hacer spam en grupos.', 'Pasarnos datos de otras personas sin su permiso: mejor que entren con tu enlace.']) +
+    h3('Preguntas rápidas') + p('<b>¿Qué clientes cuentan?</b> Los nuevos que lleguen con tu enlace, QR o código; no quienes ya eran clientes. <b>¿Cuándo aparece la comisión?</b> Cuando tu cliente ha pagado; si una factura se anula, se descuenta. <b>¿Y si llego a 5.000 €?</b> Pasas al 15 % desde ese momento y te llevas 100 € de premio. Los tramos se reinician cada enero.');
+  const html = '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:0}body{margin:0;font-family:Helvetica,Arial,sans-serif;color:#16303f}</style></head><body><div style="position:relative;padding:34px 40px 40px">' +
+    (wm ? '<img src="' + wm + '" style="position:absolute;left:50%;top:40%;width:430px;margin-left:-215px;opacity:.06">' : '') + body +
+    '<div style="margin-top:16px;border-top:1px solid #e6edef;padding-top:7px;font-size:8.5px;color:#7d9099;text-align:center">Efecto Mariposa Clean &amp; Care · Comunidad de Madrid · WhatsApp 614 065 526 · efectomariposaclean.es · Las condiciones completas se aceptan en tu área de colaborador.</div></div></body></html>';
+  return pdf_(html, 'Guía del colaborador · Efecto Mariposa');
+}
 function colabAcum_(kid, y, all) { return r2_((all || read_('Comisiones')).filter(x => x.colaborador === kid && x.factura && String(dd_(x.fecha)).slice(0, 4) === y).reduce((t, x) => t + Number(x.base || 0), 0)); }
 function colabTramo_(acc) {
   let i = 0; COLAB_TRAMOS.forEach((t, j) => { if (acc >= t[0]) i = j; });
@@ -1626,7 +1653,8 @@ function colabAprobar_(d, u) {
     a.colab = c.id;
     a.colabSol = Object.assign({}, a.colabSol, { estado: 'Aprobada', fin: iso_() });
     update_('Cuentas', a);
-    pmail_(a.email, '¡Ya eres colaborador de Efecto Mariposa!', 'Bienvenido al programa de colaboradores', ['Hola, ' + esc_(String(a.nombre).split(' ')[0]) + ':', 'Hemos aprobado tu solicitud. Entra en tu área, pestaña <b>Colaborador</b>, lee las condiciones y acéptalas: en ese momento se activan tu enlace y tu QR.', 'Comisión: <b>10 %</b> hasta 2.000 € al año, <b>12 %</b> desde 2.000 € y <b>15 %</b> desde 5.000 €, más <b>100 € de premio</b> al pasar de 5.000 €.'], 'Activar mi enlace', clientUrl_() + '#area', 'Colaboradores');
+    let guia = null; try { guia = guiaPdf_(); } catch (e) { console.error('Guía PDF: ' + e); }
+    pmail_(a.email, '¡Ya eres colaborador de Efecto Mariposa!', 'Bienvenido al programa de colaboradores', ['Hola, ' + esc_(String(a.nombre).split(' ')[0]) + ':', 'Hemos aprobado tu solicitud. Entra en tu área, pestaña <b>Colaborador</b>, lee las condiciones y acéptalas: en ese momento se activan tu enlace y tu QR.', 'Comisión: <b>10 %</b> hasta 2.000 € al año, <b>12 %</b> desde 2.000 € y <b>15 %</b> desde 5.000 €, más <b>100 € de premio</b> al pasar de 5.000 €.', guia ? 'Te adjuntamos la <b>Guía del colaborador</b> en PDF: en cinco minutos sabrás cómo recomendarnos y cuánto puedes ganar. También la tienes en tu área.' : 'En tu área tienes la <b>Guía del colaborador</b>: en cinco minutos sabrás cómo recomendarnos y cuánto puedes ganar.'], 'Activar mi enlace', clientUrl_() + '#area', 'Colaboradores', guia);
     return { id: c.id };
   });
 }
@@ -1872,4 +1900,4 @@ function contactDelete_(d, u) {
 }
 
 /* Marca de final de archivo: si doGet dice «completo: true», se ha pegado el archivo entero. */
-var EM_FIN = '4.6.1';
+var EM_FIN = '4.6.2';

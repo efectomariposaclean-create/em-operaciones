@@ -10,7 +10,7 @@
 
 const APP = {
   nombre: 'Efecto Mariposa · Operaciones',
-  version: '4.6.1',
+  version: '4.6.2',
   appUrl: 'https://efectomariposaclean-create.github.io/em-operaciones/',
   diasEnlace: 30,          // días que el enlace del particular sigue activo tras la entrega
   zona: 'Europe/Madrid',
@@ -568,7 +568,7 @@ function mailHtml_(title, lines, button, link, foot, badge) {
     '</table></td></tr></table></body></html>';
 }
 function sendMail_(m) {
-  if (m.raw) { MailApp.sendEmail({ to: m.to, subject: m.subject, htmlBody: m.html, name: 'Efecto Mariposa' }); return; }
+  if (m.raw) { const o = { to: m.to, subject: m.subject, htmlBody: m.html, name: 'Efecto Mariposa' }; if (m.att) o.attachments = [m.att]; MailApp.sendEmail(o); return; }
   const s = m.s, c = m.client, plate = esc_(s.matricula || s.chasis);
   const particular = c.tipo === 'particular';
   const link = particular ? linkOf_(s) : APP.appUrl;
