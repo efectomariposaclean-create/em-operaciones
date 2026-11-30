@@ -745,7 +745,7 @@ function linkOk_(s) { return !s.cerrado || Date.now() <= Date.parse(linkExpires_
 function walletOut_(m) {
   const tot = Number(m.total) || 0, pag = Number(m.pagado) || 0, rest = Math.max(1, (Number(m.visitas) || 0) - (Number(m.usadas) || 0));
   return { estado: m.tipo === 'regalo' ? valeEstado_(m) : bonoEstado_(m), total: tot, pagado: pag, ref: m.ref || '', matricula: m.matricula || '', comp: m.comp || null, porVisita: tot ? r2_(Math.max(0, tot - pag) / rest) : 0, usuario: m.usuario || '', id: m.id, tipo: m.tipo, nombre: m.nombre, codigo: m.tipo === 'regalo' ? m.codigo : '', visitas: Number(m.visitas) || 0, usadas: Number(m.usadas) || 0, saldo: Number(m.saldo) || 0, inicial: Number(m.inicial) || 0, caduca: dd_(m.caduca), para: m.para || '', de: m.de || '',
-    movs: (m.movs || []).slice(-10).map(x => ({ at: x.at, texto: x.texto, imp: x.imp || 0 })),
+    movs: (m.movs || []).map((x, i) => ({ i: i, at: x.at, texto: x.texto, imp: x.imp || 0, factura: x.factura || '' })).slice(-12),
     lineas: m.tipo === 'bono' ? bonoLineas_(m) : [], matriculas: String(m.matricula || '').split(' / ').filter(Boolean) };
 }
 
@@ -1239,6 +1239,7 @@ function walletPago_(d, u) {
     const imp = money_(d.importe);
     if (!(imp > 0)) fail_('Indica el importe recibido.');
     if (m.tipo === 'regalo') return regaloPago_(m, imp, d);
+    if (d.facturar) d._mov = (m.movs || []).length;
     m.pagado = r2_((Number(m.pagado) || 0) + imp);
     m.movs = (m.movs || []).concat([{ at: iso_(), texto: 'Pago recibido (' + (clean_(d.metodo, 20) || 'Bizum') + ')' + (clean_(d.nota, 120) ? ' · ' + clean_(d.nota, 120) : ''), imp: imp }]);
     if (m.estado === 'Pendiente de pago' && m.pagado + 0.01 >= r2_(Number(m.total) / 2)) {
@@ -1252,6 +1253,52 @@ function walletPago_(d, u) {
   });
 }
 
+
+/** Registrar pago y, si se pide, emitir su factura (ya cobrada). */
+function walletPagoF_(d, u) {
+  const r = walletPago_(d, u);
+  if (!d.facturar || d._mov == null) return r;
+  try { const f = bonoFactura_({ id: d.id, mov: d._mov, metodo: d.metodo }, u); return Object.assign({}, r, { factura: f.numero }); }
+  catch (e) { return Object.assign({}, r, { facturaError: e.message }); }
+}
+/** Ficha del cliente para facturar un bono (la crea desde la cuenta si aún no existe). */
+function bonoCliente_(m) {
+  if (m.cliente && read_('Clientes').some(c => c.id === m.cliente)) return m.cliente;
+  const a = read_('Cuentas').find(x => x.id === m.cuenta || (m.email && x.email === m.email));
+  let cid = a ? accClient_(a) : '';
+  if (!cid) {
+    const nombre = (a && a.nombre) || m.para || m.nombre;
+    cid = locked_(() => {
+      const all = read_('Clientes');
+      const ex = all.find(c => (a && a.telefono && norm_(c.telefono) === norm_(a.telefono)) || (m.email && emailsOf_(c).indexOf(String(m.email).toLowerCase()) >= 0));
+      if (ex) return ex.id;
+      const c = { id: 'c-' + uid_().slice(0, 8), nombre: nombre, tipo: 'particular', protocolo: 'general', tipos: TIPOS_GENERAL, contacto: '', telefono: a ? a.telefono || '' : '', email: m.email || (a ? a.email : ''), revisor: '', carpeta: '', activo: true, creado: iso_() };
+      insert_('Clientes', c);
+      return c.id;
+    });
+    if (a && !a.cliente) locked_(() => { const x = read_('Cuentas').find(y => y.id === a.id); if (x && !x.cliente) { x.cliente = cid; update_('Cuentas', x); } });
+  }
+  locked_(() => { const x = read_('Monedero').find(y => y.id === m.id); if (x && !x.cliente) { x.cliente = cid; update_('Monedero', x); } });
+  return cid;
+}
+/** Factura de un pago del bono (IVA incluido en el pago), marcada como cobrada y enlazada al movimiento. */
+function bonoFactura_(d, u) {
+  admin_(u);
+  const m = read_('Monedero').find(x => x.id === d.id && x.tipo === 'bono');
+  if (!m) fail_('Bono no encontrado.');
+  const mv = (m.movs || [])[Number(d.mov)];
+  if (!mv || !(Number(mv.imp) > 0)) fail_('Ese movimiento no es un pago.');
+  if (mv.factura) fail_('Ese pago ya tiene la factura ' + mv.factura + '.');
+  const cid = bonoCliente_(m);
+  const total = r2_(Number(mv.imp)), base = r2_(total / 1.21);
+  const primero = (m.movs || []).filter((x, i) => i < Number(d.mov) && Number(x.imp) > 0).length === 0;
+  const concepto = 'Bono ' + m.nombre + ' (' + m.ref + ')' + (m.matricula ? ' · ' + m.matricula : '') + (m.visitas ? ' · ' + m.visitas + ' servicios' : '') + ' — ' + (primero ? 'pago inicial a cuenta' : 'pago a cuenta') + ' (' + eurP_(total) + ' de ' + eurP_(Number(m.total)) + ')';
+  const f = invoiceSave_({ cliente: cid, fecha: day_(), lineas: [{ concepto: concepto, cantidad: 1, precio: base }], ivaPct: 21, cuadrar: total, notas: 'Pago a cuenta del bono ' + m.ref + '. Los servicios se realizan a lo largo de su vigencia.' }, u);
+  invoicePay_({ id: f.id, importe: f.total, metodo: d.metodo || 'Bizum', fecha: day_() }, u);
+  locked_(() => { const x = read_('Monedero').find(y => y.id === m.id); if (x && x.movs && x.movs[Number(d.mov)]) { x.movs[Number(d.mov)].factura = f.numero; update_('Monedero', x); } });
+  return f;
+}
+Object.assign(PORTAL_ACTIONS, { walletPago: walletPagoF_, bonoFactura: bonoFactura_ });
 
 /* ================================================================== */
 /* Vehículos de cada cliente                                           */
@@ -1900,4 +1947,4 @@ function contactDelete_(d, u) {
 }
 
 /* Marca de final de archivo: si doGet dice «completo: true», se ha pegado el archivo entero. */
-var EM_FIN = '4.6.2';
+var EM_FIN = '4.6.3';

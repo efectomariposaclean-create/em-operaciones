@@ -408,7 +408,9 @@ function invoiceSave_(d, u) {
       if (last && String(last.fecha) > fecha) fail_('La fecha no puede ser anterior a la de la última factura (' + last.numero + ', ' + fmtDate_(last.fecha + 'T12:00:00Z') + ').');
       f = { id: 'f-' + uid_().slice(0, 8), numero: nextNumber_(all, year), estado: 'Pendiente', cobros: [], archivo: '', origen: 'App', por: u.nombre, creado: iso_() };
     }
-    Object.assign(f, totals_(lineas, ivaPct, retPct), { fecha: f.origen === 'App' && d.id ? f.fecha : fecha, cliente: party.c.id, datos: datos, lineas: lineas, ivaPct: ivaPct, retPct: retPct, vence: dayOk_(d.vence), notas: clean_(d.notas, 600), servicios: lineas.map(l => l.servicio).filter(Boolean) });
+    const tt = totals_(lineas, ivaPct, retPct);
+    if (d.cuadrar != null && Math.abs(money_(d.cuadrar) - tt.total) <= 0.02) { tt.iva = money_(money_(d.cuadrar) - tt.imponible + tt.ret); tt.total = money_(d.cuadrar); }   // pagos con IVA incluido: el total cuadra al céntimo
+    Object.assign(f, tt, { fecha: f.origen === 'App' && d.id ? f.fecha : fecha, cliente: party.c.id, datos: datos, lineas: lineas, ivaPct: ivaPct, retPct: retPct, vence: dayOk_(d.vence), notas: clean_(d.notas, 600), servicios: lineas.map(l => l.servicio).filter(Boolean) });
     if (d.esAnticipo) f.anticipo = anticipoOf_(f, d.totalBase); else if (d.esAnticipo === false) f.anticipo = null;
     if (d.id) update_('Facturas', f); else insert_('Facturas', f);
     if (d.anticipoDe) {
