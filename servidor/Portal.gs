@@ -158,7 +158,7 @@ function clientPreview_(d, u) {
   return { url: clientUrl_() + '#ver=v.' + body + '.' + sign_('v:' + body) };
 }
 function sessionOut_(a) { return { token: ctoken_(a, 's', APP.sesionDias * 864e5), cuenta: accOut_(a) }; }
-function accOut_(a) { return { tipo: a.tipo || 'particular', colab: !!a.colab, nombre: a.nombre, email: a.email, telefono: a.telefono, ofertas: !!a.ofertas, bienvenida: !a.bienvenida && !a.cliente }; }
+function accOut_(a) { return { tipo: a.tipo || 'particular', colab: !!a.colab, colabSol: a.colabSol && a.colabSol.estado || '', nombre: a.nombre, email: a.email, telefono: a.telefono, ofertas: !!a.ofertas, bienvenida: !a.bienvenida && !a.cliente }; }
 function mailOk_(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e); }
 function throttle_(key, max) {
   const c = CacheService.getScriptCache(), k = 'pt:' + key, n = Number(c.get(k) || 0);
@@ -1321,6 +1321,7 @@ function atender_(d, u) {
     programadas: sols.filter(s => s.estado === 'Programada' && !s.servicio && dd_(s.dia) && dd_(s.dia) <= shift_(hoy, 1)).map(mini),
     bonos: read_('Monedero').filter(m => (m.tipo === 'bono' || m.tipo === 'regalo') && m.activo !== false && m.estado === 'Pendiente de pago').map(m => ({ id: m.id, ref: m.ref, nombre: m.tipo === 'regalo' ? 'Tarjeta regalo · ' + ((m.comp && m.comp.comprador) || m.email) : m.nombre, total: Number(m.total) || 0, email: m.email })),
     sinSolicitud: sinSol,
+    colaboradores: accs.filter(a => a.colabSol && a.colabSol.estado === 'Pendiente' && a.activo !== false).map(a => ({ cuenta: a.id, nombre: a.nombre, telefono: a.telefono, creado: a.colabSol.at })),
     nuevosHoy: cs.filter(c => day_(c.creado) === hoy && !c.cliente && ['Perdido', 'Archivado'].indexOf(c.fase) < 0).map(c => ({ id: c.id, nombre: c.nombre, origen: c.origen, telefono: c.telefono }))
   };
 }
@@ -1441,7 +1442,9 @@ function colabSave_(d, u) {
     const all = read_('Clientes');
     const prev = c.colab || {};
     const objetivos = Array.isArray(d.objetivos) ? d.objetivos.slice(0, 8).map(o => ({ titulo: clean_(o.titulo, 80), desde: dayOk_(o.desde) || '', hasta: dayOk_(o.hasta) || '', clientes: Math.max(0, Math.round(Number(o.clientes) || 0)), facturacion: money_(o.facturacion) || 0, premio: clean_(o.premio, 120) })).filter(o => o.titulo || o.clientes || o.facturacion) : (prev.objetivos || []);
+    const extra = { tramos: d.tramos !== undefined ? !!d.tramos : (prev.tramos !== undefined ? !!prev.tramos : !!d.nuevo), acepta: prev.acepta || null, cobro: d.cobro ? { metodo: clean_(d.cobro.metodo, 20), dato: clean_(d.cobro.dato, 60) } : (prev.cobro || null) };
     c.colab = { activo: d.activo !== false, pct: Math.max(0, Math.min(50, Number(String(d.pct === undefined ? prev.pct : d.pct).replace(',', '.')) || 0)), meses: 12, codigo: prev.codigo || colabCode_(c.nombre, all.filter(x => x.id !== c.id)), solo: d.solo !== undefined ? !!d.solo : !!prev.solo || !!d.nuevo, objetivos: objetivos, acceso: prev.acceso || '', desde: prev.desde || day_() };
+    Object.assign(c.colab, extra);
     update_('Clientes', c);
     return { id: c.id, colab: c.colab, enlace: clientUrl_() + '?col=' + c.colab.codigo };
   });
@@ -1473,11 +1476,15 @@ function comisionFactura_(f) {
   const c = read_('Clientes').find(x => x.id === f.cliente);
   if (!c || !c.colaborador) return;
   const k = read_('Clientes').find(x => x.id === c.colaborador);
-  if (!k || !k.colab || !k.colab.activo || !(Number(k.colab.pct) > 0)) return;
+  if (!k || !k.colab || !k.colab.activo || (!k.colab.tramos && !(Number(k.colab.pct) > 0))) return;
   const desde = dd_(c.colabDesde) || day_(c.creado), fecha = dd_(f.fecha);
   const lim = new Date(desde + 'T12:00:00Z'); lim.setUTCMonth(lim.getUTCMonth() + (Number(k.colab.meses) || 12));
   if (fecha < desde || fecha > lim.toISOString().slice(0, 10)) return;
-  const base = money_(f.imponible), pct = Number(k.colab.pct);
+  const base = money_(f.imponible), y = fecha.slice(0, 4);
+  const acum = colabAcum_(k.id, y, all);
+  const pct = k.colab.tramos ? colabTramo_(acum).pct : Number(k.colab.pct);
+  if (k.colab.tramos && acum < COLAB_PREMIO[0] && acum + base >= COLAB_PREMIO[0] && !all.some(x => x.colaborador === k.id && x.numero === 'PREMIO ' + y))
+    insert_('Comisiones', { id: 'k-' + uid_().slice(0, 8), colaborador: k.id, cliente: '', factura: '', numero: 'PREMIO ' + y, fecha: fecha, base: 0, pct: 0, importe: COLAB_PREMIO[1], estado: 'Pendiente', liquidacion: '', creado: iso_() });
   insert_('Comisiones', { id: 'k-' + uid_().slice(0, 8), colaborador: k.id, cliente: c.id, factura: f.id, numero: f.numero, fecha: fecha, base: base, pct: pct, importe: r2_(base * pct / 100), estado: 'Pendiente', liquidacion: '', creado: iso_() });
 }
 function inicial_(n) { const p = String(n || '').trim().split(/\s+/); return p[0] + (p[1] ? ' ' + p[1][0] + '.' : ''); }
@@ -1500,7 +1507,9 @@ function colabData_(k, privado) {
     clientes: clients.map(c => ({ id: privado ? '' : c.id, nombre: privado ? inicial_(c.nombre) : c.nombre, desde: dd_(c.colabDesde), facturado: r2_(fac(c.id, dd_(c.colabDesde))), servicios: fs.filter(f => f.cliente === c.id).length })),
     comisiones: kom.map(x => ({ id: x.id, fecha: dd_(x.fecha), numero: privado ? '' : x.numero, cliente: (() => { const c = clients.find(y => y.id === x.cliente); return c ? (privado ? inicial_(c.nombre) : c.nombre) : ''; })(), base: Number(x.base), pct: Number(x.pct), importe: Number(x.importe), estado: x.estado, liquidacion: x.liquidacion })),
     pendiente: sum(kom.filter(x => x.estado === 'Pendiente')), mes: sum(kom.filter(x => String(x.fecha).slice(0, 7) === mes)), ano: sum(kom.filter(x => String(x.fecha).slice(0, 4) === ano)), pagado: sum(kom.filter(x => x.estado === 'Liquidada')),
-    objetivos: objetivos
+    objetivos: objetivos,
+    tramos: !!k.colab.tramos, tramo: (() => { const acc = colabAcum_(k.id, ano); const t = colabTramo_(acc); return { facturado: acc, pct: t.pct, siguiente: t.siguiente, falta: t.siguiente ? r2_(t.siguiente[0] - acc) : 0, premio: COLAB_PREMIO, tabla: COLAB_TRAMOS }; })(),
+    acepta: k.colab.acepta || null, cobro: k.colab.cobro || null, empresa: k.tipo === 'empresa'
   };
 }
 function colabInfo_(d, u) {
@@ -1514,7 +1523,10 @@ function cColab_(d, u, req) {
   if (!a.colab) fail_('Esta cuenta no es de colaborador.');
   const k = read_('Clientes').find(x => x.id === a.colab && x.colab && x.colab.activo);
   if (!k) fail_('Tu colaboración no está activa. Habla con Efecto Mariposa.');
-  return colabData_(k, true);
+  const x = colabData_(k, true);
+  x.condiciones = COLAB_COND; x.condV = COLAB_COND_V;
+  if (!x.acepta || x.acepta.version !== COLAB_COND_V) { x.enlace = ''; x.codigo = ''; x.pendienteAceptar = true; }
+  return x;
 }
 /** Liquidación mensual: marca como pagadas las comisiones pendientes y genera el resumen en PDF. */
 function colabLiquidar_(d, u) {
@@ -1534,7 +1546,7 @@ function colabLiquidar_(d, u) {
         cols: ['Fecha', 'Factura', 'Cliente', 'Base', '%', 'Comisión'], right: [3, 4, 5],
         filas: pend.map(x => [esc_(dd_(x.fecha).split('-').reverse().join('/')), esc_(x.numero), esc_(inicial_((clientById_(clients, x.cliente) || {}).nombre)), eurP_(Number(x.base)), x.pct + ' %', eurP_(Number(x.importe))]),
         totales: [['Total a liquidar', eurP_(total), true]],
-        bloques: ['<div class="bx wa"><b>Para cobrarlo:</b> envíanos tu factura por <b>' + eurP_(total) + '</b> (más los impuestos que te correspondan) con la referencia <b>' + ref + '</b>.</div>'] });
+        bloques: k.tipo !== 'empresa' ? ['<div class="bx wa"><b>Cómo lo cobras:</b> te lo ingresamos en los próximos días' + (k.colab.cobro && k.colab.cobro.dato ? ' por <b>' + esc_(k.colab.cobro.metodo || 'Bizum') + '</b> (' + esc_(k.colab.cobro.dato) + ')' : ' por Bizum o transferencia') + '. Referencia <b>' + ref + '</b>. Declara este ingreso según tu situación fiscal.</div>'] : ['<div class="bx wa"><b>Para cobrarlo:</b> envíanos tu factura por <b>' + eurP_(total) + '</b> (más los impuestos que te correspondan) con la referencia <b>' + ref + '</b>.</div>'] });
       const folder = folderNamed_(folderNamed_(rootClientes_(), 'Colaboradores'), k.nombre);
       archivo = saveDoc_(folder, 'Liquidación ' + ref + '.pdf', pdf_(html, 'Liquidación ' + ref)).getId();
     } catch (e) { console.error('PDF liquidación: ' + e); }
@@ -1544,6 +1556,102 @@ function colabLiquidar_(d, u) {
     return { ref: ref, total: total, n: pend.length, archivo: archivo };
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* Programa de colaboradores: tramos, solicitudes y condiciones        */
+/* ------------------------------------------------------------------ */
+const COLAB_TRAMOS = [[0, 10], [2000, 12], [5000, 15]];   // facturado (sin IVA) en el año por sus clientes → %
+const COLAB_PREMIO = [5000, 100];                          // al pasar de 5.000 € en el año: 100 € de premio
+const COLAB_COND_V = '2026-1';
+const COLAB_COND = [
+  ['Qué es', 'Recomiendas los servicios de Efecto Mariposa Clean & Care (limpieza de autocaravanas, campers y vehículos) con tu enlace, tu QR o tu código personal, y ganas una comisión por cada cliente nuevo que llegue por ti.'],
+  ['Sin inversión ni ataduras', 'No pagas nada, no hay exclusividad ni mínimos y puedes dejarlo cuando quieras. No es una relación laboral: colaboras por tu cuenta.'],
+  ['Qué clientes cuentan', 'Los clientes nuevos que pidan presupuesto o se registren con tu enlace o tu código, o que nos indiques antes de su primer servicio. No cuentan quienes ya eran clientes o ya estaban en contacto con nosotros.'],
+  ['Cuánto ganas', 'Un porcentaje de lo que facturamos a tus clientes (base sin IVA) durante sus primeros 12 meses: 10 % hasta 2.000 € al año, 12 % desde 2.000 € y 15 % desde 5.000 €, con un premio de 100 € al superar los 5.000 € en el año. El año va de enero a diciembre y cada tramo se aplica desde que lo alcanzas.'],
+  ['Cuándo se genera', 'La comisión aparece en tu área cuando la factura de tu cliente está cobrada. Si se anula o se devuelve, la comisión se descuenta.'],
+  ['Cómo cobras', 'Cada mes te enviamos la liquidación. Si eres empresa o autónomo, nos envías tu factura por ese importe; si eres particular, te lo ingresamos por Bizum o transferencia en los primeros 10 días del mes siguiente. Cada persona declara sus ingresos según su situación fiscal.'],
+  ['Cómo recomendar', 'Con honestidad: no prometas precios, descuentos ni condiciones que no estén publicados, no envíes publicidad no deseada y usa nuestro nombre e imagen solo con los materiales que te facilitamos.'],
+  ['Datos personales', 'No nos pases datos de otras personas sin su permiso: lo mejor es que entren por tu enlace. En tu área solo verás el nombre y la inicial de tus clientes.'],
+  ['Cambios y baja', 'Podemos actualizar estas condiciones avisándote con 30 días de antelación; las comisiones ya generadas se respetan siempre. Si no se cumplen estas normas, podemos dar de baja la colaboración.']
+];
+function colabAcum_(kid, y, all) { return r2_((all || read_('Comisiones')).filter(x => x.colaborador === kid && x.factura && String(dd_(x.fecha)).slice(0, 4) === y).reduce((t, x) => t + Number(x.base || 0), 0)); }
+function colabTramo_(acc) {
+  let i = 0; COLAB_TRAMOS.forEach((t, j) => { if (acc >= t[0]) i = j; });
+  return { pct: COLAB_TRAMOS[i][1], siguiente: COLAB_TRAMOS[i + 1] || null };
+}
+/** El cliente pide ser colaborador desde su área. */
+function cColabSolicitar_(d, u, req) {
+  const a = csession_(req);
+  noPreview_(a);
+  throttle_('colsol:' + a.id, 4);
+  return locked_(() => {
+    const acc = read_('Cuentas').find(x => x.id === a.id);
+    if (acc.colab) fail_('Ya eres colaborador: lo tienes en tu pestaña «Colaborador».');
+    if (acc.colabSol && acc.colabSol.estado === 'Pendiente') fail_('Tu solicitud ya está en revisión. Te escribimos enseguida.');
+    const metodo = d.metodo === 'Transferencia' ? 'Transferencia' : 'Bizum', dato = clean_(d.dato, 60);
+    if (!dato) fail_(metodo === 'Bizum' ? 'Indica el teléfono de tu Bizum.' : 'Indica tu IBAN.');
+    if (!d.acepto) fail_('Acepta que revisemos tu solicitud.');
+    acc.colabSol = { estado: 'Pendiente', at: iso_(), como: clean_(d.como, 120), nota: clean_(d.nota, 400), cobro: { metodo: metodo, dato: dato } };
+    update_('Cuentas', acc);
+    pmail_(ownerMail_(), '🤝 Quiere ser colaborador · ' + acc.nombre, 'Nueva solicitud de colaborador', ['<b>' + esc_(acc.nombre) + '</b> (' + esc_(acc.telefono || '') + ' · ' + esc_(acc.email) + ') quiere ser colaborador.', acc.colabSol.como ? 'Cómo lo va a mover: ' + esc_(acc.colabSol.como) : '', acc.colabSol.nota ? 'Nota: ' + esc_(acc.colabSol.nota) : '', 'Cobro: ' + metodo].filter(Boolean), 'Revisarla', APP.appUrl + '#/clientes', 'Colaboradores');
+    pmail_(acc.email, 'Hemos recibido tu solicitud de colaborador', 'Solicitud recibida', ['Hola, ' + esc_(String(acc.nombre).split(' ')[0]) + ':', 'Gracias por querer recomendarnos. Revisamos tu solicitud y te escribimos en 24–48 horas.', 'Cuando la aprobemos, verás en tu área la pestaña <b>Colaborador</b> con las condiciones, tu enlace y tu QR.'], 'Ir a mi área', clientUrl_() + '#area', 'Colaboradores');
+    return { ok: true };
+  });
+}
+function colabSolicitudes_(d, u) {
+  admin_(u);
+  return read_('Cuentas').filter(a => a.colabSol && a.colabSol.estado === 'Pendiente' && a.activo !== false).map(a => ({ id: a.id, nombre: a.nombre, email: a.email, telefono: a.telefono, tipo: a.tipo, cliente: a.cliente || '', at: a.colabSol.at, como: a.colabSol.como, nota: a.colabSol.nota, cobro: a.colabSol.cobro }));
+}
+function colabAprobar_(d, u) {
+  admin_(u);
+  return locked_(() => {
+    const a = read_('Cuentas').find(x => x.id === d.cuenta);
+    if (!a || !a.colabSol) fail_('Solicitud no encontrada.');
+    if (d.rechazar) {
+      a.colabSol = Object.assign({}, a.colabSol, { estado: 'Rechazada', fin: iso_(), motivo: clean_(d.motivo, 200) });
+      update_('Cuentas', a);
+      pmail_(a.email, 'Tu solicitud de colaborador', 'Gracias por tu interés', ['Hola, ' + esc_(String(a.nombre).split(' ')[0]) + ':', 'Gracias por querer colaborar con nosotros. Por ahora no podemos activar tu colaboración' + (a.colabSol.motivo ? ': ' + esc_(a.colabSol.motivo) : '') + '.', 'Seguimos encantados de tenerte como cliente.'], 'Ir a mi área', clientUrl_() + '#area', 'Colaboradores');
+      return { rechazada: true };
+    }
+    const all = read_('Clientes');
+    let c = a.cliente ? all.find(x => x.id === a.cliente) : null;
+    if (!c) {
+      c = all.find(x => (a.telefono && norm_(x.telefono) === norm_(a.telefono)) || emailsOf_(x).indexOf(String(a.email).toLowerCase()) >= 0) || null;
+      if (!c) { c = { id: 'c-' + uid_().slice(0, 8), nombre: a.nombre, tipo: a.tipo === 'empresa' ? 'empresa' : 'particular', protocolo: 'general', tipos: TIPOS_GENERAL, contacto: '', telefono: a.telefono || '', email: a.email, revisor: '', carpeta: '', activo: true, creado: iso_() }; insert_('Clientes', c); }
+      if (a.tipo !== 'empresa') { a.cliente = c.id; }
+    }
+    const prev = c.colab || {};
+    c.colab = Object.assign({}, prev, { activo: true, tramos: d.fija ? false : true, pct: d.fija ? Math.max(0, Math.min(50, Number(String(d.pct).replace(',', '.')) || 10)) : 10, meses: 12, codigo: prev.codigo || colabCode_(c.nombre, all.filter(x => x.id !== c.id)), solo: !!prev.solo, objetivos: prev.objetivos || [], acceso: a.email, desde: prev.desde || day_(), cobro: a.colabSol.cobro || prev.cobro || null, acepta: prev.acepta || null });
+    update_('Clientes', c);
+    a.colab = c.id;
+    a.colabSol = Object.assign({}, a.colabSol, { estado: 'Aprobada', fin: iso_() });
+    update_('Cuentas', a);
+    pmail_(a.email, '¡Ya eres colaborador de Efecto Mariposa!', 'Bienvenido al programa de colaboradores', ['Hola, ' + esc_(String(a.nombre).split(' ')[0]) + ':', 'Hemos aprobado tu solicitud. Entra en tu área, pestaña <b>Colaborador</b>, lee las condiciones y acéptalas: en ese momento se activan tu enlace y tu QR.', 'Comisión: <b>10 %</b> hasta 2.000 € al año, <b>12 %</b> desde 2.000 € y <b>15 %</b> desde 5.000 €, más <b>100 € de premio</b> al pasar de 5.000 €.'], 'Activar mi enlace', clientUrl_() + '#area', 'Colaboradores');
+    return { id: c.id };
+  });
+}
+/** El colaborador acepta las condiciones: se guarda la fecha y una copia en PDF. */
+function cColabAcepta_(d, u, req) {
+  const a = csession_(req);
+  noPreview_(a);
+  if (!d.acepto) fail_('Marca que has leído y aceptas las condiciones.');
+  return locked_(() => {
+    const k = read_('Clientes').find(x => x.id === a.colab && x.colab && x.colab.activo);
+    if (!k) fail_('Tu colaboración no está activa.');
+    k.colab = Object.assign({}, k.colab, { acepta: { at: iso_(), nombre: clean_(d.nombre, 120) || a.nombre, email: a.email, version: COLAB_COND_V } });
+    update_('Clientes', k);
+    try {
+      const html = docHtml_({ tipo: 'CONDICIONES DE COLABORACIÓN', numero: 'v' + COLAB_COND_V, fecha: day_(), meta: [['Colaborador', esc_(k.nombre)], ['Código', esc_(k.colab.codigo)], ['Aceptado', esc_(k.colab.acepta.nombre) + ' · ' + esc_(a.email) + ' · ' + Utilities.formatDate(new Date(), 'Europe/Madrid', 'dd/MM/yyyy HH:mm')]],
+        cols: ['Apartado', 'Condición'], right: [], filas: COLAB_COND.map(x => ['<b>' + esc_(x[0]) + '</b>', esc_(x[1])]), totales: [], bloques: ['<div class="bx"><b>Aceptación electrónica</b> desde el área de clientes de Efecto Mariposa Clean & Care.</div>'] });
+      const folder = folderNamed_(folderNamed_(rootClientes_(), 'Colaboradores'), k.nombre);
+      saveDoc_(folder, 'Condiciones colaboración ' + k.colab.codigo + '.pdf', pdf_(html, 'Condiciones ' + k.colab.codigo));
+    } catch (e) { console.error('PDF condiciones: ' + e); }
+    pmail_(ownerMail_(), '✅ ' + k.nombre + ' ha aceptado las condiciones de colaborador', 'Condiciones aceptadas', ['<b>' + esc_(k.nombre) + '</b> ya tiene activos su enlace y su QR (código ' + esc_(k.colab.codigo) + ').'], 'Ver ficha', APP.appUrl + '#/ficha/' + k.id, 'Colaboradores');
+    return { ok: true };
+  });
+}
+Object.assign(PORTAL_OPEN, { cColabSolicitar: 1, cColabAcepta: 1 });
+Object.assign(PORTAL_ACTIONS, { cColabSolicitar: cColabSolicitar_, cColabAcepta: cColabAcepta_, colabSolicitudes: colabSolicitudes_, colabAprobar: colabAprobar_ });
 
 /* ------------------------------------------------------------------ */
 /* Borrar clientes de prueba                                           */
@@ -1764,4 +1872,4 @@ function contactDelete_(d, u) {
 }
 
 /* Marca de final de archivo: si doGet dice «completo: true», se ha pegado el archivo entero. */
-var EM_FIN = '4.5.0';
+var EM_FIN = '4.6.0';

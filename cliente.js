@@ -327,7 +327,7 @@ function viewLogin(mode) {
       if (fg) { await api('pForgot', { email: v('email') }); busy(b, false); toast('Si el correo tiene cuenta, te llega un enlace en un minuto.'); return; }
       if (reg && !$('#priv').checked) { busy(b, false); return toast('Acepta la política de privacidad.', true); }
       setSession(await api(reg ? 'pRegister' : 'pLogin', { email: v('email'), password: v('pw'), nombre: v('nombre'), telefono: v('tel'), ofertas: reg && $('#ofer').checked, device: device, ...(reg ? procedencia() : {}) }));
-      go('area');
+      if (LS.get('quiereColab', 0)) { LS.set('quiereColab', 0); go('colabora-form'); } else go('area');
     } catch (e) { busy(b, false); toast(e.message, true); }
   };
 }
@@ -399,6 +399,7 @@ async function viewArea(tab, cached) {
   } else if (tab === 'inicio') {
     const act = me.servicios.filter(x => !x.cerrado);
     h = '<a class="btn" href="#nuevo">Pedir presupuesto</a>' +
+      (!me.cuenta.colab && !S.preview ? (me.cuenta.colabSol === 'Pendiente' ? '<div class="card"><b style="color:var(--navy)">🤝 Tu solicitud de colaborador está en revisión</b><p class="small muted" style="margin:4px 0 0">Te escribimos en 24–48 horas.</p></div>' : '<a class="card" href="#colabora" style="display:block;text-decoration:none;border:2px solid #ac812e"><b style="color:var(--navy)">💶 Gana un dinero extra recomendándonos</b><p class="small muted" style="margin:4px 0 0">Sin inversión. Hasta un 15 % de lo que facturen las personas que traigas. Ver cómo funciona ›</p></a>') : '') +
       (me.cuenta.bienvenida ? '<p class="note">Tienes un <b>−10 %</b> en tu primer servicio (desde 150 €).</p>' : '') +
       me.ofertas.map(o => '<div class="promo" style="background:linear-gradient(135deg,#ac812e,#c99a3f)"><h3>' + esc(o.titulo) + (o.pct ? ' · −' + o.pct + ' %' : '') + '</h3><p style="color:#fff;opacity:.92">' + esc(o.texto) + (o.hasta ? ' Hasta el ' + fd(o.hasta) + '.' : '') + ' No acumulable.</p><a class="btn sm ghost" href="#nuevo">Reservar con la oferta</a></div>').join('') +
       (act.length ? '<div class="card"><b style="color:var(--navy)">Ahora mismo</b>' + act.map(x => '<a class="li" href="' + esc(x.link) + '"><div class="g"><b>' + esc(x.matricula + ' · ' + x.tipo) + '</b><span>' + esc(x.vehiculo) + (x.aviso ? ' · ⚠️ tienes un aviso' : '') + '</span></div>' + chip(x.etapa === 'Listo' ? 'Listo' : x.etapa) + '</a>').join('') + '<p class="small muted" style="margin-top:6px">Toca para ver el seguimiento en directo, las fotos y firmar el albarán.</p></div>' : '') +
@@ -505,15 +506,52 @@ async function viewBiz(me, tab) {
 }
 async function colabPanel(box) {
   let x; try { x = await api('cColab', {}); } catch (e) { box.innerHTML = '<div class="card"><p class="small" style="color:var(--bad)">' + esc(e.message) + '</p></div>'; return; }
+  if (x.pendienteAceptar) {
+    box.innerHTML = '<div class="card"><b style="color:var(--navy);font-size:17px">Condiciones de colaboración</b><p class="small muted" style="margin:4px 0 0">Léelas y acéptalas para activar tu enlace y tu QR.</p>' + x.condiciones.map((c, i) => '<div class="cond"><b>' + (i + 1) + '. ' + esc(c[0]) + '</b><p class="small" style="margin:4px 0 0">' + esc(c[1]) + '</p></div>').join('') +
+      '<label class="f" style="margin-top:12px">Tu nombre completo<input class="in" id="anom" value="' + esc(S.me && S.me.cuenta ? S.me.cuenta.nombre : '') + '"></label><label class="check" style="margin-top:10px"><input type="checkbox" id="aok"> He leído y acepto las condiciones de colaboración (versión ' + esc(x.condV) + ')</label><button class="btn" id="ago" style="margin-top:10px">Aceptar y activar mi enlace</button></div>';
+    $('#ago', box).onclick = async () => { const b = $('#ago', box); if (S.preview) return toast('Vista de dirección: aquí el colaborador acepta.', true); busy(b, true); try { await api('cColabAcepta', { acepto: $('#aok', box).checked, nombre: $('#anom', box).value }); toast('¡Listo! Ya tienes tu enlace.'); colabPanel(box); } catch (e) { busy(b, false); toast(e.message, true); } };
+    return;
+  }
   const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=' + encodeURIComponent(x.enlace);
-  const bar = (v, t) => '<div class="wbar" style="background:#e9eef5"><i style="width:' + Math.min(100, Math.round(100 * v / t)) + '%"></i></div>';
+  const bar = (v, t) => '<div class="cbar"><i style="width:' + Math.min(100, Math.round(100 * v / t)) + '%"></i></div>';
   box.innerHTML =
     '<div class="card"><b style="color:var(--navy)">Tu enlace</b><p class="small muted" style="margin:2px 0 8px">Compártelo o enseña el QR. Quien pida presupuesto desde aquí queda asociado a ti.</p><div style="display:flex;gap:12px;align-items:center"><img src="' + qr + '" alt="QR" style="width:110px;height:110px;border-radius:10px;border:1px solid #e3e8ef"><div style="flex:1;min-width:0"><div class="small" style="word-break:break-all">' + esc(x.enlace) + '</div><button class="btn sm" id="ccp" style="margin-top:8px">Copiar enlace</button> <a class="btn sm ghost" href="' + qr + '" target="_blank" rel="noopener" style="margin-top:8px">Descargar QR</a></div></div><p class="small muted" style="margin-top:8px">Tu código: <b>' + esc(x.codigo) + '</b></p></div>' +
-    '<div class="card"><b style="color:var(--navy)">Tus comisiones · ' + esc(x.pct) + ' %</b><div class="lines" style="margin-top:6px"><div><span>Este mes</span><b>' + eur(x.mes) + '</b></div><div><span>Este año</span><b>' + eur(x.ano) + '</b></div><div class="d"><span>Pendiente de liquidar</span><b>' + eur(x.pendiente) + '</b></div><div style="border:0"><span>Ya pagado</span><b>' + eur(x.pagado) + '</b></div></div><p class="small muted" style="margin-top:6px">Ganas el ' + esc(x.pct) + ' % de lo que factura cada cliente que traes (sin IVA), durante sus primeros 12 meses. Cada mes te enviamos la liquidación y tú nos envías tu factura por ese importe.</p></div>' +
+    (x.tramos ? '<div class="card"><b style="color:var(--navy)">Tu tramo este año: ' + x.tramo.pct + ' %</b><p class="small" style="margin:4px 0 0">Tus clientes llevan <b>' + eur(x.tramo.facturado) + '</b> facturados en ' + new Date().getFullYear() + ' (sin IVA).</p>' + (x.tramo.siguiente ? '<p class="small muted" style="margin:4px 0 0">Te faltan <b>' + eur(x.tramo.falta) + '</b> para pasar al <b>' + x.tramo.siguiente[1] + ' %</b>' + (x.tramo.siguiente[0] === x.tramo.premio[0] ? ' y ganar <b>' + eur(x.tramo.premio[1]) + ' de premio</b>' : '') + '.</p>' + bar(x.tramo.facturado, x.tramo.siguiente[0]) : '<p class="small" style="margin:4px 0 0">🏆 Estás en el tramo más alto.</p>') + '<div class="tr3" style="margin-top:10px">' + x.tramo.tabla.map(t => '<div' + (t[1] === x.tramo.pct ? ' style="background:#e6f4ec;border:2px solid #1f7a55"' : '') + '><b>' + t[1] + ' %</b><span class="small">' + (t[0] ? 'desde ' + eur(t[0]).replace(',00', '') : 'al empezar') + '</span></div>').join('') + '</div></div>' : '') +
+    '<div class="card"><b style="color:var(--navy)">Tus comisiones' + (x.tramos ? '' : ' · ' + esc(x.pct) + ' %') + '</b><div class="lines" style="margin-top:6px"><div><span>Este mes</span><b>' + eur(x.mes) + '</b></div><div><span>Este año</span><b>' + eur(x.ano) + '</b></div><div class="d"><span>Pendiente de liquidar</span><b>' + eur(x.pendiente) + '</b></div><div style="border:0"><span>Ya pagado</span><b>' + eur(x.pagado) + '</b></div></div><p class="small muted" style="margin-top:6px">Ganas ' + (x.tramos ? 'tu porcentaje' : 'el ' + esc(x.pct) + ' %') + ' de lo que factura cada cliente que traes (sin IVA), durante sus primeros 12 meses. Cada mes te enviamos la liquidación' + (x.empresa ? ' y tú nos envías tu factura por ese importe.' : ' y te lo ingresamos' + (x.cobro ? ' por ' + esc(x.cobro.metodo) : '') + '.') + '</p></div>' +
     (x.objetivos.length ? '<div class="card"><b style="color:var(--navy)">Tus objetivos</b>' + x.objetivos.map(o => '<div style="margin-top:10px"><b class="small">' + esc(o.titulo || 'Objetivo') + '</b>' + (o.premio ? '<span class="small muted"> · ' + esc(o.premio) + '</span>' : '') + (o.hasta ? '<div class="small muted">Hasta el ' + fday(o.hasta) + '</div>' : '') + (o.clientes ? '<div class="small" style="margin-top:4px">Clientes: ' + o.llevaClientes + ' de ' + o.clientes + '</div>' + bar(o.llevaClientes, o.clientes) : '') + (o.facturacion ? '<div class="small" style="margin-top:4px">Facturación: ' + eur(o.llevaFacturacion) + ' de ' + eur(Number(o.facturacion)) + '</div>' + bar(o.llevaFacturacion, Number(o.facturacion)) : '') + '</div>').join('') + '</div>' : '') +
     '<div class="card"><b style="color:var(--navy)">Clientes que has traído</b>' + (x.clientes.length ? x.clientes.map(c => '<div class="li"><div class="g"><b>' + esc(c.nombre) + '</b><span>Desde el ' + fday(c.desde) + ' · ' + c.servicios + ' servicios</span></div></div>').join('') : '<p class="small muted" style="margin-top:4px">Aún ninguno. ¡Comparte tu enlace!</p>') + '</div>' +
     (x.comisiones.length ? '<div class="card"><b style="color:var(--navy)">Movimientos</b>' + x.comisiones.slice(0, 40).map(k => '<div class="li"><div class="g"><b>' + eur(k.importe) + '</b><span>' + fday(k.fecha) + ' · ' + esc(k.cliente) + ' · ' + esc(k.pct) + ' % de ' + eur(k.base) + '</span></div><span class="st ' + (k.estado === 'Liquidada' ? 'ok' : '') + '">' + esc(k.estado) + '</span></div>').join('') + '</div>' : '');
   $('#ccp', box).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.enlace) : Promise.reject()).then(() => toast('Enlace copiado'), () => toast(x.enlace));
+}
+function viewColabora() {
+  const me = S.me;
+  APP.innerHTML = top('Gana un dinero extra', 'Programa de colaboradores', S.token ? 'area' : '') + '<div class="pad">' +
+    '<div class="hero-col"><h2>Recomienda y gana dinero, sin invertir nada</h2><p>Si conoces a gente con autocaravana, camper o coche que quiera tenerlo impecable, compártele tu enlace. Por cada cliente que llegue por ti, te llevas un porcentaje de lo que facture durante su primer año.</p></div>' +
+    '<div class="card"><b style="color:var(--navy)">Cuánto ganas</b><p class="small muted" style="margin:2px 0 0">Sobre lo que facturan tus clientes en el año, sin IVA:</p><div class="tr3"><div><b>10 %</b><span class="small">hasta 2.000 €</span></div><div><b>12 %</b><span class="small">desde 2.000 €</span></div><div><b>15 %</b><span class="small">desde 5.000 €</span></div></div><p class="small" style="margin-top:10px">🎁 Y <b>100 € de premio</b> al pasar de 5.000 € en el año.</p><p class="small muted">Ejemplo: si tus clientes facturan 3.000 € en el año, ganas unos <b>320 €</b>. Lo cobras <b>cada mes</b>, traigas a 1 o a 20.</p></div>' +
+    '<div class="card"><b style="color:var(--navy)">Cómo funciona</b>' + [['Pídelo', 'Crea tu cuenta y solicita ser colaborador. Lo revisamos en 24–48 horas.'], ['Comparte', 'Te damos tu enlace y tu QR para que se lo pases a quien quieras: amigos, redes, tu trabajo, tu camping…'], ['Cobra', 'Cuando tu cliente paga su servicio, ves tu comisión en tu área. Cada mes te la pagamos.']].map((x, i) => '<div class="step"><span>' + (i + 1) + '</span><div><b>' + x[0] + '</b><p class="small muted" style="margin:2px 0 0">' + x[1] + '</p></div></div>').join('') + '</div>' +
+    '<div class="card"><b style="color:var(--navy)">Lo importante</b><ul class="small" style="margin:6px 0 0 18px;padding:0"><li>Sin inversión, sin mínimos y sin exclusividad.</li><li>Cuentan los clientes nuevos que lleguen por tu enlace o tu código.</li><li>Ganas durante los primeros 12 meses de cada cliente.</li><li>Ves en tu área tus clientes, tus comisiones y lo que te falta para el siguiente tramo.</li></ul></div>' +
+    (me && me.cuenta && me.cuenta.colab ? '<a class="btn" href="#area">Ir a mi área de colaborador</a>' : me && me.cuenta && me.cuenta.colabSol === 'Pendiente' ? '<div class="card center"><b>Tu solicitud ya está en revisión</b></div>' : '<button class="btn" id="cqq">Quiero ser colaborador</button>') + '<p class="small muted center" style="margin-top:8px">¿Dudas? Llámanos al <a href="tel:614065526">614 065 526</a></p></div>';
+  const b = $('#cqq'); if (b) b.onclick = () => { if (S.token) return go('colabora-form'); LS.set('quiereColab', 1); toast('Primero crea tu cuenta (es un minuto).'); go('registro'); };
+}
+async function viewColabForm() {
+  if (!S.token) { LS.set('quiereColab', 1); return go('registro'); }
+  if (!S.me) { APP.innerHTML = '<div class="spin"></div>'; try { S.me = await api('cMe', {}); } catch (e) { return viewError(e.message); } }
+  if (S.me.cuenta.colab) return go('area');
+  const st = { como: [], metodo: 'Bizum' };
+  const draw = () => {
+    APP.innerHTML = top('Quiero ser colaborador', 'Programa de colaboradores', 'colabora') + '<div class="pad"><div class="card" style="display:flex;flex-direction:column;gap:10px">' +
+      '<b style="color:var(--navy)">¿Cómo nos vas a recomendar?</b><div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">' + ['Amigos y familia', 'Redes sociales', 'Mi trabajo o negocio', 'Camping o club', 'Otro'].map(x => '<button type="button" class="chip' + (st.como.indexOf(x) >= 0 ? ' on' : '') + '" data-co="' + esc(x) + '" style="border:1px solid #d6dde6;padding:8px 12px;border-radius:999px;background:' + (st.como.indexOf(x) >= 0 ? 'var(--navy);color:#fff' : '#fff') + '">' + esc(x) + '</button>').join('') + '</div>' +
+      '<label class="f">Cuéntanos algo (opcional)<textarea class="in" id="cfn" rows="2" placeholder="Por ejemplo: tengo un grupo de campers en mi zona">' + esc(st.nota || '') + '</textarea></label>' +
+      '<b style="color:var(--navy);margin-top:4px">¿Cómo quieres cobrar?</b><div class="seg">' + ['Bizum', 'Transferencia'].map(x => '<button type="button" data-me="' + x + '" class="' + (st.metodo === x ? 'on' : '') + '">' + x + '</button>').join('') + '</div>' +
+      '<label class="f">' + (st.metodo === 'Bizum' ? 'Teléfono de tu Bizum' : 'Tu IBAN') + '<input class="in" id="cfd" value="' + esc(st.dato || (st.metodo === 'Bizum' ? S.me.cuenta.telefono || '' : '')) + '"' + (st.metodo === 'Bizum' ? ' type="tel"' : ' placeholder="ES00 0000 0000 0000 0000 0000"') + '></label>' +
+      '<label class="check"><input type="checkbox" id="cfa"> Acepto que Efecto Mariposa revise mi solicitud y me contacte</label>' +
+      '<button class="btn" id="cfgo">Enviar solicitud</button><p class="small muted" style="margin:0">Cuando la aprobemos, verás las condiciones en tu área para aceptarlas y activar tu enlace.</p></div></div>';
+    const keep = () => { st.nota = $('#cfn').value; st.dato = $('#cfd').value; };
+    $$('[data-co]').forEach(b => b.onclick = () => { keep(); const i = st.como.indexOf(b.dataset.co); if (i >= 0) st.como.splice(i, 1); else st.como.push(b.dataset.co); draw(); });
+    $$('[data-me]').forEach(b => b.onclick = () => { keep(); if (st.metodo !== b.dataset.me) st.dato = ''; st.metodo = b.dataset.me; draw(); });
+    $('#cfgo').onclick = async () => { keep(); const b = $('#cfgo'); busy(b, true); try { await api('cColabSolicitar', { como: st.como.join(', '), nota: st.nota, metodo: st.metodo, dato: st.dato, acepto: $('#cfa').checked }); S.me = null; toast('¡Solicitud enviada! Te escribimos en 24–48 h.'); go('area'); } catch (e) { busy(b, false); toast(e.message, true); } };
+  };
+  draw();
 }
 function viewError(m) { APP.innerHTML = top('Efecto Mariposa', '', '') + '<div class="pad"><div class="card center"><p style="color:var(--bad)">' + esc(m) + '</p><a class="btn ghost" style="margin-top:12px" href="#">Ir al inicio</a></div></div>'; }
 
@@ -532,6 +570,8 @@ function route() {
   if (h === 'datos') return viewData();
   if (h === 'entrar' || h === 'registro' || h === 'olvido') return viewLogin(h);
   if (h === 'area') return viewArea();
+  if (h === 'colabora') return viewColabora();
+  if (h === 'colabora-form') return viewColabForm();
   return S.token ? viewArea() : viewHome();
 }
 window.addEventListener('hashchange', route);

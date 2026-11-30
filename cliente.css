@@ -118,3 +118,14 @@ details summary{cursor:pointer;font-weight:700;color:var(--navy);font-size:13.5p
 
 /* v4.3.0 · enlace para volver a la web */
 .webback{text-align:center;margin:8px 0 28px;font-size:13px}.webback a{color:#6b7a86;text-decoration:none;border-bottom:1px solid #d8dde2;padding-bottom:2px}.webback a:hover{color:#18264f}
+.cbar{height:8px;border-radius:5px;background:#e9eef5;margin-top:6px;overflow:hidden}
+.cbar i{display:block;height:100%;background:linear-gradient(90deg,#1f7a55,#7fd1ad)}
+.hero-col{background:linear-gradient(135deg,#132a44,#1f4c70);color:#fff;border-radius:18px;padding:22px 18px}
+.hero-col h2{color:#fff;font-size:24px;line-height:1.2;margin:0 0 8px}
+.hero-col p{color:#e6eef7;margin:0}
+.tr3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.tr3 div{background:#f4f7fb;border-radius:12px;padding:10px;text-align:center}
+.tr3 b{display:block;font-size:22px;color:var(--navy)}
+.step{display:flex;gap:10px;align-items:flex-start;margin-top:10px}
+.step span{flex:0 0 28px;height:28px;border-radius:50%;background:#1f7a55;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.cond{margin-top:8px;border-top:1px solid #e3e8ef;padding-top:8px}
