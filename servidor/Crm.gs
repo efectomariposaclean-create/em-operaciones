@@ -192,7 +192,11 @@ function clientRhythm_(clients, services) {
     const dias = ultimo ? Math.round((today - Date.parse(ultimo + 'T12:00:00Z')) / 864e5) : null;
     let estado = 'Sin servicios';
     if (dias != null) estado = dias > Math.max(ritmo * 2, ritmo + 7) ? 'Se enfría' : dias > Math.max(ritmo * 1.3, ritmo + 3) ? 'Preguntar' : 'Normal';
-    return { id: c.id, ultimo: ultimo, ritmo: ritmo, ritmoAuto: auto, ritmoManual: Number(c.ritmo) > 0, dias: dias, estado: estado, n90: days.filter(d => Date.parse(d + 'T12:00:00Z') >= today - 90 * 864e5).length };
+    // Si ya hay una próxima acción con fecha, el cliente está «En seguimiento» y sale de «Se enfría / Preguntar»: el aviso pasa a Seguimientos en su fecha.
+    const seg = c.crm && c.crm.proxFecha ? String(c.crm.proxFecha) : '';
+    const ritmoEstado = estado;
+    if (seg && (estado === 'Se enfría' || estado === 'Preguntar')) estado = 'En seguimiento';
+    return { id: c.id, ritmoEstado: ritmoEstado, ultimo: ultimo, ritmo: ritmo, ritmoAuto: auto, ritmoManual: Number(c.ritmo) > 0, dias: dias, estado: estado, n90: days.filter(d => Date.parse(d + 'T12:00:00Z') >= today - 90 * 864e5).length };
   });
   changed.forEach(c => { try { update_('Clientes', c); } catch (e) {} });
   return out;

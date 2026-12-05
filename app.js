@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.6.3';
+const VERSION = '4.6.4';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -2362,7 +2362,7 @@ function whenChip(day) {
 }
 function faseChip(f) { return '<span class="chip ' + ({ Nuevo: 'info', Contactado: '', 'Presupuesto enviado': 'warn', Negociando: 'warn', Ganado: 'ok', Perdido: 'bad', Archivado: '' }[f] || '') + '">' + esc(f) + '</span>'; }
 function ritmoTxt(r) { r = Number(r) || 0; if (!r) return '—'; if (r <= 2) return 'varias veces por semana'; if (r <= 4) return 'un par de veces por semana'; if (r <= 9) return 'cada semana'; if (r <= 18) return 'cada 2 semanas'; if (r <= 40) return 'cada mes'; return 'cada ' + Math.round(r / 30) + ' meses'; }
-function ritmoChip(c) { return '<span class="chip ' + ({ 'Se enfría': 'bad', Preguntar: 'warn', Normal: 'ok' }[c.estado] || '') + '">' + esc(c.estado || '—') + '</span>'; }
+function ritmoChip(c) { return '<span class="chip ' + ({ 'Se enfría': 'bad', Preguntar: 'warn', Normal: 'ok', 'En seguimiento': 'info' }[c.estado] || '') + '">' + esc(c.estado === 'En seguimiento' && c.crm && c.crm.proxFecha ? 'Seguimiento ' + C.dShort(c.crm.proxFecha) : c.estado || '—') + '</span>'; }
 function factChip(f) { return '<span class="chip ' + ({ Cobrada: 'ok', Parcial: 'warn', Pendiente: 'warn', Anulada: 'bad' }[f.estado] || '') + '">' + esc(f.estado) + '</span>'; }
 function crmWait(title) { loadCrm(); return { title: title, back: false, html: '<div class="card empty">' + icon('refresh') + '<p>Cargando…</p></div>' }; }
 function rowLink(to, main, sub, right) { return '<a class="li row-l" href="#/' + to + '"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + main + '</b><div class="small muted ellipsis">' + sub + '</div></div>' + (right || '') + '</a>'; }
@@ -2386,7 +2386,7 @@ function segSheet(k, id) {
   sheet(c.nombre, '<p style="margin-top:0"><b>' + esc(accion) + '</b><br><span class="small muted">' + esc(fDate(fecha + 'T12:00:00Z')) + (k === 'p' && c.contacto ? ' · con ' + esc(c.contacto) : '') + '</span></p>' + (k === 'p' && ultimaConv(c) ? '<p class="small muted">Última vez: ' + esc(ultimaConv(c)) + '</p>' : '') +
     '<div style="display:flex;flex-direction:column;gap:8px;margin-top:8px"><button class="btn green wide" id="sgh">' + icon('check', 's') + 'Hecho</button><button class="btn ghost wide" id="sgc">' + icon('calendar', 's') + 'Cambiar fecha</button><button class="btn ghost wide" id="sga">Abrir ' + (k === 'c' ? 'ficha' : 'prospecto') + '</button></div>', (sh, close) => {
     $('#sga', sh).onclick = () => { close(); go((k === 'c' ? 'ficha/' : 'contacto/') + id); };
-    $('#sgh', sh).onclick = () => { close(); if (k === 'c') noteSheet('Hecho · ' + c.nombre, body => api('clientCrm', { id: id, nota: body.texto, canal: body.canal, proxAccion: body.proxAccion, proxFecha: body.proxFecha }), true, { proxAccion: '', proxFecha: '' }); else noteSheet('Hecho · ' + c.nombre, body => api('contactNote', Object.assign({ id: id }, body)), true, { proxAccion: '', proxFecha: '' }, { prospecto: true }); };
+    $('#sgh', sh).onclick = () => { close(); if (k === 'c') noteSheet('Hecho · ' + c.nombre, body => api('clientCrm', { id: id, nota: body.texto, canal: body.canal, proxAccion: body.proxAccion, proxFecha: body.proxFecha }), true, { proxAccion: '', proxFecha: '' }, { cliente: true }); else noteSheet('Hecho · ' + c.nombre, body => api('contactNote', Object.assign({ id: id }, body)), true, { proxAccion: '', proxFecha: '' }, { prospecto: true }); };
     $('#sgc', sh).onclick = () => { close(); sheet('Cambiar fecha', '<label class="f">Acción</label><input class="in" id="xa" value="' + esc(accion) + '"><label class="f">Nueva fecha</label><input class="in" type="date" id="xd" value="' + esc(fecha) + '"><div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">' + [['Mañana', 1], ['3 días', 3], ['1 semana', 7], ['2 semanas', 14]].map(x => '<button type="button" class="btn sm soft" data-xd="' + x[1] + '">' + x[0] + '</button>').join('') + '</div><div class="actions"><button class="btn" id="xok">Guardar</button></div>', (s2, c2) => {
       $$('[data-xd]', s2).forEach(b => b.onclick = () => { $('#xd', s2).value = shiftDay(madridDay(), Number(b.dataset.xd)); });
       $('#xok', s2).onclick = async () => { const d = $('#xd', s2).value, a = $('#xa', s2).value; if (!d) return toast('Elige la fecha', true); if (await command(async () => { await api(k === 'c' ? 'clientCrm' : 'contactSave', { id: id, proxFecha: d, proxAccion: a }); await loadCrm(true); }, 'Fecha cambiada')) { c2(); render(); } };
@@ -2406,6 +2406,7 @@ function noteSheet(title, cb, withNext, next, opt) {
     const ncw = $('#ncw', el), syncC = () => { if (ncw) ncw.hidden = canal === 'Nota'; };
     $$('[data-c]', el).forEach(b => b.onclick = () => { canal = b.dataset.c; $$('[data-c]', el).forEach(x => x.classList.toggle('on', x === b)); syncC(); });
     $$('[data-si]', el).forEach(b => b.onclick = () => { contesto = b.dataset.si === '1'; $$('[data-si]', el).forEach(x => x.classList.toggle('on', x === b)); const t = $('#nt', el); if (!contesto && !t.value) t.value = 'No contesta (' + canal.toLowerCase() + ').'; });
+    if (opt.cliente && withNext) { const act = $('.actions', el); act.insertAdjacentHTML('afterbegin', '<button class="btn ghost" id="nsin">Sin seguimiento</button>'); $('#nsin', el).onclick = async () => { const texto = $('#nt', el).value.trim(); if (!texto) return toast('Escribe qué ha pasado.', true); if (await command(() => cb({ texto: texto, canal: canal, proxAccion: '', proxFecha: '' }), 'Guardado sin próxima acción')) { close(); await loadCrm(true); render(); } }; }
     if (opt.prospecto && withNext) { const act = $('.actions', el); act.insertAdjacentHTML('afterbegin', '<button class="btn ghost" id="narch">Archivar</button>'); $('#narch', el).onclick = async () => { const texto = $('#nt', el).value.trim() || 'Archivado sin seguimiento.'; if (await command(() => cb({ texto: texto, canal: canal, archivar: true, contesto: contesto === null ? undefined : contesto }), 'Archivado')) { close(); await loadCrm(true); render(); } }; }
     $$('[data-dd]', el).forEach(b => b.onclick = () => { $('#nd', el).value = shiftDay(madridDay(), Number(b.dataset.dd)); });
     $('[data-x2]', el).onclick = close;
@@ -2415,7 +2416,7 @@ function noteSheet(title, cb, withNext, next, opt) {
       if (opt.prospecto && canal !== 'Nota' && contesto === null) return toast('Marca si contestó o no.', true);
       const body = { texto: texto, canal: canal };
       if (opt.prospecto && canal !== 'Nota') body.contesto = contesto;
-      if (withNext) { body.proxAccion = $('#na', el).value; body.proxFecha = $('#nd', el).value; if (opt.prospecto && (!body.proxFecha || !body.proxAccion.trim())) return toast('Pon la próxima acción y su fecha, o pulsa Archivar.', true); }
+      if (withNext) { body.proxAccion = $('#na', el).value; body.proxFecha = $('#nd', el).value; if ((opt.prospecto || opt.cliente) && (!body.proxFecha || !body.proxAccion.trim())) return toast(opt.cliente ? 'Pon la próxima acción y su fecha, o pulsa «Sin seguimiento».' : 'Pon la próxima acción y su fecha, o pulsa Archivar.', true); }
       if (await command(() => cb(body), 'Guardado')) { close(); await loadCrm(true); render(); }
     };
   });
@@ -2703,7 +2704,7 @@ VIEWS.ficha = function (r) {
     (async () => { let W; try { W = S.wallet || await api('walletList', {}); } catch (e) { return; } const mails = String(c.email || '').toLowerCase().split(/[\s,;]+/).filter(Boolean); const l = (W.items || []).filter(m => m.cliente === c.id || (m.email && mails.indexOf(String(m.email).toLowerCase()) >= 0)); const box = $('#fbonos', el); if (!box || !l.length) return;
       box.innerHTML = '<div class="card" style="margin-top:10px"><div class="row between"><h2>Bonos y vales</h2><a class="link small" href="#/monedero">Gestionar</a></div><div class="list">' + l.map(m => '<div class="li" style="display:block"><b>' + esc(m.tipo === 'bono' ? (m.ref ? m.ref + ' · ' : '') + m.nombre : 'Vale ' + (m.codigo || m.ref || '')) + '</b> <span class="chip ' + (m.estado === 'Activo' || m.estado === 'Sin usar' ? 'ok' : m.estado === 'Pendiente de pago' ? 'warn' : '') + '">' + esc(m.estado) + '</span><div class="small muted">' + esc(m.tipo === 'bono' ? [m.usadas + ' de ' + m.visitas + ' visitas usadas', m.matricula, m.total ? 'pagado ' + money(m.pagado) + ' de ' + money(m.total) : '', (m.movs || []).filter(x => x.factura).length ? 'facturas ' + m.movs.filter(x => x.factura).map(x => x.factura).join(', ') : (m.pagado > 0 ? 'pagos sin facturar' : '')].filter(Boolean).join(' · ') : 'saldo ' + money(m.saldo)) + '</div></div>').join('') + '</div></div>'; })();
     const fpv = $('#fprev', el); if (fpv) fpv.onclick = async () => { const w = window.open('', '_blank'); try { const r = await api('clientPreview', { cliente: c.id }); if (w) w.location = r.url; else location.href = r.url; } catch (e) { if (w) w.close(); toast(e.message, true); } };
-    $('#fnote', el).onclick = () => noteSheet('Registrar contacto', body => api('clientCrm', { id: c.id, nota: body.texto, canal: body.canal, proxAccion: body.proxAccion, proxFecha: body.proxFecha }), true, crm);
+    $('#fnote', el).onclick = () => noteSheet('Registrar contacto', body => api('clientCrm', { id: c.id, nota: body.texto, canal: body.canal, proxAccion: body.proxAccion, proxFecha: body.proxFecha }), true, crm, { cliente: true });
     $('#finv', el).onclick = () => invoiceEditor(null, c.id);
     $$('[data-fin]', el).forEach(b => b.onclick = () => { const a = S.crm.facturas.find(x => x.id === b.dataset.fin); invoiceEditor(null, c.id, a); });
     $('#fq', el).onclick = () => quoteSheet(null, { cliente: c.id, nombre: c.nombre });
