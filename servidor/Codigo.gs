@@ -10,7 +10,7 @@
 
 const APP = {
   nombre: 'Efecto Mariposa · Operaciones',
-  version: '4.7.0',
+  version: '4.8.0',
   appUrl: 'https://efectomariposaclean-create.github.io/em-operaciones/',
   diasEnlace: 30,          // días que el enlace del particular sigue activo tras la entrega
   zona: 'Europe/Madrid',
@@ -30,7 +30,7 @@ const TIPOS_GENERAL = ['Interior completo', 'Interior profundo', 'Exterior', 'In
 const TIPOS_K2 = ['Alquiler', 'Exposición', 'Entrega', 'Ocasión'];
 const EXTRAS = ['Extracción tapicerías', 'Colchones', 'Olores persistentes', 'Ozono', 'Desmontaje autorizado', 'Recuperación de plásticos', 'Frigorífico con exceso de suciedad'];
 const TIPOS_FOTO = ['Antes', 'Después', 'Exterior', 'Interior', 'Detalle', 'Incidencia', 'Firma'];
-const TIPOS_INCIDENCIA = ['Suciedad extraordinaria', 'Daño o avería', 'Zona inaccesible', 'Mancha persistente', 'Falta material', 'Otra incidencia'];
+const TIPOS_INCIDENCIA = ['Suciedad extraordinaria', 'Daño o avería', 'Zona inaccesible', 'Mancha persistente', 'Mancha intensa', 'Falta material', 'Otra incidencia'];
 
 /* ------------------------------------------------------------------ */
 /* Esquema de la base de datos                                         */
@@ -39,7 +39,7 @@ const TIPOS_INCIDENCIA = ['Suciedad extraordinaria', 'Daño o avería', 'Zona in
 const SCHEMA = {
   Clientes:   ['id', 'nombre', 'tipo', 'protocolo', 'tipos', 'contacto', 'telefono', 'email', 'revisor', 'carpeta', 'activo', 'creado', 'avisos', 'nif', 'direccion', 'ritmo', 'ultimo', 'crm', 'tarifa', 'colab', 'colaborador', 'colabDesde'],
   Usuarios:   ['id', 'nombre', 'rol', 'pin', 'acceso', 'horas', 'activo', 'tokenV', 'empresa', 'creado', 'email', 'telefono', 'baja', 'permiso'],
-  Servicios:  ['id', 'cliente', 'matricula', 'chasis', 'marca', 'modelo', 'vehiculo', 'tipo', 'estado', 'suciedad', 'alcance', 'exterior', 'extras', 'grupos', 'notas', 'fases', 'maquina', 'recibo', 'creadoPor', 'creado', 'actualizado', 'cerrado', 'archivado', 'carpeta', 'version', 'enlace', 'listo', 'avisos'],
+  Servicios:  ['id', 'cliente', 'matricula', 'chasis', 'marca', 'modelo', 'vehiculo', 'tipo', 'estado', 'suciedad', 'alcance', 'exterior', 'extras', 'grupos', 'notas', 'fases', 'maquina', 'recibo', 'creadoPor', 'creado', 'actualizado', 'cerrado', 'archivado', 'carpeta', 'version', 'enlace', 'listo', 'avisos', 'chat'],
   Tiempos:    ['id', 'servicio', 'usuario', 'tipo', 'inicio', 'fin', 'motivo'],
   Incidencias:['id', 'servicio', 'tipo', 'texto', 'bloqueante', 'por', 'fecha', 'resuelta', 'visible', 'respuestas', 'revisada'],
   Fotos:      ['id', 'servicio', 'incidencia', 'tipo', 'visible', 'archivo', 'mini', 'por', 'fecha'],
@@ -64,7 +64,7 @@ const SCHEMA = {
 };
 const NOCACHE = { Articulos: 1, Movimientos: 1, Cargas: 1, Ubicaciones: 1 };
 const JSON_COLS = { tipos: 1, acceso: 1, extras: 1, grupos: 1, notas: 1, fases: 1, maquina: 1, recibo: 1, archivado: 1, resuelta: 1, descansos: 1, geo: 1, auditoria: 1, servicios: 1, antes: 1, despues: 1, avisos: 1, conformidad: 1, base: 1, segun: 1, no: 1, crm: 1, tarifa: 1, lineas: 1, cobros: 1, datos: 1, anticipo: 1, sel: 1, descuento: 1, fotos: 1, chat: 1, respuestas: 1, movs: 1, vale: 1, comp: 1, colab: 1, bono: 1, colabSol: 1 };
-const SCHEMA_V = '16';
+const SCHEMA_V = '17';
 const ARCHIVABLES = ['Servicios', 'Tiempos', 'Incidencias', 'Fotos', 'Jornadas', 'Cambios', 'Actividad'];
 
 /* ------------------------------------------------------------------ */
@@ -459,6 +459,7 @@ function clientService_(s, incidents) {
     id: s.id, cliente: s.cliente, matricula: s.matricula, chasis: s.chasis, marca: s.marca, modelo: s.modelo, vehiculo: s.vehiculo, tipo: s.tipo,
     etapa: etapa_(s), aviso: (incidents || []).some(i => i.servicio === s.id && !i.resuelta),
     creado: s.creado, listo: s.listo || '', cerrado: s.cerrado || '', progreso: [d, n],
+    chat: (s.chat || []).slice(-120).map(m => ({ id: m.id, de: m.de, nombre: m.de === 'equipo' ? String(m.nombre || '').split(' ')[0] : m.nombre, texto: m.texto, at: m.at })),
     recibo: r ? { numero: r.numero, signer: r.signer, role: r.role, conformity: r.conformity, observations: r.observations, at: r.at, firma: r.firma } : null
   };
 }
@@ -490,6 +491,13 @@ function clientSync_(u) {
 /* Enlace privado de seguimiento (particulares)                        */
 /* ------------------------------------------------------------------ */
 
+/** v4.8 · Aviso automático en el chat del servicio (sin repetir el último). */
+function chatSys_(s, texto, at) {
+  s.chat = s.chat || [];
+  const last = s.chat[s.chat.length - 1];
+  if (last && last.de === 'sistema' && last.texto === texto) return;
+  s.chat.push({ id: uid_(), de: 'sistema', texto: clean_(texto, 300), at: at || iso_() });
+}
 function linkOf_(s) { return APP.appUrl + '?v=' + s.enlace; }
 function linkExpires_(s) { return s.cerrado ? new Date(Date.parse(s.cerrado) + APP.diasEnlace * 864e5).toISOString() : ''; }
 function publicService_(t) {
@@ -603,7 +611,7 @@ function autorizarCorreo() {
 /* Protocolos de limpieza                                              */
 /* ------------------------------------------------------------------ */
 
-function protocol_(client, type, extras, exterior) {
+function protocol_(client, type, extras, exterior, vehiculo) {
   const g = [];
   const k2 = client.protocolo === 'K2';
   const add = (name, tasks) => g.push({ name: name, tasks: tasks.map(t => ({ label: t, state: 'pending', by: '', at: '' })) });
@@ -612,7 +620,16 @@ function protocol_(client, type, extras, exterior) {
   const ext = (k2 && exterior === true) || outside || String(type).indexOf('Integral') === 0;
   if (inside) {
     add('Preparación', ['Vaciar y ordenar pertenencias o equipamiento cuando corresponda', 'Preparar productos y material', 'Aspirar habitáculo']);
-    add('Interior', ['Cabina y maletero', 'Cocina, baño y vivienda', 'Muebles y armarios accesibles', 'Cristales y ventanas']);
+    const vk = k2 ? '' : String(vehiculo || '');
+    if (/^(Autocaravana|Camper|Caravana)$/.test(vk)) {
+      // v4.8 · Pasos distintos según el vehículo: la vivienda se hace por zonas.
+      if (vk !== 'Caravana') add('Cabina', ['Salpicadero, volante y consola', 'Asientos de cabina y alfombrillas', 'Cristales y parasoles']);
+      add('Cocina', ['Encimera y fogones', 'Fregadero y grifo', 'Frigorífico por dentro', 'Armarios de cocina']);
+      add('Baño', ['WC y plato de ducha', 'Lavabo, espejo y grifería', 'Armarios del baño']);
+      add('Salón y dormitorio', ['Dinette, mesa y tapicería', 'Camas y colchones', 'Muebles y armarios accesibles', 'Ventanas, claraboyas y mosquiteras']);
+    } else if (/^(Coche|Furgoneta)$/.test(vk)) {
+      add('Interior', ['Salpicadero, volante y consola', 'Asientos y alfombrillas', 'Puertas y paneles', 'Maletero', 'Cristales por dentro']);
+    } else add('Interior', ['Cabina y maletero', 'Cocina, baño y vivienda', 'Muebles y armarios accesibles', 'Cristales y ventanas']);
   }
   if (k2 && type === 'Alquiler') add('Alquiler K2', ['Retirar y lavar menaje, ollas y baldas de nevera', 'Colocar menaje y accesorios', 'Protector colchón, sábanas, nórdico, almohadas y toallas', 'Papel higiénico nuevo', 'Agua en nevera', 'Caramelos en mesa', 'Bolsa con esponja y Fairy']);
   if (k2 && type === 'Exposición') add('Exposición K2', ['Tensar bolsas de colchones', 'Proteger cojines, mesa y apoyacabezas con film', 'Protector volante y bolsas de asientos', 'Guardar accesorios de ducha en lugar autorizado', 'Comprobar presentación de exposición']);
@@ -701,9 +718,9 @@ function createService_(d, u) {
     const s = {
       id: id, cliente: client.id, matricula: matricula, chasis: chasis, marca: clean_(d.marca, 80), modelo: clean_(d.modelo, 80),
       vehiculo: clean_(d.vehiculo, 40), tipo: tipo, estado: 'En limpieza', suciedad: clean_(d.suciedad, 30) || 'Normal', alcance: clean_(d.alcance),
-      exterior: d.exterior === true, extras: extras, grupos: protocol_(client, tipo, extras, d.exterior === true), notas: [], fases: {},
+      exterior: d.exterior === true, extras: extras, grupos: protocol_(client, tipo, extras, d.exterior === true, clean_(d.vehiculo, 40)), notas: [], fases: {},
       maquina: null, recibo: null, creadoPor: u.id, creado: at, actualizado: at, cerrado: '', archivado: null, carpeta: '', version: 1,
-      enlace: secret_().slice(0, 32), listo: '', avisos: []
+      enlace: secret_().slice(0, 32), listo: '', avisos: [], chat: []
     };
     s.fases[u.id] = 'Recepción';
     const changed = closeUserTimes_(u.id, at, id);
@@ -742,6 +759,16 @@ function serviceOp_(d, u) {
         const g = s.grupos[x.g];
         if (!g) fail_('Fase inválida.');
         s.fases = s.fases || {}; s.fases[u.id] = g.name;
+        chatSys_(s, 'Paso ' + (x.g + 1) + ' de ' + s.grupos.length + ' · ' + g.name, at);
+        break;
+      }
+      case 'chat': {
+        const text = clean_(x.text, 800);
+        if (!text) fail_('Escribe el mensaje.');
+        s.chat = s.chat || [];
+        const mid = clean_(x.msgId, 60) || uid_();
+        if (!s.chat.some(m => m.id === mid)) s.chat.push({ id: mid, de: 'equipo', by: u.id, nombre: u.nombre, texto: text, at: at });
+        if (s.chat.length > 300) s.chat = s.chat.slice(-300);
         break;
       }
       case 'clock': {
@@ -783,7 +810,8 @@ function serviceOp_(d, u) {
         if (!read_('Incidencias').some(i => i.id === iid)) {
           const inc = { id: iid, servicio: s.id, tipo: TIPOS_INCIDENCIA.indexOf(x.type) >= 0 ? x.type : 'Otra incidencia', texto: text, bloqueante: !!x.blocking, por: u.id, fecha: at, resuelta: null, visible: x.visible !== false };
           insert_('Incidencias', inc);
-          if (inc.visible) notify_('incidencia', s, { key: iid, tipo: inc.tipo, texto: inc.texto });
+          if (inc.visible && inc.tipo !== 'Mancha intensa') notify_('incidencia', s, { key: iid, tipo: inc.tipo, texto: inc.texto });
+          if (inc.tipo === 'Mancha intensa' && inc.visible) chatSys_(s, 'Mancha registrada: ' + inc.texto, at);
         }
         break;
       }

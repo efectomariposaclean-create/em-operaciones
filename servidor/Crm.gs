@@ -15,6 +15,7 @@ const CRM_ACTIONS = {
   contactNote: contactNote_,
   contactConvert: contactConvert_,
   clientCrm: clientCrm_,
+  noteEdit: noteEdit_,
   invoiceDraft: invoiceDraft_,
   invoiceSave: invoiceSave_,
   invoicePay: invoicePay_,
@@ -282,6 +283,30 @@ function contactNote_(d, u) {
     c.evento = calFollow_(c.evento, c.proxFecha, c.proxAccion, c.nombre, c.telefono);
     update_('Contactos', c);
     return c;
+  });
+}
+/** v4.8 · Corregir o borrar un comentario del historial (prospecto o cliente). Se identifica por su fecha (at). */
+function noteEdit_(d, u) {
+  admin_(u);
+  return locked_(() => {
+    const cli = d.kind === 'cliente', sh = cli ? 'Clientes' : 'Contactos';
+    const c = read_(sh).find(x => x.id === d.id);
+    if (!c) fail_('No encontrado.');
+    const holder = cli ? (c.crm = c.crm || {}) : c;
+    const L = holder.notas || [];
+    const i = L.findIndex(n => n.at === d.at);
+    if (i < 0) fail_('Ese comentario ya no existe.');
+    if (d.borrar) L.splice(i, 1);
+    else {
+      if (!clean_(d.texto)) fail_('Escribe el comentario.');
+      L[i].texto = clean_(d.texto, 1500);
+      if (d.canal !== undefined && CANALES.indexOf(d.canal) >= 0) L[i].canal = d.canal;
+      L[i].editado = iso_(); L[i].editadoPor = u ? u.nombre : '';
+    }
+    holder.notas = L;
+    if (!cli) c.actualizado = iso_();
+    update_(sh, c);
+    return { ok: true };
   });
 }
 /** Convierte un prospecto en cliente (al hacer su primer servicio o al aceptar). */

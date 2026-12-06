@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.7.0';
+const VERSION = '4.8.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -52,6 +52,12 @@ function fromLocal(v) { // 'YYYY-MM-DDTHH:mm' (Madrid) -> ISO
   throw Error('Hora no válida.');
 }
 function initials(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase(); }
+
+/* v4.8 · Vehículos dibujados (mismos que el área de clientes) */
+const VSVG = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="vgb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".55" stop-color="#e9eef1"></stop><stop offset="1" stop-color="#b9c6ce"></stop></linearGradient><linearGradient id="vgw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d6d94"></stop><stop offset=".5" stop-color="#102d48"></stop><stop offset="1" stop-color="#071a2b"></stop></linearGradient><radialGradient id="vgt"><stop offset="0" stop-color="#d8dee2"></stop><stop offset=".45" stop-color="#8a98a1"></stop><stop offset=".5" stop-color="#1b252c"></stop><stop offset="1" stop-color="#0c1216"></stop></radialGradient><radialGradient id="vgg"><stop offset="0" stop-color="#1f7a58" stop-opacity=".55"></stop><stop offset="1" stop-color="#1f7a58" stop-opacity="0"></stop></radialGradient><symbol id="v-coche" viewBox="0 0 120 64"><ellipse cx="60" cy="55" rx="56" ry="7" fill="url(#vgg)"></ellipse><path d="M10 44Q10 36 20 34L38 32 50 22Q54 20 60 20H80Q86 20 90 26L98 33Q110 35 112 42V48Q112 50 110 50H12Q10 50 10 48Z" fill="url(#vgb)" stroke="#9fb0ba" stroke-width=".6"></path><path d="M42 32 52 24H66V32ZM70 24H82Q85 24 88 28L92 32H70Z" fill="url(#vgw)"></path><path d="M14 41H108" stroke="#ac812e" stroke-width="1.6"></path><path d="M104 38h6" stroke="#ffd36a" stroke-width="2.5" stroke-linecap="round"></path><circle cx="30" cy="50" r="8" fill="url(#vgt)"></circle><circle cx="92" cy="50" r="8" fill="url(#vgt)"></circle></symbol><symbol id="v-suv" viewBox="0 0 120 64"><ellipse cx="60" cy="55" rx="56" ry="7" fill="url(#vgg)"></ellipse><path d="M10 46V34Q10 30 16 30L30 28 40 16Q42 14 46 14H90Q96 14 98 18L104 28Q112 30 112 36V48Q112 50 110 50H12Q10 50 10 48Z" fill="url(#vgb)" stroke="#9fb0ba" stroke-width=".6"></path><path d="M34 28 42 18H62V28ZM66 18H88Q92 18 94 22L98 28H66Z" fill="url(#vgw)"></path><path d="M44 12H92" stroke="#3a4a55" stroke-width="2" stroke-linecap="round"></path><path d="M14 40H108" stroke="#ac812e" stroke-width="1.6"></path><path d="M104 34h6" stroke="#ffd36a" stroke-width="2.5" stroke-linecap="round"></path><circle cx="30" cy="50" r="9" fill="url(#vgt)"></circle><circle cx="92" cy="50" r="9" fill="url(#vgt)"></circle></symbol><symbol id="v-furgoneta" viewBox="0 0 120 64"><ellipse cx="60" cy="55" rx="56" ry="7" fill="url(#vgg)"></ellipse><path d="M8 48V16Q8 10 14 10H84Q90 10 94 16L106 30Q112 32 112 38V48Q112 50 110 50H10Q8 50 8 48Z" fill="url(#vgb)" stroke="#9fb0ba" stroke-width=".6"></path><path d="M86 16H92L102 30H86Z" fill="url(#vgw)"></path><path d="M60 14V46M84 14V46" stroke="#b5c2ca" stroke-width=".8"></path><path d="M10 38H110" stroke="#ac812e" stroke-width="1.6"></path><path d="M104 34h6" stroke="#ffd36a" stroke-width="2.5" stroke-linecap="round"></path><circle cx="28" cy="50" r="8" fill="url(#vgt)"></circle><circle cx="92" cy="50" r="8" fill="url(#vgt)"></circle></symbol><symbol id="v-camper" viewBox="0 0 120 64"><ellipse cx="60" cy="55" rx="56" ry="7" fill="url(#vgg)"></ellipse><path d="M30 9 35 2H84L89 9Z" fill="#ac812e"></path><path d="M10 48V20Q10 9 22 9H96Q108 9 110 21L112 40Q112 50 104 50H14Q10 50 10 48Z" fill="url(#vgb)" stroke="#9fb0ba" stroke-width=".6"></path><path d="M16 15H102L106 27H16Z" fill="url(#vgw)"></path><path d="M44 15V27M72 15V27" stroke="#e9eef1" stroke-width="1.2"></path><path d="M12 38H110" stroke="#176447" stroke-width="3"></path><path d="M105 33h6" stroke="#ffd36a" stroke-width="2.5" stroke-linecap="round"></path><circle cx="30" cy="50" r="8" fill="url(#vgt)"></circle><circle cx="90" cy="50" r="8" fill="url(#vgt)"></circle></symbol><symbol id="v-autocaravana" viewBox="0 0 120 64"><ellipse cx="60" cy="55" rx="58" ry="7" fill="url(#vgg)"></ellipse><path d="M6 48V10Q6 4 12 4H86Q94 4 96 10L98 22 106 26Q114 30 114 38V48Q114 50 112 50H8Q6 50 6 48Z" fill="url(#vgb)" stroke="#9fb0ba" stroke-width=".6"></path><path d="M98 24 106 28Q110 30 110 34H98Z" fill="url(#vgw)"></path><rect x="14" y="14" width="22" height="11" rx="2" fill="url(#vgw)"></rect><rect x="58" y="14" width="18" height="11" rx="2" fill="url(#vgw)"></rect><rect x="42" y="14" width="10" height="28" rx="1.5" fill="#dfe6ea" stroke="#9fb0ba" stroke-width=".6"></rect><path d="M8 34H40M54 34H112" stroke="#ac812e" stroke-width="1.6"></path><path d="M8 38H40M54 38H112" stroke="#102d48" stroke-width="1.6"></path><path d="M108 40h5" stroke="#ffd36a" stroke-width="2.5" stroke-linecap="round"></path><circle cx="26" cy="50" r="8" fill="url(#vgt)"></circle><circle cx="96" cy="50" r="8" fill="url(#vgt)"></circle></symbol><symbol id="v-caravana" viewBox="0 0 120 64"><ellipse cx="58" cy="55" rx="54" ry="7" fill="url(#vgg)"></ellipse><path d="M106 40 118 46" stroke="#3a4a55" stroke-width="2.4" stroke-linecap="round"></path><path d="M10 46V18Q10 6 24 6H90Q104 6 106 20L108 40Q108 46 102 46H14Q10 46 10 46Z" fill="url(#vgb)" stroke="#9fb0ba" stroke-width=".6"></path><rect x="18" y="14" width="26" height="12" rx="3" fill="url(#vgw)"></rect><rect x="74" y="14" width="22" height="12" rx="3" fill="url(#vgw)"></rect><rect x="52" y="14" width="12" height="28" rx="2" fill="#dfe6ea" stroke="#9fb0ba" stroke-width=".6"></rect><path d="M12 34H50M66 34H106" stroke="#ac812e" stroke-width="1.6"></path><circle cx="60" cy="48" r="8" fill="url(#vgt)"></circle></symbol></defs></svg>`;
+const VN = { coche: 'Coche', suv: 'SUV', furgoneta: 'Furgoneta', camper: 'Camper', autocaravana: 'Autocaravana', caravana: 'Caravana' };
+const VK = s => { s = String(s || '').toLowerCase(); return /autocarav|perfilad|capuchin|integral/.test(s) ? 'autocaravana' : /camper/.test(s) ? 'camper' : /carava/.test(s) ? 'caravana' : /suv|grande/.test(s) ? 'suv' : /furgo/.test(s) ? 'furgoneta' : /coche|turismo/.test(s) ? 'coche' : ''; };
+const veh = (k, cls) => { if (!document.getElementById('v-coche') && document.body) document.body.insertAdjacentHTML('afterbegin', VSVG); return '<svg class="veh ' + (cls || '') + '" viewBox="0 0 120 64" role="img" aria-label="' + (VN[k] || 'Vehículo') + '"><use href="#v-' + (VN[k] ? k : 'autocaravana') + '"></use></svg>'; };
 function greet() { const h = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Madrid', hour: '2-digit', hourCycle: 'h23' })); return h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches'; }
 
 /* ============================ Iconos ============================ */
@@ -247,6 +253,7 @@ function applyLocal(q) {
     case 'incident': if (!d.incidents.some(i => i.id === x.incidentId)) d.incidents.push({ id: x.incidentId, servicio: s.id, tipo: x.type, texto: x.text, bloqueante: !!x.blocking, por: u, fecha: at, resuelta: null, visible: x.visible !== false }); break;
     case 'incidentVisible': { const i = d.incidents.find(v => v.id === x.incidentId); if (i) i.visible = !!x.visible; break; }
     case 'resolve': { const i = d.incidents.find(v => v.id === x.incidentId); if (i) i.resuelta = { text: x.text, by: u, at: at }; break; }
+    case 'chat': s.chat = s.chat || []; if (!s.chat.some(m => m.id === x.msgId)) s.chat.push({ id: x.msgId, de: 'equipo', by: u, nombre: me().nombre, texto: x.text, at: at }); break;
   }
   d.services.forEach(v => { if (!v.cerrado) v.estado = D.status(v); });
 }
@@ -823,8 +830,99 @@ function detailView(ctx) {
   const delivery = s.cerrado ? receiptSummary(s, ctx) : live ? deliveryCard(s) : '';
 
   const share = ctx.live ? '<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><h2>Seguimiento del cliente</h2><p class="small muted" style="margin-top:3px">Ve el avance, las fotos y las incidencias visibles' + (D.client(s.cliente).tipo === 'particular' ? '' : ', también desde su portal') + '.</p></div><button class="btn sm soft" data-share>' + icon('send', 's') + 'Compartir</button></div></div>' : '';
-  const html = hero + '<div class="detail" style="margin-top:12px"><div class="col">' + tasks + photos + incs + '</div><div class="col">' + team + delivery + share + notes + info + '</div></div>';
+  const step = live && !isClient() ? stepCard(s, joined && !!myMode) : '';
+  const chat = ctx.live && !isClient() && (live || (s.chat || []).length) ? chatCard(s.chat, 'equipo', live) : '';
+  const html = hero + '<div class="detail" style="margin-top:12px"><div class="col">' + step + tasks + photos + incs + '</div><div class="col">' + chat + team + delivery + share + notes + info + '</div></div>';
   return { title: s.matricula || s.chasis, back: true, html: html, mount: el => mountDetail(el, s, ctx) };
+}
+/* ---------- v4.8 · Servicio paso a paso, manchas y chat con el cliente ---------- */
+function stepTip(name, vk, s) {
+  const viv = /autocaravana|camper|caravana/.test(vk);
+  const T = {
+    'Recepción': 'Haz las fotos de cómo llega antes de tocar nada: así no hay dudas con daños previos.',
+    'Preparación': viv ? 'Saca y agrupa las pertenencias por zonas. No muevas lo que el cliente haya pedido no tocar.' : 'Saca los objetos sueltos del habitáculo y del maletero a una caja.',
+    'Cabina': 'Pantallas y botones solo con microfibra apenas húmeda, nunca el producto directo.',
+    'Interior': viv ? 'Trabaja de arriba abajo y del fondo hacia la puerta.' : 'Pantallas y botones con microfibra apenas húmeda. Aspira bajo los asientos moviéndolos.',
+    'Cocina': 'Producto neutro en encimera y frentes. El frigorífico se queda con la puerta entreabierta para que ventile.',
+    'Baño': 'Nada de lejía en el plato de ducha ni en sanitarios de plástico. El WC químico, con su producto.',
+    'Salón y dormitorio': 'Aspira primero colchones y tapicería. Si hay una mancha fuerte, regístrala antes de tratarla.',
+    'Ozono': 'Nadie dentro, ni personas ni animales. Ventila antes de volver a entrar.',
+    'Final interior': 'Fregar el suelo es lo último: termina hacia la puerta.',
+    'Exterior': viv ? 'Sin agua a presión directa en juntas, claraboyas ni ventanas de metacrilato. En el techo, cuidado con las placas solares.' : 'Presión a distancia en gomas y molduras, y seca bien para que no queden marcas.',
+    'Calidad': 'Haz las fotos del resultado en las mismas zonas que las de llegada.',
+    'Entrega': 'Antes de que firme, explica al cliente las manchas o limitaciones registradas.'
+  };
+  let t = T[name] || 'Sigue el orden de las tareas y márcalas al terminar cada una.';
+  if (/Intens|Elevado|Recupera/i.test(s.suciedad || '')) t += ' Viene con suciedad fuerte: registra las manchas que no salgan.';
+  return t;
+}
+function stepCard(s, working) {
+  const gs = s.grupos || []; if (!gs.length) return '';
+  const pend = g => g.tasks.some(t => t.state === 'pending' && t.label !== 'Albarán firmado');
+  const here = (s.fases || {})[me().id];
+  let gi = gs.findIndex(g => g.name === here && pend(g));
+  if (gi < 0) gi = gs.findIndex(pend);
+  const vk = VK(s.vehiculo) || 'autocaravana';
+  const segs = '<div class="ssegs">' + gs.map((g, i) => '<i class="' + (!pend(g) ? 'd' : i === gi ? 'n' : '') + '"></i>').join('') + '</div>';
+  const head = '<div class="shd">' + veh(vk, 'sv') + '<div class="grow" style="min-width:0"><b>' + esc(s.vehiculo || 'Vehículo') + ' · ' + esc(s.tipo) + '</b><span>' + esc((s.extras || []).join(', ') || 'Sin extras') + ' · estado ' + esc((s.suciedad || 'Normal').toLowerCase()) + '</span></div></div>' + segs;
+  const tools = '<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm ghost grow sman" data-mancha>' + icon('camera', 's') + 'Mancha intensa</button><button class="btn sm ghost grow" data-chatgo>' + icon('chat', 's') + 'Chat cliente</button></div>';
+  if (gi < 0) return '<div class="card stepc ok">' + head + '<p style="margin-top:10px"><b>¡Todos los pasos hechos!</b></p><p class="small muted">Solo falta la entrega: revisa con el cliente y firma el albarán abajo.</p>' + tools + '</div>';
+  const g = gs[gi], nx = gs.findIndex((x, i) => i > gi && pend(x));
+  return '<div class="card stepc">' + head + '<div class="row between" style="margin-top:6px"><span class="tiny muted">Paso ' + (gi + 1) + ' de ' + gs.length + '</span><span class="tiny muted">' + g.tasks.filter(t => t.state !== 'pending').length + '/' + g.tasks.length + ' tareas</span></div>' +
+    '<div class="snow"><small>AHORA</small><h2>' + esc(g.name) + '</h2></div>' +
+    g.tasks.map((t, ti) => t.label === 'Albarán firmado' ? '' : '<div class="task ' + (t.state === 'done' ? 'done' : t.state === 'na' ? 'na' : '') + '" data-task="' + gi + '.' + ti + '"><span class="bx">' + (t.state === 'done' ? icon('check', 's') : t.state === 'na' ? '<b style="font-size:9px;color:#fff">N/A</b>' : '') + '</span><span class="tx">' + esc(t.label) + '</span></div>').join('') +
+    '<div class="stip">' + icon('alert', 's') + '<span>' + esc(stepTip(g.name, vk, s)) + '</span></div>' + tools +
+    '<button class="btn green wide sbig" data-stepdone="' + gi + '"' + (working || isAdmin() ? '' : ' disabled') + '>' + icon('check') + esc(g.name) + ' hecho' + (nx >= 0 ? ' · siguiente: ' + esc(gs[nx].name) : '') + '</button>' +
+    (working || isAdmin() ? '' : '<p class="tiny muted" style="text-align:center;margin-top:6px">Pulsa «Unirme y empezar» arriba para ir marcando.</p>') + '</div>';
+}
+function manchaSheet(s) {
+  const vk = VK(s.vehiculo), viv = /autocaravana|camper|caravana/.test(vk);
+  const ZON = viv ? ['Sofá / dinette', 'Colchón', 'Cortinas', 'Suelo', 'Encimera', 'Techo', 'Asiento de cabina', 'Otro'] : ['Asiento', 'Alfombrilla', 'Moqueta', 'Techo', 'Puerta', 'Maletero', 'Otro'];
+  const TIP = ['Vino / bebida', 'Grasa / aceite', 'Moho / humedad', 'Orina / mascota', 'Barro', 'Comida', 'No se sabe'];
+  const INT = ['Leve', 'Fuerte', 'Muy intensa'], RES = ['Se ha quitado', 'Ha mejorado', 'No sale', 'Aún sin tratar'];
+  const st = { z: '', t: '', i: 'Fuerte', r: '' }; let files = [];
+  const chips = (k, l) => '<div class="chips" data-grp="' + k + '">' + l.map(x => '<button type="button" data-v="' + esc(x) + '" class="' + (st[k] === x ? 'on' : '') + '">' + esc(x) + '</button>').join('') + '</div>';
+  sheet('Mancha intensa', '<p class="small muted" style="margin-top:0">Queda en el servicio y en el albarán. Si es visible, el cliente la ve en su seguimiento (sin correo).</p>' +
+    '<label class="f">Fotos (antes y, si puedes, después)</label><div class="photos" id="mp"><button type="button" class="ph add" id="mpa">' + icon('camera', 'l') + 'Añadir</button></div>' +
+    '<label class="f">¿Dónde está?</label>' + chips('z', ZON) + '<label class="f">¿De qué es?</label>' + chips('t', TIP) + '<label class="f">Intensidad</label>' + chips('i', INT) + '<label class="f">Resultado</label>' + chips('r', RES) +
+    '<label class="f">Nota (opcional)</label><input class="in" id="mn" placeholder="Producto usado, tiempo, si se ha avisado…">' +
+    '<div class="row between" style="margin-top:10px"><div><b style="font-size:14px">Visible para el cliente</b></div><label class="switch"><input type="checkbox" id="mv" checked><span></span></label></div>' +
+    '<div class="actions"><button class="btn ghost" data-cancel>Cancelar</button><button class="btn" id="msave" style="background:var(--bad)">Guardar mancha</button></div>', (el, close) => {
+    $$('[data-grp]', el).forEach(g => $$('[data-v]', g).forEach(b => b.onclick = () => { st[g.dataset.grp] = b.dataset.v; $$('[data-v]', g).forEach(x => x.classList.toggle('on', x === b)); }));
+    const draw = () => { $$('.ph.prev', el).forEach(x => x.remove()); files.forEach(f => { const u = URL.createObjectURL(f); $('#mp', el).insertAdjacentHTML('beforeend', '<div class="ph prev"><img src="' + u + '" alt=""></div>'); }); };
+    $('#mpa', el).onclick = async () => { files = files.concat(await pickCamera()); draw(); };
+    el.querySelector('[data-cancel]').onclick = close;
+    $('#msave', el).onclick = async () => {
+      if (!st.z) return toast('Elige dónde está la mancha.', true);
+      if (!st.r) return toast('Indica el resultado.', true);
+      if (!files.length) return toast('Añade al menos una foto.', true);
+      const nota = $('#mn', el).value.trim(), vis = $('#mv', el).checked, iid = uid();
+      const text = [st.z, st.t || 'origen sin identificar', st.i.toLowerCase(), st.r.toLowerCase()].join(' · ') + (nota ? '. ' + nota : '');
+      close();
+      await enqueue('op', { id: s.id, op: 'incident', d: { incidentId: iid, type: 'Mancha intensa', text: text, blocking: false, visible: vis } });
+      if (st.r !== 'Aún sin tratar') await enqueue('op', { id: s.id, op: 'resolve', d: { incidentId: iid, text: st.r === 'Se ha quitado' ? 'Mancha eliminada' : st.r === 'Ha mejorado' ? 'Tratada: ha mejorado, puede quedar algo de marca' : 'Tratada sin éxito: no sale (explicado al cliente)' } });
+      queuePhotos(s, files, 'Incidencia', vis, iid);
+      toast('Mancha registrada');
+    };
+  });
+}
+function chatBubbles(list, side) {
+  const l = list || [];
+  if (!l.length) return '<p class="small muted" style="text-align:center;padding:10px 0">' + (side === 'equipo' ? 'Aún no hay mensajes. Escribe al cliente para que sepa que estáis con su vehículo.' : 'Escribe aquí a quien está con tu vehículo.') + '</p>';
+  let day = '';
+  return l.map(m => {
+    const d = fDate(m.at), sep = d !== day ? '<div class="cmsg s">' + esc(d) + '</div>' : ''; day = d;
+    if (m.de === 'sistema') return sep + '<div class="cmsg s">' + esc(m.texto) + '</div>';
+    const mine = m.de === side;
+    return sep + '<div class="cmsg ' + (mine ? 'me' : 'it') + '">' + (!mine ? '<small>' + esc(m.de === 'equipo' ? (m.nombre || 'Equipo') + ' · Efecto Mariposa' : (m.nombre || 'Cliente')) + '</small>' : '') + esc(m.texto) + '<em>' + esc(fTime(m.at)) + '</em></div>';
+  }).join('');
+}
+function chatCard(list, side, canSend) {
+  const l = list || [], last = l[l.length - 1], nuevo = side === 'equipo' && last && last.de === 'cliente';
+  const Q = side === 'equipo' ? ['Ya estamos con tu vehículo', 'Te mando fotos en un momento', 'Ya está listo para recoger', '¿Puedo llamarte un momento?'] : ['¡Gracias!', '¿A qué hora estará listo?', 'Llamadme, por favor'];
+  return '<div class="card chatc' + (nuevo ? ' hot' : '') + '" id="svchat"><div class="row between"><h2>' + icon('chat', 's') + ' Chat ' + (side === 'equipo' ? 'con el cliente' : 'con el equipo') + '</h2>' + (nuevo ? '<span class="chip warn">Nuevo mensaje</span>' : '') + '</div>' +
+    '<div class="clistm" id="chatList">' + chatBubbles(l, side) + '</div>' +
+    (canSend ? '<div class="chips scrollx" style="margin-top:8px">' + Q.map(q => '<button type="button" data-chatq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div><div class="row" style="gap:8px;margin-top:8px">' + (side === 'equipo' ? '<button class="iconbtn" data-addphoto aria-label="Enviar fotos">' + icon('camera') + '</button>' : '') + '<input class="in grow" id="chatIn" placeholder="Escribe un mensaje" autocomplete="off"><button class="btn green" data-chatsend aria-label="Enviar">' + icon('send') + '</button></div>' + (side === 'equipo' ? '<p class="tiny muted" style="margin-top:6px">Las fotos que marques como visibles le aparecen al cliente en su seguimiento.</p>' : '') : '') + '</div>';
 }
 function firstPendingGroup(s) { return (s.grupos || []).findIndex(g => g.tasks.some(t => t.state === 'pending')); }
 
@@ -913,6 +1011,23 @@ function mountDetail(el, s, ctx) {
     if (iv) { const inc = D.incidents(s.id).find(x => x.id === iv.dataset.incvis); return enqueue('op', { id: s.id, op: 'incidentVisible', d: { incidentId: inc.id, visible: inc.visible === false } }); }
     if (t.closest('[data-addphoto]')) return addPhotos(s);
     if (t.closest('[data-newinc]')) return newIncident(s);
+    if (t.closest('[data-mancha]')) return manchaSheet(s);
+    if (t.closest('[data-chatgo]')) { const c = $('#svchat'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => { const i = $('#chatIn'); if (i) i.focus(); }, 400); } return; }
+    const cq = t.closest('[data-chatq]');
+    if (cq) { const i = $('#chatIn'); if (i) { i.value = cq.dataset.chatq; i.focus(); } return; }
+    if (t.closest('[data-chatsend]')) { const i = $('#chatIn'); const v = i ? i.value.trim() : ''; if (!v) return i && i.focus(); i.value = ''; if (S.chatDraft) delete S.chatDraft[s.id]; return enqueue('op', { id: s.id, op: 'chat', d: { msgId: uid(), text: v } }); }
+    const sd = t.closest('[data-stepdone]');
+    if (sd) {
+      if (!D.mode(s.id, me().id) && !isAdmin()) return toast('Pulsa «Unirme y empezar» para marcar tareas.', true);
+      const gi = Number(sd.dataset.stepdone), g = s.grupos[gi];
+      const items = []; g.tasks.forEach((x, ti) => { if (x.state === 'pending' && x.label !== 'Albarán firmado') items.push({ g: gi, t: ti, state: 'done' }); });
+      if (items.length) await enqueue('op', { id: s.id, op: 'tasks', d: { items: items } });
+      const nx = s.grupos.findIndex((x, i) => i > gi && x.tasks.some(y => y.state === 'pending' && y.label !== 'Albarán firmado'));
+      if (nx >= 0) await enqueue('op', { id: s.id, op: 'phase', d: { g: nx } });
+      toast(nx >= 0 ? g.name + ' hecho · ahora: ' + s.grupos[nx].name : '¡Todos los pasos hechos!');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const rs = t.closest('[data-resolve]');
     if (rs) { const v = await promptSheet('Solución de la incidencia', '¿Cómo se ha resuelto o a quién se ha comunicado?', { ok: 'Guardar solución' }); if (v) enqueue('op', { id: s.id, op: 'resolve', d: { incidentId: rs.dataset.resolve, text: v } }); return; }
     if (t.closest('[data-note]')) { const i = $('#noteIn'); const v = i.value.trim(); if (!v) return i.focus(); i.value = ''; if (S.noteDraft) delete S.noteDraft[s.id]; return enqueue('op', { id: s.id, op: 'note', d: { noteId: uid(), text: v } }); }
@@ -933,6 +1048,8 @@ function mountDetail(el, s, ctx) {
   };
   const ni = $('#noteIn', el);
   if (ni) ni.oninput = () => { (S.noteDraft = S.noteDraft || {})[s.id] = ni.value; };
+  const ci = $('#chatIn', el); if (ci) { ci.value = (S.chatDraft || {})[s.id] || ''; ci.oninput = () => { (S.chatDraft = S.chatDraft || {})[s.id] = ci.value; }; ci.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); delete (S.chatDraft || {})[s.id]; const b = $('[data-chatsend]', el); if (b) b.click(); } }; }
+  const cl = $('#chatList', el); if (cl) cl.scrollTop = cl.scrollHeight;
   if (live) mountDelivery(el, s);
 }
 
@@ -1921,7 +2038,8 @@ function clientDetailHtml(ctx) {
   const rec = r ? '<div class="card"><div class="row between"><h2>Albarán de entrega</h2><span class="chip info">' + esc(r.numero) + '</span></div><dl class="kv" style="margin-top:10px"><dt>Recibido por</dt><dd>' + esc(r.signer) + '</dd><dt>Resultado</dt><dd>' + esc(r.conformity) + '</dd>' + (r.observations ? '<dt>Observaciones</dt><dd>' + esc(r.observations) + '</dd>' : '') + '<dt>Fecha</dt><dd>' + esc(fDate(r.at, true)) + '</dd></dl>' +
     (sig ? '<div class="photos" style="margin-top:10px;grid-template-columns:160px">' + photoTile(sig, ctx.year).replace('class="ph"', 'class="ph" style="aspect-ratio:2.6;background:#fff;border:1px solid var(--line)"') + '</div>' : '') + '</div>' : '';
   const info = '<div class="card"><h2>Datos del servicio</h2><dl class="kv" style="margin-top:10px"><dt>Matrícula</dt><dd>' + esc(s.matricula || '—') + '</dd>' + (s.chasis ? '<dt>Chasis</dt><dd>' + esc(s.chasis) + '</dd>' : '') + '<dt>Servicio</dt><dd>' + esc(s.tipo) + '</dd><dt>Recibido</dt><dd>' + esc(fDate(s.creado, true)) + '</dd>' + (s.cerrado ? '<dt>Entregado</dt><dd>' + esc(fDate(s.cerrado, true)) + '</dd>' : '') + '</dl></div>';
-  return hero + '<div class="detail" style="margin-top:12px"><div class="col">' + signCard + gal + incs + '</div><div class="col">' + rec + info + '</div></div>';
+  const chat = ctx.chat || (s.chat || []).length ? chatCard(s.chat, 'cliente', !!ctx.chat && !s.cerrado) : '';
+  return hero + '<div class="detail" style="margin-top:12px"><div class="col">' + signCard + chat + gal + incs + '</div><div class="col">' + rec + info + '</div></div>';
 }
 function incAnswers(i) {
   return (i.respuestas || []).map(r => '<p class="small" style="margin-top:5px;background:var(--bg);border-radius:8px;padding:5px 9px">' + icon('chat', 's') + ' <b>' + esc(r.de) + ':</b> ' + esc(r.texto) + ' <span class="tiny muted">' + esc(fRel(r.at)) + '</span></p>').join('') + (i.revisada ? '<p class="tiny" style="margin-top:4px;color:var(--ok)">' + icon('check', 's') + ' Revisada por el cliente</p>' : '');
@@ -1950,6 +2068,13 @@ function mountClientDetail(el, ctx) {
     };
   }
   el.addEventListener('click', e => { const ph = e.target.closest('[data-photo]'); if (ph) viewPhoto(ph.dataset.photo, ph.dataset.year, ctx); });
+  const cl = $('#chatList', el); if (cl) cl.scrollTop = cl.scrollHeight;
+  if (ctx.chat) {
+    const inp = $('#chatIn', el), send = async () => { const v = inp.value.trim(); if (!v) return inp.focus(); const b = $('[data-chatsend]', el); b.disabled = true; try { await ctx.chat(v); inp.value = ''; ctx.after && ctx.after(); } catch (e) { toast(e.message, true); } b.disabled = false; };
+    $$('[data-chatq]', el).forEach(b => b.onclick = () => { inp.value = b.dataset.chatq; inp.focus(); });
+    const sb = $('[data-chatsend]', el); if (sb) sb.onclick = send;
+    if (inp) inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+  }
 }
 
 const CVIEWS = {};
@@ -1972,6 +2097,7 @@ CVIEWS.servicio = function (r) {
   if (!s) return { title: 'Vehículo', back: true, html: empty('rv', 'Vehículo no disponible', 'Búscalo en el historial.') };
   const ctx = { s: s, photos: D.photos(s.id), incidents: D.incidents(s.id) };
   if (me().permiso !== 'ver') { ctx.reply = (id, texto, revisada) => api('cliIncReply', { servicio: s.id, incidencia: id, texto: texto, revisada: revisada }); ctx.sign = r => api('cliSign', { servicio: s.id, receipt: Object.assign(r, { role: 'Responsable de empresa' }) }, 90000); ctx.after = async () => { await sync(true); render(); }; }
+  if (!s.cerrado) { ctx.chat = texto => api('cliSvcChat', { servicio: s.id, texto: texto }); if (!ctx.after) ctx.after = async () => { await sync(true); render(); }; }
   return { title: s.matricula || s.chasis, back: true, html: clientDetailHtml(ctx), mount: el => mountClientDetail(el, ctx) };
 };
 CVIEWS.historico = function (r) {
@@ -2033,7 +2159,7 @@ async function renderPublic(token) {
     try {
       const d = await api('public', { t: token });
       S.data = { photos: d.photos, incidents: d.incidents, services: [d.service], clients: [d.client], times: [], team: [] };
-      const ctx = { s: d.service, photos: d.photos, incidents: d.incidents, reply: (id, texto, revisada) => api('pIncReply', { t: token, incidencia: id, texto: texto, revisada: revisada }), sign: r => api('pSign', { t: token, receipt: r }, 90000), after: () => load() };
+      const ctx = { s: d.service, photos: d.photos, incidents: d.incidents, chat: texto => api('pSvcChat', { t: token, texto: texto }), reply: (id, texto, revisada) => api('pIncReply', { t: token, incidencia: id, texto: texto, revisada: revisada }), sign: r => api('pSign', { t: token, receipt: r }, 90000), after: () => load() };
       ROOT.innerHTML = frame('<div class="banner" style="background:var(--ok-bg);color:var(--ok);margin-bottom:10px">' + icon('lock') + '<span class="grow">Enlace privado para ' + esc(d.client.nombre) + '. No lo compartas.</span></div>' + clientDetailHtml(ctx) +
         '<p class="tiny muted" style="text-align:center;margin-top:16px">' + (d.expires ? 'Este enlace estará disponible hasta el ' + esc(fDate(d.expires)) + '.' : 'Se actualiza solo mientras trabajamos en tu vehículo.') + '<br>Efecto Mariposa Clean &amp; Care · limpieza de autocaravanas y campers</p>');
       mountClientDetail($('main'), ctx);
@@ -2309,13 +2435,15 @@ function comAsunto(k) { return { nuevo: 'Limpieza profesional de autocaravanas �
 function comCard(c) {
   const e = comEstado(c), r = resumen(c), tel = String(c.telefono || '').replace(/[^\d]/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
   const txt = comPlantilla(c, e.k), mail = String(c.email || '').split(/[\s,;]+/)[0], u = ultimaConv(c);
-  const toca = c.proxFecha && C.days(c.proxFecha) <= 0;
-  const ib = (h, ic, t) => '<a class="iconbtn" style="width:34px;height:34px" target="_blank" rel="noopener" href="' + h + '" title="' + t + '">' + icon(ic, 's') + '</a>';
-  return '<div style="padding:10px 0;border-bottom:1px solid var(--line)' + (toca ? ';box-shadow:inset 3px 0 0 var(--warn);padding-left:8px' : '') + '"><a href="#/contacto/' + esc(c.id) + '" style="text-decoration:none;color:inherit;display:block"><div class="row between" style="gap:8px"><b class="ellipsis grow">' + esc(c.nombre) + (c.prioridad === 'A' ? ' <span class="chip info">A</span>' : '') + '</b>' + (c.proxFecha ? whenChip(c.proxFecha) : '<span class="chip bad">Sin fecha</span>') + '</div>' +
-    '<div class="small" style="margin-top:2px">→ <b>' + esc(c.proxAccion || r.hacer) + '</b>' + (c.contacto ? ' · con ' + esc(c.contacto) : '') + (c.importe && e.k === 'cerrar' ? ' · ' + C.eur0(c.importe) : '') + (e.intentos ? ' · ' + e.intentos + '/3 intentos' : '') + '</div>' +
-    (u ? '<div class="tiny muted ellipsis" style="margin-top:2px">' + esc(u) + '</div>' : '') + '</a>' +
-    '<div class="row" style="gap:6px;margin-top:6px">' + (tel ? ib('https://wa.me/' + esc(tel) + '?text=' + encodeURIComponent(txt), 'whatsapp', 'WhatsApp con mensaje preparado') + ib('tel:+' + esc(tel), 'phone', 'Llamar') : '') + (mail ? ib('mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean & Care\n614 065 526'), 'mail', 'Correo preparado') : '') + '<span class="grow"></span>' +
-    (e.k === 'no' ? '<button class="btn sm soft" data-react="' + esc(c.id) + '">Volver a intentarlo</button>' : '<button class="btn sm green" data-reg="' + esc(c.id) + '">' + icon('check', 's') + 'Hecho</button>') + '</div></div>';
+  const d = c.proxFecha ? C.days(c.proxFecha) : null;
+  const when = d == null ? 'Sin fecha' : d < 0 ? 'Hace ' + (-d) + ' d' : d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : C.dShort(c.proxFecha);
+  const EST = { cerrar: ['Para cerrar', 'w'], conversa: ['En conversación', 'ok'], sinresp: ['Sin respuesta', 'b'], nuevo: ['Sin empezar', 'n'], no: ['Dijo que no', ''], dormido: ['Dormido', ''] }[e.k];
+  const vk = VK(c.vehiculo);
+  const ab = (h, ic, t, cls, blank) => '<a class="cab ' + cls + '"' + (blank ? ' target="_blank" rel="noopener"' : '') + ' href="' + h + '">' + icon(ic, 's') + t + '</a>';
+  return '<div class="ccard' + (d != null && d < 0 ? ' late' : '') + '"><a class="cch" href="#/contacto/' + esc(c.id) + '"><span class="cav">' + esc(initials(c.nombre)) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(c.nombre) + '</b><div class="cchips"><span class="cc">' + esc(c.tipo || 'Prospecto') + '</span><span class="cc ' + EST[1] + '">' + EST[0] + (e.intentos ? ' · ' + e.intentos + '/3' : '') + '</span>' + (c.prioridad === 'A' ? '<span class="cc a">Prioridad A</span>' : '') + (c.importe && e.k === 'cerrar' ? '<span class="cc w">' + C.eur0(c.importe) + '</span>' : '') + '</div></div>' + (vk ? '<span class="cveh">' + veh(vk) + '</span>' : '') + '</a>' +
+    '<a class="cnext" href="#/contacto/' + esc(c.id) + '">' + icon('chev', 's') + '<div class="grow" style="min-width:0"><b>' + esc(c.proxAccion || r.hacer) + (c.contacto ? ' · con ' + esc(c.contacto) : '') + '</b>' + (u ? '<span>' + esc(u) + '</span>' : '') + '</div><em class="' + (d == null || d < 0 ? 'bad' : d === 0 ? 'warn' : '') + '">' + esc(when) + '</em></a>' +
+    '<div class="cacts">' + (tel ? ab('tel:+' + esc(tel), 'phone', 'Llamar', 'g') + ab('https://wa.me/' + esc(tel) + '?text=' + encodeURIComponent(txt), 'whatsapp', 'WhatsApp', 'g', true) : '') + (mail ? ab('mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean & Care\n614 065 526'), 'mail', 'Correo', 'n') : '') +
+    (e.k === 'no' ? '<button class="cab o" data-react="' + esc(c.id) + '">' + icon('refresh', 's') + 'Reintentar</button>' : '<button class="cab o" data-reg="' + esc(c.id) + '">' + icon('check', 's') + 'Hecho</button>') + '</div></div>';
 }
 function comLunes() { const d = new Date(C.hoy() + 'T12:00:00Z'), w = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - w); return d.toISOString().slice(0, 10); }
 function comVista() {
@@ -2332,17 +2460,31 @@ function comVista() {
   const hechos = S.crm.contactos.reduce((n, c) => n + (c.notas || []).filter(x => CANAL_C.indexOf(x.canal) >= 0 && String(x.at).slice(0, 10) >= lunes).length, 0);
   const B = [['cerrar', '🔥 Para cerrar', 'Presupuesto enviado o negociando: lo que más rinde atacar primero.'], ['conversa', '💬 En conversación', 'Nos han contestado: seguir el hilo y proponer fecha.'], ['sinresp', '📵 Sin respuesta', 'Aún no contestan: cambia de canal en cada intento (máximo 3).'], ['nuevo', '🆕 Sin empezar', 'Nadie les ha hablado todavía. Primero los A.'], ['no', '🙅 Dijeron que no', 'Contestaron que no por ahora. Volvemos a intentarlo a los 4 meses.'], ['dormido', '💤 Dormidos', '3 intentos sin respuesta. Vuelven solos en 3 meses.']];
   const hoyN = k => G[k].filter(c => c.proxFecha && C.days(c.proxFecha) <= 0).length;
-  return '<div class="kpis k4" style="margin-top:4px">' +
-      '<div class="kpi"><small>En juego (presupuestos)</small><b>' + C.eur0(enJuego) + '</b><small class="tiny muted">' + G.cerrar.length + ' para cerrar</small></div>' +
-      '<div class="kpi"><small>En conversación</small><b>' + G.conversa.length + '</b><small class="tiny muted">' + G.sinresp.length + ' sin respuesta</small></div>' +
-      '<div class="kpi"><small>Sin empezar</small><b>' + G.nuevo.length + '</b><small class="tiny muted">' + G.nuevo.filter(c => c.prioridad === 'A').length + ' de prioridad A</small></div>' +
-      '<button class="kpi" id="cobj" style="text-align:left;cursor:pointer"><small>Contactos esta semana</small><b>' + hechos + ' / ' + obj + '</b><div class="progress" style="margin-top:6px"><i style="width:' + Math.min(100, Math.round(100 * hechos / obj)) + '%"></i></div></button></div>' +
+  const vivos = all.filter(c => c.proxFecha);
+  const late = vivos.filter(c => C.days(c.proxFecha) < 0).sort(porFecha), hoyL = vivos.filter(c => C.days(c.proxFecha) === 0).sort((a, b) => (a.prioridad || 'B').localeCompare(b.prioridad || 'B'));
+  const sem = vivos.filter(c => { const n = C.days(c.proxFecha); return n >= 1 && n <= 7; }).sort(porFecha);
+  const v = S.ui.comV || 'hoy';
+  const lbl = (t, cls) => '<div class="clbl ' + (cls || '') + '">' + t + '</div>';
+  let cuerpo = '';
+  if (v === 'hoy') {
+    cuerpo = (late.length ? lbl('Retrasados · ' + late.length, 'bad') + late.slice(0, S.ui.cvm_late ? 200 : 15).map(comCard).join('') + (late.length > 15 && !S.ui.cvm_late ? '<button class="btn sm ghost wide" data-cvm="late">Ver los ' + late.length + '</button>' : '') : '') +
+      lbl('Hoy · ' + hoyL.length) + (hoyL.length ? hoyL.map(comCard).join('') : '<p class="small muted" style="padding:4px 2px">Nada más para hoy.' + (sem.length ? ' Adelanta trabajo en «Semana».' : '') + '</p>');
+  } else if (v === 'semana') {
+    let last = '';
+    cuerpo = sem.length ? sem.map(c => { const h = c.proxFecha !== last ? lbl(C.dShort(c.proxFecha) + (C.days(c.proxFecha) === 1 ? ' · mañana' : '')) : ''; last = c.proxFecha; return h + comCard(c); }).join('') : '<p class="small muted" style="padding:4px 2px">Nada programado en los próximos 7 días.</p>';
+  }
+  return '<div class="ckpis"><div class="ck"><b>' + hoyL.length + '</b><small>Para hoy</small></div><div class="ck bad"><b>' + late.length + '</b><small>Retrasados</small></div><div class="ck gold"><b>' + C.eur0(enJuego) + '</b><small>En juego · ' + G.cerrar.length + '</small></div>' +
+      '<button class="ck ok" id="cobj"><b>' + hechos + '/' + obj + '</b><small>Contactos semana</small><div class="progress" style="margin-top:4px"><i style="width:' + Math.min(100, Math.round(100 * hechos / obj)) + '%"></i></div></button></div>' +
+    '<div class="fpills">' + [['hoy', 'Hoy · ' + (hoyL.length + late.length)], ['semana', 'Semana · ' + sem.length], ['estado', 'Por estado']].map(t => '<button data-cvv="' + t[0] + '" class="' + (v === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' +
     (sinFecha.length ? '<details class="banner warn" style="margin-top:10px;display:block"><summary style="cursor:pointer"><b>' + sinFecha.length + ' sin próxima acción</b> · ponles fecha o archívalos para que no se pierdan</summary><div class="list" style="margin-top:6px">' + sinFecha.slice(0, 30).map(c => rowLink('contacto/' + c.id, esc(c.nombre), esc(resumen(c).estado), faseChip(c.fase))).join('') + '</div></details>' : '') +
-    B.map(b => { const l = G[b[0]], n = hoyN(b[0]); return '<details class="card" style="margin-top:10px;padding:10px 14px"' + (S.ui['cv_' + b[0]] !== undefined ? (S.ui['cv_' + b[0]] ? ' open' : '') : (b[0] === 'cerrar' && l.length ? ' open' : '')) + ' data-cv="' + b[0] + '"><summary class="row" style="gap:8px;cursor:pointer;list-style:none"><b class="grow">' + b[1] + '</b>' + (n ? '<span class="chip warn">' + n + ' hoy</span>' : '') + '<span class="chip">' + l.length + '</span>' + icon('chev', 's') + '</summary><p class="tiny muted" style="margin:4px 0 0">' + b[2] + '</p>' + (l.length ? '<div style="margin-top:4px">' + l.slice(0, S.ui['cvm_' + b[0]] ? 200 : 12).map(comCard).join('') + '</div>' + (l.length > 12 && !S.ui['cvm_' + b[0]] ? '<button class="btn sm ghost wide" data-cvm="' + b[0] + '" style="margin-top:8px">Ver los ' + l.length + '</button>' : '') : '<p class="small muted" style="padding:6px 0">Ninguno.</p>') + '</details>'; }).join('');
+    (v !== 'estado' ? '<div class="clist">' + cuerpo + '</div>' : '') +
+    (v !== 'estado' ? '' : '') +
+    (v !== 'estado' ? '' : B.map(b => { const l = G[b[0]], n = hoyN(b[0]); return '<details class="card" style="margin-top:10px;padding:10px 14px"' + (S.ui['cv_' + b[0]] !== undefined ? (S.ui['cv_' + b[0]] ? ' open' : '') : (b[0] === 'cerrar' && l.length ? ' open' : '')) + ' data-cv="' + b[0] + '"><summary class="row" style="gap:8px;cursor:pointer;list-style:none"><b class="grow">' + b[1] + '</b>' + (n ? '<span class="chip warn">' + n + ' hoy</span>' : '') + '<span class="chip">' + l.length + '</span>' + icon('chev', 's') + '</summary><p class="tiny muted" style="margin:4px 0 0">' + b[2] + '</p>' + (l.length ? '<div style="margin-top:4px">' + l.slice(0, S.ui['cvm_' + b[0]] ? 200 : 12).map(comCard).join('') + '</div>' + (l.length > 12 && !S.ui['cvm_' + b[0]] ? '<button class="btn sm ghost wide" data-cvm="' + b[0] + '" style="margin-top:8px">Ver los ' + l.length + '</button>' : '') : '<p class="small muted" style="padding:6px 0">Ninguno.</p>') + '</details>'; }).join(''));
 }
 function comMount(el) {
   $$('[data-cv]', el).forEach(d => d.ontoggle = () => { S.ui['cv_' + d.dataset.cv] = d.open; });
   $$('[data-cvm]', el).forEach(b => b.onclick = () => { S.ui['cvm_' + b.dataset.cvm] = 1; render(); });
+  $$('[data-cvv]', el).forEach(b => b.onclick = () => { S.ui.comV = b.dataset.cvv; render(); });
   $$('[data-react]', el).forEach(b => b.onclick = async () => { const c = C.contact(b.dataset.react); if (await command(async () => { await api('contactSave', { id: c.id, fase: 'Contactado', proxAccion: 'Volver a contactar (reactivado)', proxFecha: C.hoy() }); await loadCrm(true); }, 'Vuelve a «En conversación» para hoy')) render(); });
   const ob = $('#cobj', el); if (ob) ob.onclick = async () => { const ano = C.hoy().slice(0, 4), o = Object.assign({ anual: 0, mensual: 0, servicios: 0, clientes: 0 }, (S.crm.objetivos || {})[ano] || {}); const v = await promptSheet('Objetivo semanal', 'Contactos (llamadas, WhatsApp, correos, visitas) por semana', { placeholder: String(o.contactosSemana || 20), ok: 'Guardar' }); if (v === null || !Number(v)) return; o.contactosSemana = Number(v); if (await command(async () => { await api('crmSettings', { year: ano, objetivos: o }); await loadCrm(true); }, 'Objetivo guardado')) render(); };
 }
@@ -2370,15 +2512,40 @@ function telLinks(tel, email) {
   const t = String(tel || '').replace(/[^\d+]/g, ''), w = t.replace(/^\+/, '').replace(/^(?!34)(\d{9})$/, '34$1');
   return '<div class="row" style="gap:6px;flex-wrap:wrap">' + (t ? '<a class="btn sm ghost" href="tel:' + esc(t) + '">' + icon('phone', 's') + 'Llamar</a><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + esc(w) + '">' + icon('whatsapp', 's') + 'WhatsApp</a>' : '') + (email ? '<a class="btn sm ghost" href="mailto:' + esc(String(email).split(/[\s,;]+/)[0]) + '">' + icon('mail', 's') + 'Correo</a>' : '') + '</div>';
 }
-function noteHtml(n) {
+function noteHtml(n, ctx) {
   const t = String(n.texto || ''), short = t.length > 180 ? t.slice(0, 170).replace(/\s+\S*$/, '') + '…' : t;
-  return '<div class="tl-i"><div class="small muted">' + esc(n.canal || 'Nota') + ' · ' + esc(fDate(n.at, true)) + ' · ' + esc(n.by || '') + '</div>' + (short === t ? '<p style="white-space:pre-wrap">' + esc(t) + '</p>' : '<details class="nmore"><summary><span style="white-space:pre-wrap">' + esc(short) + '</span> <b class="link small">ver más</b></summary><p style="white-space:pre-wrap">' + esc(t) + '</p></details>') + '</div>';
+  const tone = n.contesto === false ? 'bad' : n.contesto === true ? 'ok' : /Servicio|Hecho/.test(n.canal + ' ' + t.slice(0, 6)) ? 'n' : '';
+  const ed = ctx ? '<button class="nedit" data-ne="' + esc(ctx.kind + '|' + ctx.id + '|' + n.at) + '" aria-label="Corregir comentario">' + icon('edit', 's') + '</button>' : '';
+  return '<div class="tl-i ' + tone + '"><div class="row" style="gap:6px;align-items:center"><span class="tlc ' + tone + '">' + esc(n.canal || 'Nota') + (n.contesto === false ? ' · no contestó' : n.contesto === true ? ' · contestó' : '') + '</span><span class="small muted grow">' + esc(fDate(n.at, true)) + ' · ' + esc(n.by || '') + (n.editado ? ' · corregido' : '') + '</span>' + ed + '</div>' + (short === t ? '<p style="white-space:pre-wrap">' + esc(t) + '</p>' : '<details class="nmore"><summary><span style="white-space:pre-wrap">' + esc(short) + '</span> <b class="link small">ver más</b></summary><p style="white-space:pre-wrap">' + esc(t) + '</p></details>') + '</div>';
 }
-function timeline(notas) {
-  const l = (notas || []).slice().reverse();
+function timeline(notas, ctx) {
+  const l = (notas || []).slice().reverse(), h = n => noteHtml(n, ctx);
   if (!l.length) return '<p class="small muted">Sin notas todavía.</p>';
-  return '<div class="tl">' + l.slice(0, 2).map(noteHtml).join('') + '</div>' + (l.length > 2 ? '<details class="tl-more"><summary class="link small">Ver historial completo (' + l.length + ')</summary><div class="tl" style="margin-top:6px">' + l.slice(2, 60).map(noteHtml).join('') + '</div></details>' : '');
+  return '<div class="tl">' + l.slice(0, 3).map(h).join('') + '</div>' + (l.length > 3 ? '<details class="tl-more"><summary class="link small">Ver historial completo (' + l.length + ')</summary><div class="tl" style="margin-top:6px">' + l.slice(3, 80).map(h).join('') + '</div></details>' : '');
 }
+function bindNoteEdit(el, notas) {
+  $$('[data-ne]', el).forEach(b => b.onclick = e => {
+    e.preventDefault(); e.stopPropagation();
+    const [kind, id, at] = b.dataset.ne.split('|'), n = (notas || []).find(x => x.at === at); if (!n) return;
+    sheet('Corregir comentario', '<p class="small muted" style="margin-top:0">' + esc((n.canal || 'Nota') + ' · ' + fDate(n.at, true) + ' · ' + (n.by || '')) + '</p><textarea class="in" id="net" rows="5">' + esc(n.texto || '') + '</textarea><div class="actions" style="gap:8px"><button class="btn ghost" id="nedel" style="color:var(--bad)">' + icon('trash', 's') + 'Borrar</button><button class="btn" id="nesv">Guardar</button></div>', (sh, close) => {
+      const go2 = async (body, msg) => { if (await command(async () => { await api('noteEdit', Object.assign({ kind: kind, id: id, at: at }, body)); await loadCrm(true); }, msg)) { close(); render(); } };
+      $('#nesv', sh).onclick = () => go2({ texto: $('#net', sh).value }, 'Comentario corregido');
+      $('#nedel', sh).onclick = async () => { if (await confirmSheet('Borrar comentario', 'Se quita del historial. No se puede deshacer.', 'Borrar', true)) go2({ borrar: true }, 'Comentario borrado'); };
+    });
+  });
+}
+/* Ficha: contacto en filas con su botón, y próxima acción destacada. */
+function contactRows(tel, email, dir) {
+  const t = String(tel || '').replace(/[^\d+]/g, ''), w = t.replace(/^\+/, '').replace(/^(?!34)(\d{9})$/, '34$1'), m = String(email || '').split(/[\s,;]+/)[0];
+  const row = (ic, lbl, val, href, act, blank, cp) => '<div class="crow"><span class="cri">' + icon(ic, 's') + '</span><div class="grow" style="min-width:0"><small>' + lbl + '</small><b class="ellipsis" style="display:block">' + esc(val) + '</b></div>' + (cp ? '<button class="iconbtn" data-copy="' + esc(val) + '" aria-label="Copiar">' + icon('copy', 's') + '</button>' : '') + (href ? '<a class="btn sm ghost" href="' + href + '"' + (blank ? ' target="_blank" rel="noopener"' : '') + '>' + act + '</a>' : '') + '</div>';
+  return '<div class="crows">' + (t ? row('phone', 'Teléfono', tel, 'tel:' + esc(t), 'Llamar', false, true) + row('whatsapp', 'WhatsApp', tel, 'https://wa.me/' + esc(w), 'Escribir', true) : '<div class="crow"><span class="cri">' + icon('phone', 's') + '</span><span class="small muted">Sin teléfono · añádelo con el lápiz</span></div>') +
+    (m ? row('mail', 'Correo', m, 'mailto:' + esc(m), 'Enviar', false, true) : '<div class="crow"><span class="cri">' + icon('mail', 's') + '</span><span class="small muted">Sin correo</span></div>') +
+    (dir ? row('pin', 'Dirección', dir, 'https://www.google.com/maps/search/' + encodeURIComponent(dir), 'Mapa', true) : '') + '</div>';
+}
+function nextCard(accion, fecha, btnId) {
+  return '<div class="nxt' + (!accion ? ' none' : fecha && C.days(fecha) < 0 ? ' late' : '') + '"><div class="row between"><small>PRÓXIMA ACCIÓN</small><button class="btn sm ghost" id="' + btnId + '">' + (accion ? 'Cambiar' : 'Poner') + '</button></div><b>' + esc(accion || 'Sin próxima acción') + '</b>' + (fecha ? '<span>' + esc(fDate(fecha + 'T12:00:00Z')) + ' · ' + whenChip(fecha) + '</span>' : '<span>Ponle una fecha para que no se te olvide</span>') + '</div>';
+}
+function bindCopy(el) { $$('[data-copy]', el).forEach(b => b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.copy); toast('Copiado'); } catch (e) {} }); }
 /* Seguimiento desde el Panel: hecho, cambiar fecha o abrir ficha. */
 function segSheet(k, id) {
   const c = k === 'c' ? S.crm.clientes.find(x => x.id === id) : C.contact(id); if (!c) return;
@@ -2551,19 +2718,25 @@ VIEWS.contacto = function (r) {
   if (!S.sols) loadSols();
   const csols = (S.sols || []).filter(x => x.contacto === c.id);
   const html =
-    '<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><h1 style="font-size:18px">' + esc(c.nombre) + '</h1><p class="small muted">' + [c.tipo, c.contacto, c.vehiculo, c.ubicacion, c.origen && 'Origen: ' + c.origen].filter(Boolean).map(esc).join(' · ') + '</p></div><button class="iconbtn" id="ced" aria-label="Editar">' + icon('edit') + '</button></div>' +
-    '<div style="margin-top:10px">' + telLinks(c.telefono, c.email) + '</div>' +
+    '<div class="fhero"><span class="cav lg">' + esc(initials(c.nombre)) + '</span><div class="grow" style="min-width:0"><h1>' + esc(c.nombre) + '</h1><div class="cchips"><span class="cc l">' + esc(c.tipo || 'Prospecto') + '</span><span class="cc l">' + esc(c.fase) + '</span>' + (c.prioridad === 'A' ? '<span class="cc l">Prioridad A</span>' : '') + '</div><p>' + [c.contacto && 'Contacto: ' + c.contacto, c.origen && 'Origen: ' + c.origen].filter(Boolean).map(esc).join(' · ') + '</p></div>' + (VK(c.vehiculo) ? veh(VK(c.vehiculo), 'fv') : '') + '<button class="iconbtn" id="ced" aria-label="Editar datos">' + icon('edit') + '</button></div>' +
+    nextCard(c.proxAccion, c.proxFecha, 'cnext') +
+    '<div class="card">' + contactRows(c.telefono, c.email, c.ubicacion) + (c.vehiculo ? '<p class="small muted" style="margin:8px 0 0">Vehículos: ' + esc(c.vehiculo) + '</p>' : '') +
     '<label class="f">Fase</label><div class="chips" id="cf">' + S.crm.fases.filter(f => f !== 'Ganado').map(f => '<button type="button" data-f="' + esc(f) + '" class="' + (c.fase === f ? 'on' : '') + '">' + esc(f) + '</button>').join('') + '</div></div>' +
     (csols.length ? '<div class="card" style="border:2px solid var(--green)"><h2>Sus solicitudes desde la app</h2><div class="list">' + csols.map(x => rowLink('solicitud/' + x.id, esc(x.numero + ' · ' + x.resumen), esc(money(x.total) + (x.dia ? ' · día ' + fDate(x.dia + 'T12:00:00Z') : x.propuesto ? ' · propone ' + fDate(x.propuesto + 'T12:00:00Z') : '')), solChip(x.estado))).join('') + '</div></div>' : '') +
     '<div class="card resumen"><div class="row between"><h2>Resumen</h2>' + whenChip(c.proxFecha) + '</div><p class="small muted" style="margin-top:4px">' + esc(resumen(c).estado) + '</p><div class="todo" style="margin-top:8px">' + icon('chev', 's') + '<span><b>Qué hacer:</b> ' + esc(resumen(c).hacer) + '</span></div>' +
     '<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm green grow" id="cnote">' + icon('plus', 's') + 'Registrar contacto</button>' + (c.revisar ? '<button class="btn sm ghost" id="crev">' + icon('check', 's') + 'Revisado</button>' : '') + '</div></div>' +
     '<div class="card"><div class="row between"><h2>Presupuestos</h2><button class="btn sm ghost" id="cq">' + icon('plus', 's') + 'Nuevo</button></div><div class="list">' + (quotes.length ? quotes.map(quoteRow).join('') : '<p class="small muted" style="padding:6px 0">Aún no hay presupuestos.</p>') + '</div></div>' +
-    '<div class="card"><h2>Historial</h2><div style="margin-top:8px">' + timeline(c.notas) + '</div></div>' +
+    '<div class="card"><div class="row between"><h2>Comentarios</h2><span class="tiny muted">Lápiz para corregir</span></div><div style="margin-top:8px">' + timeline(c.notas, { kind: 'contacto', id: c.id }) + '</div></div>' +
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn green grow" id="cconv">' + icon('check') + 'Convertir en cliente</button><button class="btn danger" id="carch">' + icon('archive') + 'Archivar</button></div>' +
     '<p class="tiny muted" style="margin-top:8px">Conviértelo en cliente cuando acepte o haga su primer servicio. A partir de ahí aparecerá en Operaciones para registrar vehículos.</p>' +
     '<button class="btn ghost wide" id="cdel" style="margin-top:14px;color:var(--bad)">' + icon('trash', 's') + 'Eliminar (solo pruebas o duplicados)</button>';
   return { title: 'Prospecto', back: true, html: html, mount: el => {
     $('#ced', el).onclick = () => contactSheet(c);
+    bindNoteEdit(el, c.notas); bindCopy(el);
+    $('#cnext', el).onclick = () => sheet('Próxima acción', '<label class="f" style="margin-top:0">Qué hay que hacer</label><input class="in" id="nxa" value="' + esc(c.proxAccion || '') + '" placeholder="Llamar para cerrar fecha"><label class="f">Cuándo</label><input class="in" type="date" id="nxf" value="' + esc(c.proxFecha || shiftDay(madridDay(), 1)) + '"><div class="chips" style="margin-top:6px">' + [[1, 'Mañana'], [3, 'En 3 días'], [7, 'En una semana'], [30, 'En un mes']].map(x => '<button type="button" data-nd="' + x[0] + '">' + x[1] + '</button>').join('') + '</div><div class="actions"><button class="btn" id="nxok">Guardar</button></div>', (sh, close) => {
+      $$('[data-nd]', sh).forEach(b => b.onclick = () => { $('#nxf', sh).value = shiftDay(madridDay(), Number(b.dataset.nd)); });
+      $('#nxok', sh).onclick = async () => { if (!$('#nxa', sh).value.trim()) return toast('Escribe qué hay que hacer.', true); if (await command(async () => { await api('contactSave', { id: c.id, proxAccion: $('#nxa', sh).value, proxFecha: $('#nxf', sh).value }); await loadCrm(true); }, 'Próxima acción guardada')) { close(); render(); } };
+    });
     $('#cdel', el).onclick = async () => { if (!(await confirmSheet('Eliminar ' + c.nombre, 'Se borra para siempre el prospecto' + (csols.length ? ', sus ' + csols.length + ' solicitudes (con fotos y citas)' : '') + ' y sus presupuestos. Úsalo solo con pruebas o duplicados; para los reales, mejor «Archivar».', 'Eliminar', true))) return; if (await command(async () => { await api('contactDelete', { id: c.id }); S.sols = null; await loadCrm(true); }, 'Eliminado')) go('comercial'); };
     $$('[data-f]', el).forEach(b => b.onclick = async () => { const motivo = b.dataset.f === 'Perdido' ? await motivoPerdido() : ''; if (motivo === null) return; command(async () => { await api('contactSave', { id: c.id, fase: b.dataset.f, motivo: motivo }); await loadCrm(true); render(); }, 'Fase actualizada'); });
     $('#cnote', el).onclick = () => noteSheet('Registrar contacto', body => api('contactNote', Object.assign({ id: c.id }, body)), true, c, { prospecto: true });
@@ -2667,10 +2840,10 @@ VIEWS.ficha = function (r) {
   const op = D.clients().find(x => x.id === c.id);
   const html =
     '<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><h1 style="font-size:18px">' + esc(c.nombre) + '</h1><p class="small muted">' + [c.tipo === 'empresa' ? 'Empresa' : 'Particular', c.nif && 'NIF ' + c.nif, c.direccion].filter(Boolean).map(esc).join(' · ') + '</p></div>' + ritmoChip(c) + '</div>' +
-    '<div style="margin-top:10px">' + telLinks(c.telefono, c.email) + '</div>' + (c.tipo === 'particular' ? '<button class="btn sm ghost" id="fprev" style="margin-top:8px">' + icon('eye', 's') + 'Ver como este cliente</button>' : '') + '</div>' +
+    '<div style="margin-top:10px">' + contactRows(c.telefono, c.email, c.direccion) + '</div>' + (c.tipo === 'particular' ? '<button class="btn sm ghost" id="fprev" style="margin-top:8px">' + icon('eye', 's') + 'Ver como este cliente</button>' : '') + '</div>' +
     '<div class="kpis k4" style="margin-top:10px"><div class="kpi"><small>Facturado ' + ano + '</small><b>' + C.eur0(facAno) + '</b></div><div class="kpi ' + (pend > 0.01 ? 'alert' : '') + '"><small>Pendiente</small><b>' + C.eur0(pend) + '</b></div><div class="kpi"><small>Servicios 90 días</small><b>' + (c.n90 || 0) + '</b></div><div class="kpi"><small>Ritmo</small><b style="font-size:15px">' + ritmoTxt(c.ritmo) + '</b><small class="tiny muted">' + (c.dias != null ? 'último hace ' + c.dias + ' d' : 'sin servicios') + '</small></div></div>' +
     fs.filter(f => C.porFacturar(f) > 0.01).map(f => '<div class="banner warn" style="margin-top:10px">' + icon('euro') + '<span class="grow">Falta facturar el resto del anticipo ' + esc(f.numero) + ': <b>' + C.eur(C.porFacturar(f)) + '</b></span><button class="btn sm" data-fin="' + esc(f.id) + '">Factura final</button></div>').join('') +
-    '<div class="card" style="margin-top:10px"><div class="row between"><h2>Seguimiento</h2>' + (crm.proxFecha ? whenChip(crm.proxFecha) : '') + '</div>' + (crm.proxAccion ? '<button class="li" id="fseg" style="width:100%;background:var(--bg);border:0;border-radius:10px;padding:10px;margin-top:6px;text-align:left;cursor:pointer;display:flex;gap:8px;align-items:center"><span class="grow">' + esc(crm.proxAccion) + '</span><span class="small muted">Gestionar</span>' + icon('chev', 's') + '</button>' : '<p style="margin-top:6px">' + esc(c.estado === 'Se enfría' ? 'Lleva más tiempo del habitual sin servicios: conviene preguntar qué tal.' : 'Sin acción pendiente') + '</p>') +
+    '<div style="margin-top:10px">' + nextCard(crm.proxAccion, crm.proxFecha, 'fseg') + '</div><div class="card" style="margin-top:10px">' + (!crm.proxAccion && c.estado === 'Se enfría' ? '<p class="small" style="margin:0 0 6px">Lleva más tiempo del habitual sin servicios: conviene preguntar qué tal.</p>' : '') +
     '<button class="btn sm green" id="fnote" style="margin-top:10px">' + icon('plus', 's') + 'Registrar contacto</button></div>' +
     '<div id="fbonos"></div>' +
     colabCard(c) +
@@ -2678,7 +2851,7 @@ VIEWS.ficha = function (r) {
     (fsols.length ? '<div class="card"><h2>Solicitudes desde la app</h2><div class="list">' + fsols.map(x => rowLink('solicitud/' + x.id, esc(x.numero + ' · ' + x.resumen), esc(money(x.total) + (x.dia ? ' · día ' + fDate(x.dia + 'T12:00:00Z') : '')), solChip(x.estado))).join('') + '</div></div>' : '') +
     '<div class="card"><div class="row between"><h2>Facturas</h2><button class="btn sm ghost" id="finv">' + icon('plus', 's') + 'Crear factura</button></div><div class="list">' + (fs.length ? fs.slice(0, 12).map(facRow).join('') : '<p class="small muted" style="padding:6px 0">Sin facturas.</p>') + '</div></div>' +
     '<div class="card"><div class="row between"><h2>Presupuestos</h2><button class="btn sm ghost" id="fq">' + icon('plus', 's') + 'Nuevo</button></div><div class="list">' + (quotes.length ? quotes.map(quoteRow).join('') : '<p class="small muted" style="padding:6px 0">Sin presupuestos.</p>') + '</div></div>' +
-    '<div class="card"><h2>Historial</h2><div style="margin-top:8px">' + timeline(crm.notas) + '</div></div>' +
+    '<div class="card"><div class="row between"><h2>Comentarios</h2><span class="tiny muted">Lápiz para corregir</span></div><div style="margin-top:8px">' + timeline(crm.notas, { kind: 'cliente', id: c.id }) + '</div></div>' +
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn ghost grow" id="fdat">' + icon('edit') + 'Datos fiscales y tarifas</button>' + (op ? '<button class="btn ghost grow" id="fop">' + icon('sliders') + 'Ajustes de operación</button>' : '') + '</div>' +
     '<button class="btn danger wide" id="fdel" style="margin-top:10px">' + icon('trash', 's') + 'Eliminar cliente y todo lo suyo</button><p class="tiny muted" style="margin-top:4px">Para pruebas o duplicados: borra servicios, solicitudes, citas, bonos, cuentas… Las facturas se guardan siempre.</p>';
   return { title: 'Cliente', back: true, html: html, mount: el => {
@@ -2700,7 +2873,7 @@ VIEWS.ficha = function (r) {
         $('#dgo', sh).onclick = async () => { let r; if (await command(async () => { r = await api('clientDelete', { id: c.id, confirmar: $('#dconf', sh).value }, 90000); S.sols = null; await loadCrm(true); await sync(true); }, '')) { close(); toast(r.borrado ? 'Cliente eliminado con todo lo suyo' : 'Borrado todo menos sus facturas (ficha oculta)'); go('clientes'); } };
       });
     };
-    mountColab(el, c);
+    mountColab(el, c); bindNoteEdit(el, crm.notas); bindCopy(el);
     (async () => { let W; try { W = S.wallet || await api('walletList', {}); } catch (e) { return; } const mails = String(c.email || '').toLowerCase().split(/[\s,;]+/).filter(Boolean); const l = (W.items || []).filter(m => m.cliente === c.id || (m.email && mails.indexOf(String(m.email).toLowerCase()) >= 0)); const box = $('#fbonos', el); if (!box || !l.length) return;
       box.innerHTML = '<div class="card" style="margin-top:10px"><div class="row between"><h2>Bonos y vales</h2><a class="link small" href="#/monedero">Gestionar</a></div><div class="list">' + l.map(m => '<div class="li" style="display:block"><b>' + esc(m.tipo === 'bono' ? (m.ref ? m.ref + ' · ' : '') + m.nombre : 'Vale ' + (m.codigo || m.ref || '')) + '</b> <span class="chip ' + (m.estado === 'Activo' || m.estado === 'Sin usar' ? 'ok' : m.estado === 'Pendiente de pago' ? 'warn' : '') + '">' + esc(m.estado) + '</span><div class="small muted">' + esc(m.tipo === 'bono' ? [m.usadas + ' de ' + m.visitas + ' visitas usadas', m.matricula, m.total ? 'pagado ' + money(m.pagado) + ' de ' + money(m.total) : '', (m.movs || []).filter(x => x.factura).length ? 'facturas ' + m.movs.filter(x => x.factura).map(x => x.factura).join(', ') : (m.pagado > 0 ? 'pagos sin facturar' : '')].filter(Boolean).join(' · ') : 'saldo ' + money(m.saldo)) + '</div></div>').join('') + '</div></div>'; })();
     const fpv = $('#fprev', el); if (fpv) fpv.onclick = async () => { const w = window.open('', '_blank'); try { const r = await api('clientPreview', { cliente: c.id }); if (w) w.location = r.url; else location.href = r.url; } catch (e) { if (w) w.close(); toast(e.message, true); } };

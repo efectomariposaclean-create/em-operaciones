@@ -906,6 +906,36 @@ function incReply_(s, d, who) {
     return clientIncident_(i);
   });
 }
+/* v4.8 · Chat del servicio entre el cliente y quien trabaja en su vehículo */
+function svcChat_(sid, texto, who) {
+  texto = clean_(texto, 800);
+  if (!texto) fail_('Escribe el mensaje.');
+  return locked_(() => {
+    const s = read_('Servicios').find(x => x.id === sid);
+    if (!s || s.archivado) fail_('Servicio no encontrado.');
+    if (s.cerrado) fail_('Este servicio ya está entregado. Para cualquier cosa, escríbenos al 614 065 526.');
+    s.chat = s.chat || [];
+    s.chat.push({ id: uid_(), de: 'cliente', nombre: who, texto: texto, at: iso_() });
+    if (s.chat.length > 300) s.chat = s.chat.slice(-300);
+    s.actualizado = iso_(); s.version = (Number(s.version) || 0) + 1;
+    update_('Servicios', s);
+    try { pmail_(ownerMail_(), 'Mensaje del cliente · ' + (s.matricula || s.chasis), 'Te han escrito en el chat del servicio', ['<b>' + esc_(who) + '</b> sobre ' + esc_(s.matricula || s.chasis) + ':', esc_(texto), 'Contesta desde la app, en el servicio.']); } catch (e) {}
+    return { chat: clientService_(s, []).chat };
+  });
+}
+function pSvcChat_(d) {
+  throttle_('schat:' + clean_(d.t, 64), 40);
+  const s = publicService_(d.t);
+  const c = clientById_(read_('Clientes'), s.cliente) || {};
+  return svcChat_(s.id, d.texto, String(c.nombre || 'Cliente').split(' ')[0]);
+}
+function cliSvcChat_(d, u) {
+  if (u.rol !== 'cliente') fail_('Sin permiso.');
+  const s = loadService_(u, d.servicio);
+  return svcChat_(s.id, d.texto, u.nombre);
+}
+Object.assign(PORTAL_OPEN, { pSvcChat: 1 });
+Object.assign(PORTAL_ACTIONS, { pSvcChat: pSvcChat_, cliSvcChat: cliSvcChat_ });
 function pIncReply_(d) {
   throttle_('incr:' + clean_(d.t, 64), 30);
   const s = publicService_(d.t);
@@ -1947,4 +1977,4 @@ function contactDelete_(d, u) {
 }
 
 /* Marca de final de archivo: si doGet dice «completo: true», se ha pegado el archivo entero. */
-var EM_FIN = '4.7.0';
+var EM_FIN = '4.8.0';
