@@ -841,12 +841,12 @@ function cMe_(d, u, req) {
   const wallet = read_('Monedero').filter(m => m.activo !== false && ((cid && m.cliente === cid) || m.cuenta === a.id || (m.usuario && m.usuario === a.email)));
   return {
     cuenta: accOut_(a),
-    solicitudes: sols.map(s => ({ t: s.token, numero: s.numero, fecha: s.fecha, resumen: s.resumen, estado: s.estado, total: s.total, dia: dd_(s.dia) })),
+    solicitudes: sols.map(s => ({ t: s.token, numero: s.numero, fecha: s.fecha, resumen: s.resumen, estado: s.estado, total: s.total, dia: dd_(s.dia), vehiculo: s.vehiculo || '', matricula: s.matricula || '', bono: !!s.bono })),
     servicios: servs.map(s => {
       const o = clientService_(s, inc);
       return { id: s.id, matricula: o.matricula || o.chasis, vehiculo: [o.vehiculo, o.marca, o.modelo].filter(Boolean).join(' · '), tipo: o.tipo, etapa: o.etapa, aviso: o.aviso, creado: o.creado, cerrado: o.cerrado, albaran: o.recibo ? o.recibo.numero : '', link: linkOk_(s) && s.enlace ? linkOf_(s) : '', fotosHasta: s.cerrado ? new Date(Date.parse(s.cerrado) + RET_DIAS.particular * 864e5).toISOString() : '' };
     }),
-    facturas: facturas.map(f => ({ id: f.id, numero: f.numero, fecha: dd_(f.fecha), total: Number(f.total) || 0, estado: f.estado })),
+    facturas: facturas.map(f => ({ id: f.id, numero: f.numero, fecha: dd_(f.fecha), total: Number(f.total) || 0, estado: f.estado, concepto: String(((f.lineas || [])[0] || {}).concepto || ((f.lineas || [])[0] || {}).c || '').slice(0, 120) })),
     vehiculos: read_('Vehiculos').filter(v => v.activo !== false && (v.cuenta === a.id || (cid && v.cliente === cid))).map(vehOut_),
     monedero: wallet.map(walletOut_),
     pago: wallet.some(m => m.tipo === 'bono' && m.estado === 'Pendiente de pago') ? pagoInfo_() : null,
@@ -1947,4 +1947,4 @@ function contactDelete_(d, u) {
 }
 
 /* Marca de final de archivo: si doGet dice «completo: true», se ha pegado el archivo entero. */
-var EM_FIN = '4.6.4';
+var EM_FIN = '4.7.0';
