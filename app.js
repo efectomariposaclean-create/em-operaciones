@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.8.0';
+const VERSION = '4.8.1';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -139,6 +139,16 @@ const S = {
 const device = LS.get('device', '') || (function () { const d = uid(); LS.set('device', d); return d; })();
 const me = () => S.data && S.data.me;
 const isAdmin = () => me() && me().rol === 'admin';
+/* v4.8.1 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
+const verGE = (v, w) => { const a = String(v || '0').split('.').map(Number), b = String(w).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return true; };
+const SRV48 = () => verGE(S.data && S.data.config && S.data.config.version, '4.8.1');
+/* Búsqueda de clientes por nombre, teléfono o correo (el teléfono se compara solo por números). */
+function matchCli(c, q) {
+  q = String(q || '').trim(); if (!q) return true;
+  const dq = q.replace(/\D/g, '');
+  if (dq.length >= 3 && String(c.telefono || '').replace(/\D/g, '').indexOf(dq) >= 0) return true;
+  return norm([c.nombre, c.email, c.nif, c.contacto].join(' ')).indexOf(norm(q)) >= 0;
+}
 const isClient = () => !me() || me().rol === 'cliente';
 const saveUi = () => LS.set('ui', S.ui);
 
@@ -831,7 +841,7 @@ function detailView(ctx) {
 
   const share = ctx.live ? '<div class="card"><div class="row between" style="align-items:flex-start"><div class="grow"><h2>Seguimiento del cliente</h2><p class="small muted" style="margin-top:3px">Ve el avance, las fotos y las incidencias visibles' + (D.client(s.cliente).tipo === 'particular' ? '' : ', también desde su portal') + '.</p></div><button class="btn sm soft" data-share>' + icon('send', 's') + 'Compartir</button></div></div>' : '';
   const step = live && !isClient() ? stepCard(s, joined && !!myMode) : '';
-  const chat = ctx.live && !isClient() && (live || (s.chat || []).length) ? chatCard(s.chat, 'equipo', live) : '';
+  const chat = ctx.live && !isClient() && SRV48() && (live || (s.chat || []).length) ? chatCard(s.chat, 'equipo', live) : '';
   const html = hero + '<div class="detail" style="margin-top:12px"><div class="col">' + step + tasks + photos + incs + '</div><div class="col">' + chat + team + delivery + share + notes + info + '</div></div>';
   return { title: s.matricula || s.chasis, back: true, html: html, mount: el => mountDetail(el, s, ctx) };
 }
@@ -865,7 +875,7 @@ function stepCard(s, working) {
   const vk = VK(s.vehiculo) || 'autocaravana';
   const segs = '<div class="ssegs">' + gs.map((g, i) => '<i class="' + (!pend(g) ? 'd' : i === gi ? 'n' : '') + '"></i>').join('') + '</div>';
   const head = '<div class="shd">' + veh(vk, 'sv') + '<div class="grow" style="min-width:0"><b>' + esc(s.vehiculo || 'Vehículo') + ' · ' + esc(s.tipo) + '</b><span>' + esc((s.extras || []).join(', ') || 'Sin extras') + ' · estado ' + esc((s.suciedad || 'Normal').toLowerCase()) + '</span></div></div>' + segs;
-  const tools = '<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm ghost grow sman" data-mancha>' + icon('camera', 's') + 'Mancha intensa</button><button class="btn sm ghost grow" data-chatgo>' + icon('chat', 's') + 'Chat cliente</button></div>';
+  const tools = SRV48() ? '<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm ghost grow sman" data-mancha>' + icon('camera', 's') + 'Mancha intensa</button><button class="btn sm ghost grow" data-chatgo>' + icon('chat', 's') + 'Chat cliente</button></div>' : '';
   if (gi < 0) return '<div class="card stepc ok">' + head + '<p style="margin-top:10px"><b>¡Todos los pasos hechos!</b></p><p class="small muted">Solo falta la entrega: revisa con el cliente y firma el albarán abajo.</p>' + tools + '</div>';
   const g = gs[gi], nx = gs.findIndex((x, i) => i > gi && pend(x));
   return '<div class="card stepc">' + head + '<div class="row between" style="margin-top:6px"><span class="tiny muted">Paso ' + (gi + 1) + ' de ' + gs.length + '</span><span class="tiny muted">' + g.tasks.filter(t => t.state !== 'pending').length + '/' + g.tasks.length + ' tareas</span></div>' +
@@ -1402,15 +1412,28 @@ VIEWS.albaranes = function () {
   const t = madridDay();
   const f = S.af || (S.af = { cliente: (D.clients().find(c => c.tipo === 'empresa') || {}).id || '', from: weekStart(t), to: t });
   const gen = isAdmin() ? '<div class="card"><p class="small muted" style="margin-bottom:6px">Genera un PDF con todos los vehículos entregados en el periodo, con la firma de cada entrega y sin precios. Se guarda en la carpeta del cliente en tu Drive y se le avisa por correo para que dé su conformidad.</p>' +
-    '<label class="f">Cliente</label><select class="in" id="ac">' + D.clients().map(c => '<option value="' + esc(c.id) + '" ' + (c.id === f.cliente ? 'selected' : '') + '>' + esc(c.nombre) + '</option>').join('') + '</select>' +
+    '<label class="f">Cliente</label><input type="hidden" id="ac" value="' + esc(f.cliente) + '"><div class="csel" id="acsel"></div><div class="search" style="margin-top:6px"><input class="in" id="acq" type="search" autocomplete="off" placeholder="Buscar por nombre, teléfono o correo"></div><div class="list" id="acres" style="margin-top:6px"></div>' +
     '<div class="two"><div><label class="f">Desde (entrega)</label><input type="date" class="in" id="af" value="' + f.from + '"></div><div><label class="f">Hasta</label><input type="date" class="in" id="at" value="' + f.to + '"></div></div>' +
     '<button class="btn wide" style="margin-top:14px" id="ago">' + icon('file') + 'Generar albarán PDF</button></div>' : '<p class="small muted" style="margin:0 2px 4px">Si el cliente no da la conformidad desde su móvil, puede firmarla aquí en persona.</p>';
   const html = gen + '<div class="sec"><h2>Albaranes del periodo</h2></div><div id="alist"><div class="card empty">Cargando…</div></div>';
   return { title: 'Albaranes', back: isAdmin(), html: html, mount: () => {
     const list = () => loadReceipts($('#alist'), true);
+    const pick = () => {
+      const c = D.clients().find(x => x.id === $('#ac').value);
+      $('#acsel').innerHTML = c ? '<div class="row" style="gap:10px;padding:10px 12px;border:2px solid var(--green);border-radius:12px;background:var(--ok-bg)"><span class="ic">' + icon(c.tipo === 'empresa' ? 'building' : 'user') + '</span><div class="grow" style="min-width:0"><b>' + esc(c.nombre) + '</b><div class="tiny muted">' + esc([c.telefono, c.email].filter(Boolean).join(' · ')) + '</div></div>' + icon('check') + '</div>' : '<p class="small muted">Busca y elige el cliente.</p>';
+    };
+    const find = () => {
+      const q = $('#acq').value.trim(), box = $('#acres');
+      if (!q) { box.innerHTML = ''; return; }
+      const L = D.clients().filter(c => c.activo !== false && matchCli(c, q)).slice(0, 8);
+      box.innerHTML = L.length ? L.map(c => '<button type="button" class="li" data-acp="' + esc(c.id) + '" style="width:100%;text-align:left"><div class="grow" style="min-width:0"><b>' + esc(c.nombre) + '</b><span>' + esc([c.telefono, c.email].filter(Boolean).join(' · ') || (c.tipo === 'empresa' ? 'Empresa' : 'Particular')) + '</span></div>' + icon('chev') + '</button>').join('') : '<p class="small muted">Nadie con «' + esc(q) + '».</p>';
+      $$('[data-acp]', box).forEach(b => b.onclick = () => { $('#ac').value = b.dataset.acp; f.cliente = b.dataset.acp; $('#acq').value = ''; box.innerHTML = ''; pick(); });
+    };
+    if ($('#acq')) { pick(); $('#acq').oninput = find; }
     const g = $('#ago');
     if (g) g.onclick = async () => {
       f.cliente = $('#ac').value; f.from = $('#af').value; f.to = $('#at').value;
+      if (!f.cliente) return toast('Elige el cliente.', true);
       g.disabled = true; g.textContent = 'Generando…';
       await command(() => api('receiptCreate', { cliente: f.cliente, from: f.from, to: f.to }, 120000), 'Albarán guardado en Drive');
       g.disabled = false; g.innerHTML = icon('file') + 'Generar albarán PDF';
@@ -2097,7 +2120,7 @@ CVIEWS.servicio = function (r) {
   if (!s) return { title: 'Vehículo', back: true, html: empty('rv', 'Vehículo no disponible', 'Búscalo en el historial.') };
   const ctx = { s: s, photos: D.photos(s.id), incidents: D.incidents(s.id) };
   if (me().permiso !== 'ver') { ctx.reply = (id, texto, revisada) => api('cliIncReply', { servicio: s.id, incidencia: id, texto: texto, revisada: revisada }); ctx.sign = r => api('cliSign', { servicio: s.id, receipt: Object.assign(r, { role: 'Responsable de empresa' }) }, 90000); ctx.after = async () => { await sync(true); render(); }; }
-  if (!s.cerrado) { ctx.chat = texto => api('cliSvcChat', { servicio: s.id, texto: texto }); if (!ctx.after) ctx.after = async () => { await sync(true); render(); }; }
+  if (!s.cerrado && Array.isArray(s.chat)) { ctx.chat = texto => api('cliSvcChat', { servicio: s.id, texto: texto }); if (!ctx.after) ctx.after = async () => { await sync(true); render(); }; }
   return { title: s.matricula || s.chasis, back: true, html: clientDetailHtml(ctx), mount: el => mountClientDetail(el, ctx) };
 };
 CVIEWS.historico = function (r) {
@@ -2159,7 +2182,7 @@ async function renderPublic(token) {
     try {
       const d = await api('public', { t: token });
       S.data = { photos: d.photos, incidents: d.incidents, services: [d.service], clients: [d.client], times: [], team: [] };
-      const ctx = { s: d.service, photos: d.photos, incidents: d.incidents, chat: texto => api('pSvcChat', { t: token, texto: texto }), reply: (id, texto, revisada) => api('pIncReply', { t: token, incidencia: id, texto: texto, revisada: revisada }), sign: r => api('pSign', { t: token, receipt: r }, 90000), after: () => load() };
+      const ctx = { s: d.service, photos: d.photos, incidents: d.incidents, chat: Array.isArray(d.service.chat) ? texto => api('pSvcChat', { t: token, texto: texto }) : null, reply: (id, texto, revisada) => api('pIncReply', { t: token, incidencia: id, texto: texto, revisada: revisada }), sign: r => api('pSign', { t: token, receipt: r }, 90000), after: () => load() };
       ROOT.innerHTML = frame('<div class="banner" style="background:var(--ok-bg);color:var(--ok);margin-bottom:10px">' + icon('lock') + '<span class="grow">Enlace privado para ' + esc(d.client.nombre) + '. No lo compartas.</span></div>' + clientDetailHtml(ctx) +
         '<p class="tiny muted" style="text-align:center;margin-top:16px">' + (d.expires ? 'Este enlace estará disponible hasta el ' + esc(fDate(d.expires)) + '.' : 'Se actualiza solo mientras trabajamos en tu vehículo.') + '<br>Efecto Mariposa Clean &amp; Care · limpieza de autocaravanas y campers</p>');
       mountClientDetail($('main'), ctx);
@@ -2515,7 +2538,7 @@ function telLinks(tel, email) {
 function noteHtml(n, ctx) {
   const t = String(n.texto || ''), short = t.length > 180 ? t.slice(0, 170).replace(/\s+\S*$/, '') + '…' : t;
   const tone = n.contesto === false ? 'bad' : n.contesto === true ? 'ok' : /Servicio|Hecho/.test(n.canal + ' ' + t.slice(0, 6)) ? 'n' : '';
-  const ed = ctx ? '<button class="nedit" data-ne="' + esc(ctx.kind + '|' + ctx.id + '|' + n.at) + '" aria-label="Corregir comentario">' + icon('edit', 's') + '</button>' : '';
+  const ed = ctx && SRV48() ? '<button class="nedit" data-ne="' + esc(ctx.kind + '|' + ctx.id + '|' + n.at) + '" aria-label="Corregir comentario">' + icon('edit', 's') + '</button>' : '';
   return '<div class="tl-i ' + tone + '"><div class="row" style="gap:6px;align-items:center"><span class="tlc ' + tone + '">' + esc(n.canal || 'Nota') + (n.contesto === false ? ' · no contestó' : n.contesto === true ? ' · contestó' : '') + '</span><span class="small muted grow">' + esc(fDate(n.at, true)) + ' · ' + esc(n.by || '') + (n.editado ? ' · corregido' : '') + '</span>' + ed + '</div>' + (short === t ? '<p style="white-space:pre-wrap">' + esc(t) + '</p>' : '<details class="nmore"><summary><span style="white-space:pre-wrap">' + esc(short) + '</span> <b class="link small">ver más</b></summary><p style="white-space:pre-wrap">' + esc(t) + '</p></details>') + '</div>';
 }
 function timeline(notas, ctx) {
@@ -2795,10 +2818,10 @@ VIEWS.clientes = function () {
   loadCrm();
   const q = norm(S.ui.clQ || ''), ano = C.hoy().slice(0, 4);
   const fs = C.facturas();
-  const cs = S.crm.clientes.filter(c => c.activo && (!q || norm(c.nombre + c.telefono + c.nif).indexOf(q) >= 0))
+  const cs = S.crm.clientes.filter(c => c.activo && matchCli(c, S.ui.clQ))
     .map(c => Object.assign({}, c, { fac: fs.filter(f => f.cliente === c.id && String(f.fecha).slice(0, 4) === ano).reduce((n, f) => n + C.num(f.imponible), 0), pend: fs.filter(f => f.cliente === c.id).reduce((n, f) => n + C.pendiente(f), 0) }))
     .sort((a, b) => b.fac - a.fac || a.nombre.localeCompare(b.nombre, 'es'));
-  const html = '<div class="row" style="gap:8px"><div class="search grow"><input class="in" id="clq" placeholder="Buscar cliente" value="' + esc(S.ui.clQ || '') + '"></div><button class="btn green" id="clnew">' + icon('plus') + '<span class="hide-s">Cliente</span></button></div>' +
+  const html = '<div class="row" style="gap:8px"><div class="search grow"><input class="in" id="clq" type="search" placeholder="Buscar por nombre, teléfono o correo" value="' + esc(S.ui.clQ || '') + '"></div><button class="btn green" id="clnew">' + icon('plus') + '<span class="hide-s">Cliente</span></button></div>' +
     (() => {
       const row = c => rowLink('ficha/' + c.id, esc(c.nombre), (c.ultimo ? 'Último servicio ' + C.dShort(c.ultimo) + ' · ' + ritmoTxt(c.ritmo) : 'Sin servicios en la app') + ' · ' + C.eur0(c.fac) + ' en ' + ano + (c.pend > 0.01 ? ' · <span style="color:var(--warn)">pendiente ' + C.eur0(c.pend) + '</span>' : ''), ritmoChip(c));
       const isCol = c => c.colab && c.colab.activo, solo = c => isCol(c) && c.colab.solo;

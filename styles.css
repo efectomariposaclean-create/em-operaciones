@@ -432,3 +432,4 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .cmsg.it{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:5px}
 .cmsg.s{align-self:center;background:var(--info-bg);color:var(--info);font-size:12px;font-weight:600;padding:4px 12px;border-radius:12px;text-align:center}
 @media (max-width:420px){.fhero .veh.fv{display:none}}
+#acres .li{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;cursor:pointer;font:inherit;color:inherit}#acres .li span{display:block;font-size:12.5px;color:var(--muted)}
