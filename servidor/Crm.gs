@@ -30,6 +30,8 @@ const CRM_ACTIONS = {
   crmSettings: crmSettings_,
   profileSave: profileSave_,
   accRead: accRead_,
+  accAi: accAi_,
+  accMes: accMes_,
   bankRead: bankRead_,
   accBatch: accBatch_
 };
@@ -145,15 +147,15 @@ function docHtml_(o) {
     '.wm{position:absolute;left:50%;top:46%;width:430px;margin-left:-215px;margin-top:-215px;opacity:.06}' +
     '.top{width:100%;border-collapse:collapse}.top td{vertical-align:top;padding:0}.logo{height:62px}' +
     '.em{text-align:right;font-size:9px;line-height:1.55;color:#4d6470}.em b{font-size:11px;color:' + navy + ';letter-spacing:.3px}' +
-    '.bar{height:3px;background:' + gold + ';margin:14px 0 16px;border-radius:2px}' +
+    '.bar{height:0;border-top:3px solid ' + gold + ';margin:14px 0 16px}' +
     '.hd{width:100%;border-collapse:collapse;margin-bottom:16px}.hd td{vertical-align:top;padding:0}' +
     '.tt{font-size:22px;font-weight:bold;color:' + navy + ';letter-spacing:1px}.no{font-size:11px;color:' + gold + ';font-weight:bold;margin-top:2px}' +
     '.mt{margin-top:8px;font-size:9.5px;line-height:1.6;color:#4d6470}.mt b{color:' + navy + '}' +
     '.to{border:1px solid #dfe7ea;border-left:3px solid ' + gold + ';border-radius:4px;padding:9px 12px;font-size:9.5px;line-height:1.55;width:250px}' +
     '.to small{display:block;color:' + gold + ';font-weight:bold;letter-spacing:1px;font-size:8px;margin-bottom:2px}.to b{font-size:11px;color:' + navy + '}' +
-    'table.l{width:100%;border-collapse:collapse;margin-top:4px}table.l th{background:' + navy + ';color:#fff;text-align:left;padding:7px 8px;font-size:8.5px;letter-spacing:.4px;text-transform:uppercase}' +
-    'table.l td{padding:7px 8px;border-bottom:1px solid #e6edef;vertical-align:top;font-size:9.5px}table.l tr:nth-child(even) td{background:#f7fafa}.r{text-align:right;white-space:nowrap}.m{color:#6b8089;font-size:8.5px}' +
-    '.tot{width:260px;margin:14px 0 0 auto;border-collapse:collapse}.tot td{padding:5px 8px;font-size:10px}.tot tr.b td{background:' + navy + ';color:#fff;font-size:12px;font-weight:bold}' +
+    'table.l{width:100%;border-collapse:collapse;margin-top:4px}table.l th{color:' + navy + ';text-align:left;padding:7px 8px;font-size:8.5px;letter-spacing:.5px;text-transform:uppercase;border-top:2px solid ' + navy + ';border-bottom:2px solid ' + navy + '}' +
+    'table.l td{padding:7px 8px;border-bottom:1px solid #e6edef;vertical-align:top;font-size:9.5px}.r{text-align:right;white-space:nowrap}.m{color:#6b8089;font-size:8.5px}' +
+    '.tot{width:260px;margin:14px 0 0 auto;border-collapse:collapse}.tot td{padding:5px 8px;font-size:10px}.tot tr.b td{border-top:2px solid ' + navy + ';border-bottom:2px solid ' + navy + ';color:' + navy + ';font-size:13px;font-weight:bold;padding:8px}' +
     '.bx{margin-top:16px;border:1px solid #dfe7ea;border-radius:4px;padding:10px 12px;font-size:9.5px;line-height:1.6}.bx b{color:' + navy + '}' +
     '.ok{border-color:#b9d9c7;background:#f1f9f4}.wa{border-color:#ecd9a8;background:#fdf9ee}.sig{height:34px;margin-top:3px}.csig{height:50px;margin-top:6px}' +
     '.ft{position:absolute;left:38px;right:38px;bottom:22px;border-top:1px solid #e6edef;padding-top:7px;font-size:8px;color:#7d9099;text-align:center}';
@@ -220,7 +222,7 @@ function crmSync_(d, u) {
     presupuestos: read_('Presupuestos').filter(p => String(p.fecha) >= from),
     contabilidad: read_('Contabilidad').filter(m => String(m.fecha).slice(0, 10) >= from),
     objetivos: objetivos_(),
-    emisor: emisor_(),
+    emisor: emisor_(), ia: !!props_().getProperty('IA_KEY'), iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
     fases: FASES, categorias: CAT_CONT, canales: CANALES, vehiculos: VEHICULOS,
     hoy: day_()
   };
@@ -448,6 +450,8 @@ function invoiceSave_(d, u) {
     }
     return f;
   });
+  // v4.9 · Si en la factura se han escrito el NIF o la dirección y la ficha no los tenía, se guardan en el cliente.
+  if (party.c && (datos.nif && !party.c.nif || datos.direccion && !party.c.direccion)) locked_(() => { const c = read_('Clientes').find(x => x.id === party.c.id); if (!c) return; if (!c.nif && datos.nif) c.nif = datos.nif; if (!c.direccion && datos.direccion) c.direccion = datos.direccion; update_('Clientes', c); });
   const pdf = invoicePdf_(f);
   const file = saveDoc_(facturasFolder_(), pdf.getName(), pdf, f.archivo);
   try { if (!f.archivo) folderNamed_(clientFolder_(party.c.id), 'Facturas').createShortcut(file.getId()); } catch (e) {}
@@ -581,6 +585,91 @@ function accSave_(d, u) {
 }
 
 /* ------------------------------------------------------------------ */
+/* v4.9 · Asistente de contabilidad (lectura con IA de tickets,        */
+/* facturas, capturas y extractos) y aviso mensual                     */
+/* ------------------------------------------------------------------ */
+const IA_MODELO = 'gemini-flash-latest';
+function iaCall_(parts) {
+  const key = props_().getProperty('IA_KEY');
+  if (!key) return null;
+  const model = props_().getProperty('IA_MODELO') || IA_MODELO;
+  const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
+    payload: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } })
+  });
+  const code = r.getResponseCode(), body = r.getContentText();
+  if (code === 429) fail_('La lectura automática ha llegado al límite de hoy. Prueba más tarde o apúntalo a mano.');
+  if (code >= 400) fail_('No he podido leerlo (' + code + '). Revisa la clave en Ajustes de contabilidad.');
+  const j = JSON.parse(body), c = j.candidates && j.candidates[0];
+  const txt = c && c.content && c.content.parts ? c.content.parts.map(p => p.text || '').join('') : '';
+  try { return JSON.parse(txt.replace(/^```(json)?|```$/g, '')); } catch (e) { fail_('No he entendido bien el documento. Prueba con una foto más nítida.'); }
+}
+function iaPrompt_() {
+  const e = emisor_();
+  return 'Eres el asistente de contabilidad de un autónomo en España (' + (e.titular || e.nombre || 'Efecto Mariposa Clean') + (e.nif ? ', NIF ' + e.nif : '') + '), negocio de limpieza móvil de vehículos y autocaravanas. ' +
+    'Lee el documento o el mensaje y devuelve SOLO JSON con esta forma: {"tipo":"ticket|factura|extracto|mensaje|otro","resumen":"frase corta","movimientos":[{"fecha":"AAAA-MM-DD","concepto":"texto corto","proveedor":"nombre del comercio o de quien paga/cobra","nif":"NIF del proveedor si aparece","total":0,"signo":"gasto|ingreso","ivaPct":21,"categoria":"una de: ' + CAT_CONT.join(', ') + ', Impuesto, Personal","metodo":"Tarjeta|Banco|Efectivo|Bizum|Domiciliación","confianza":"alta|media|baja","nota":"duda o aclaración breve si la hay"}]}. ' +
+    'Reglas: total siempre positivo con IVA incluido; en un extracto cada línea es un movimiento (cargos = gasto, abonos = ingreso) y no inventes líneas; en un ticket o factura de compra suele haber un único movimiento con el total final; ' +
+    'si el NIF del emisor coincide con el del autónomo, es una factura emitida (ingreso); combustible, peajes, recambios, productos de limpieza, seguros, autónomos (Seguridad Social, IVA 0), gestoría, móvil e internet son gastos del negocio; ' +
+    'supermercado, ropa, ocio o compras personales ponlas en categoría "Personal"; pagos a Hacienda (modelos 303, 130, 111) en "Impuesto" con ivaPct 0; seguros y Seguridad Social con ivaPct 0; ' +
+    'si la fecha no tiene año usa ' + day_().slice(0, 4) + '; si no puedes leer algo, pon confianza baja y explícalo en nota. Hoy es ' + day_() + '.';
+}
+/** Lee una foto, captura, PDF o un mensaje y propone los movimientos para revisarlos uno a uno. */
+function accAi_(d, u) {
+  admin_(u);
+  if (!props_().getProperty('IA_KEY')) fail_('Falta activar la lectura automática: Contabilidad › Ajustes › Lectura automática.');
+  const parts = [{ text: iaPrompt_() }];
+  let just = '';
+  if (d.data) {
+    const pdf = /^data:application\/pdf/.test(String(d.data).slice(0, 40));
+    const blob = dataBlob_(d.data, 'Justificante ' + Utilities.formatDate(new Date(), APP.zona, 'yyyy-MM-dd HH.mm.ss') + (pdf ? '.pdf' : '.jpg'));
+    if (d.guardar !== false) just = justFolder_(day_()).createFile(blob).getId();
+    parts.push({ inline_data: { mime_type: pdf ? 'application/pdf' : 'image/jpeg', data: Utilities.base64Encode(blob.getBytes()) } });
+  }
+  const texto = clean_(d.texto, 2000);
+  if (texto) parts.push({ text: 'Mensaje del autónomo: ' + texto });
+  if (parts.length < 2) fail_('Manda una foto o escribe el gasto.');
+  const r = iaCall_(parts) || {};
+  const movs = (Array.isArray(r.movimientos) ? r.movimientos : []).slice(0, 200).map(m => ({
+    fecha: dayOk_(m.fecha) || day_(), concepto: clean_(m.concepto, 200), proveedor: clean_(m.proveedor, 120), nif: upper_(m.nif, 20),
+    total: Math.abs(money_(m.total)), signo: m.signo === 'ingreso' ? 'ingreso' : 'gasto', ivaPct: Math.max(0, Math.min(30, Number(m.ivaPct) || 0)),
+    categoria: CAT_CONT.concat(['Impuesto', 'Personal']).indexOf(m.categoria) >= 0 ? m.categoria : 'Otros', metodo: clean_(m.metodo, 30) || 'Tarjeta',
+    confianza: ['alta', 'media', 'baja'].indexOf(m.confianza) >= 0 ? m.confianza : 'media', nota: clean_(m.nota, 200)
+  })).filter(m => m.total > 0);
+  return { tipo: clean_(r.tipo, 20) || 'otro', resumen: clean_(r.resumen, 200), movimientos: movs, justificante: just };
+}
+/** Mes anterior pendiente de revisar (para el aviso mensual en la app y por correo). */
+function mesPendiente_() {
+  const hoy = day_(), d = new Date(hoy + 'T12:00:00Z'); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1);
+  const mes = Utilities.formatDate(d, 'UTC', 'yyyy-MM');
+  return props_().getProperty('ACC_REV_' + mes) ? '' : mes;
+}
+function accMes_(d, u) {
+  admin_(u);
+  const mes = /^\d{4}-\d{2}$/.test(String(d.mes)) ? d.mes : '';
+  if (!mes) fail_('Mes no válido.');
+  props_().setProperty('ACC_REV_' + mes, iso_());
+  return { ok: true };
+}
+/** Se llama cada hora: el día 1 (desde las 9) manda un correo para revisar la contabilidad del mes anterior. */
+function avisoContable_() {
+  const now = new Date(), hh = Number(Utilities.formatDate(now, APP.zona, 'H')), dd = Number(Utilities.formatDate(now, APP.zona, 'd'));
+  const mes = mesPendiente_();
+  if (!mes || dd > 10 || hh < 9 || props_().getProperty('ACC_AVISO_' + mes)) return;
+  const from = mes + '-01', to = mes + '-31';
+  const movs = read_('Contabilidad').filter(m => m.tipo !== 'Anulado' && m.fecha >= from && m.fecha <= to);
+  const pend = read_('Contabilidad').filter(m => m.tipo === 'Gasto' && m.deducible === 'Pendiente').length;
+  const fs = read_('Facturas').filter(f => f.estado !== 'Anulada' && f.estado !== 'Cobrada');
+    pmail_(ownerMail_(), 'Revisa la contabilidad de ' + mes, 'Toca cerrar el mes', [
+    'Buenos días. Ha terminado el mes y es buen momento para dejar la contabilidad al día (son 10 minutos):',
+    '• Movimientos apuntados del mes: <b>' + movs.length + '</b>',
+    '• Gastos por revisar: <b>' + pend + '</b>',
+    '• Facturas sin cobrar: <b>' + fs.length + '</b>',
+    'Abre la app › Contabilidad › <b>Asistente</b> y mándale las fotos de los tickets que te falten y una captura o el Excel del banco. Te irá preguntando uno a uno.'
+  ]);
+  props_().setProperty('ACC_AVISO_' + mes, iso_());
+}
+
+/* ------------------------------------------------------------------ */
 /* Agenda: Google Calendar                                             */
 /* ------------------------------------------------------------------ */
 
@@ -654,7 +743,9 @@ function crmSettings_(d, u) {
     ['nombre', 'titular', 'nif', 'direccion', 'telefono', 'email', 'web', 'iban', 'pago', 'condiciones'].forEach(k => e[k] = clean_(d.emisor[k], 300));
     props_().setProperty('EMISOR', JSON.stringify(e));
   }
-  return { objetivos: objetivos_(), emisor: emisor_() };
+  if (d.iaKey !== undefined) { const k = String(d.iaKey || '').trim(); if (k) props_().setProperty('IA_KEY', k); else props_().deleteProperty('IA_KEY'); }
+  if (d.iaModelo !== undefined) { const m = String(d.iaModelo || '').trim().replace(/[^\w.\-]/g, ''); if (m) props_().setProperty('IA_MODELO', m); else props_().deleteProperty('IA_MODELO'); }
+  return { objetivos: objetivos_(), emisor: emisor_(), ia: !!props_().getProperty('IA_KEY') };
 }
 function profileSave_(d, u) {
   if (u.rol === 'cliente') fail_('Sin permiso.');
@@ -825,7 +916,7 @@ function accBatch_(d, u) {
     const rows = (Array.isArray(d.gastos) ? d.gastos : []).slice(0, 500).map(g => {
       const total = money_(g.total), ivaPct = Math.max(0, Math.min(30, Number(g.ivaPct) || 0));
       const base = money_(total / (1 + ivaPct / 100));
-      return { id: 'g-' + uid_().slice(0, 8), fecha: dayOk_(g.fecha) || day_(), tipo: TIPO_CONT.indexOf(g.tipo) >= 0 ? g.tipo : 'Gasto', categoria: clean_(g.categoria, 60) || 'Otros', concepto: clean_(g.concepto, 200) || 'Movimiento bancario', proveedor: clean_(g.proveedor, 120), imponible: base, ivaPct: ivaPct, iva: money_(total - base), total: total, deducible: ['Sí', 'No', 'Pendiente'].indexOf(g.deducible) >= 0 ? g.deducible : 'Pendiente', ivaDed: [0, 50, 100].indexOf(Number(g.ivaDed)) >= 0 ? Number(g.ivaDed) : 100, metodo: clean_(g.metodo, 40) || 'Banco', justificante: '', notas: clean_(g.notas, 600), origen: 'Extracto', ref: clean_(g.ref, 120), por: u.nombre, creado: iso_() };
+      return { id: 'g-' + uid_().slice(0, 8), fecha: dayOk_(g.fecha) || day_(), tipo: TIPO_CONT.indexOf(g.tipo) >= 0 ? g.tipo : 'Gasto', categoria: clean_(g.categoria, 60) || 'Otros', concepto: clean_(g.concepto, 200) || 'Movimiento bancario', proveedor: clean_(g.proveedor, 120), imponible: base, ivaPct: ivaPct, iva: money_(total - base), total: total, deducible: ['Sí', 'No', 'Pendiente'].indexOf(g.deducible) >= 0 ? g.deducible : 'Pendiente', ivaDed: [0, 50, 100].indexOf(Number(g.ivaDed)) >= 0 ? Number(g.ivaDed) : 100, metodo: clean_(g.metodo, 40) || 'Banco', justificante: clean_(g.justificante, 80), notas: clean_(g.notas, 600), origen: clean_(g.origen, 20) || 'Extracto', ref: clean_(g.ref, 120), por: u.nombre, creado: iso_() };
     }).filter(g => g.total > 0);
     if (rows.length) { insertMany_('Contabilidad', rows); out.gastos = rows.length; }
     const fs = read_('Facturas');

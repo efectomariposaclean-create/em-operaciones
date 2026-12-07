@@ -1409,6 +1409,7 @@ function atender_(d, u) {
 /* ================================================================== */
 
 function tareasPortal() {
+  try { avisoContable_(); } catch (e) {}
   const now = Date.now();
   const sols = read_('Solicitudes'), con = {};
   sols.forEach(s => { if (s.cuenta) con[s.cuenta] = 1; if (s.email) con[s.email] = 1; });
@@ -1977,4 +1978,4 @@ function contactDelete_(d, u) {
 }
 
 /* Marca de final de archivo: si doGet dice «completo: true», se ha pegado el archivo entero. */
-var EM_FIN = '4.8.1';
+var EM_FIN = '4.9.0';
