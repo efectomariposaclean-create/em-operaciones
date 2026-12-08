@@ -32,6 +32,7 @@ const CRM_ACTIONS = {
   accRead: accRead_,
   accAi: accAi_,
   accMes: accMes_,
+  dirAi: dirAi_,
   bankRead: bankRead_,
   accBatch: accBatch_
 };
@@ -690,6 +691,74 @@ function avisoContable_() {
     'Abre la app › Contabilidad › <b>Asistente</b> y mándale las fotos de los tickets que te falten y una captura o el Excel del banco. Te irá preguntando uno a uno.'
   ]);
   props_().setProperty('ACC_AVISO_' + mes, iso_());
+}
+
+/* ------------------------------------------------------------------ */
+/* v4.11 · Asistente de dirección (solo con el PIN de dirección).      */
+/* Ve el CRM; Brisa (clientes) nunca recibe estos datos.               */
+/* ------------------------------------------------------------------ */
+function dirSnap_() {
+  const hoy = day_(), dd = f => f ? Math.round((new Date(String(f).slice(0, 10) + 'T12:00:00Z') - new Date(hoy + 'T12:00:00Z')) / 864e5) : null;
+  const ult = L => { const n = (L || []).slice(-1)[0]; return n ? clean_(n.texto, 120) + ' (' + String(n.at).slice(0, 10) + (n.contesto === false ? ', no contestó' : '') + ')' : ''; };
+  const num = x => Math.round((Number(x) || 0) * 100) / 100;
+  const cs = read_('Contactos').filter(c => ['Archivado', 'Convertido'].indexOf(c.fase) < 0 && !c.cliente);
+  const prospectos = cs.filter(c => c.proxFecha && dd(c.proxFecha) <= 14).sort((a, b) => String(a.proxFecha).localeCompare(String(b.proxFecha))).slice(0, 60)
+    .map(c => ({ id: c.id, nombre: c.nombre, tipo: c.tipo, fase: c.fase, tel: c.telefono, vehiculo: c.vehiculo, prox: c.proxAccion, fecha: c.proxFecha, dias: dd(c.proxFecha), importe: num(c.importe) || undefined, ultimaNota: ult(c.notas) }));
+  const cls = read_('Clientes').filter(c => c.activo !== false && c.activo !== 'FALSE');
+  const clientes = cls.map(c => ({ id: c.id, nombre: c.nombre, tipo: c.tipo, tel: c.telefono, ultimoServicio: String(c.ultimo || '').slice(0, 10), prox: (c.crm || {}).proxAccion, fecha: (c.crm || {}).proxFecha, ultimaNota: ult((c.crm || {}).notas) }))
+    .sort((a, b) => String(a.fecha || '9').localeCompare(String(b.fecha || '9'))).slice(0, 80);
+  const sols = read_('Solicitudes').filter(s => ['Hecha', 'Rechazada', 'Cancelada'].indexOf(s.estado) < 0).slice(-40)
+    .map(s => ({ numero: s.numero, nombre: s.nombre, tel: s.telefono, resumen: s.resumen, estado: s.estado, total: num(s.total), recibida: String(s.fecha).slice(0, 10), dia: String(s.dia || '').slice(0, 10) }));
+  const svs = read_('Servicios').filter(s => !s.cerrado && !s.archivado).slice(-30).map(s => ({ matricula: s.matricula || s.chasis, vehiculo: s.vehiculo, tipo: s.tipo, estado: s.estado }));
+  const fs = read_('Facturas').filter(f => f.estado !== 'Anulada');
+  const pend = fs.map(f => ({ numero: f.numero, cliente: (f.datos || {}).nombre, fecha: String(f.fecha).slice(0, 10), total: num(f.total), pendiente: num(Number(f.total) - (f.cobros || []).reduce((t, c) => t + (Number(c.importe) || 0), 0)) })).filter(f => f.pendiente > 0.01).slice(-40);
+  const mes = hoy.slice(0, 7), d0 = new Date(hoy + 'T12:00:00Z'); d0.setUTCDate(1); d0.setUTCMonth(d0.getUTCMonth() - 1);
+  const mesAnt = Utilities.formatDate(d0, 'UTC', 'yyyy-MM'), ano = hoy.slice(0, 4);
+  const fact = p => num(fs.filter(f => String(f.fecha).slice(0, 7) === p || (p.length === 4 && String(f.fecha).slice(0, 4) === p)).reduce((t, f) => t + (Number(f.total) || 0), 0));
+  const mov = read_('Contabilidad').filter(m => m.tipo !== 'Anulado');
+  const gas = p => num(mov.filter(m => m.tipo === 'Gasto' && String(m.fecha).indexOf(p) === 0).reduce((t, m) => t + (Number(m.total) || 0), 0));
+  let preguntas = [];
+  try { preguntas = read_('Asistente').slice(-15).map(x => clean_(x.pregunta, 120)); } catch (e) {}
+  return {
+    hoy: hoy, diaSemana: Utilities.formatDate(new Date(), APP.zona, 'EEEE'),
+    resumen: { facturadoMes: fact(mes), facturadoMesAnterior: fact(mesAnt), facturadoAno: fact(ano), gastosMes: gas(mes), gastosMesAnterior: gas(mesAnt), facturasPendientes: pend.length, cobroPendiente: num(pend.reduce((t, f) => t + f.pendiente, 0)), prospectosSinFecha: cs.filter(c => !c.proxFecha).length, nota: 'Importes con IVA.' },
+    prospectos: prospectos, clientes: clientes, solicitudesAbiertas: sols, serviciosEnCurso: svs, facturasPendientes: pend, ultimasPreguntasABrisa: preguntas,
+    objetivos: objetivos_()
+  };
+}
+function dirAi_(d, u) {
+  admin_(u);
+  if (!props_().getProperty('IA_KEY')) fail_('Activa la inteligencia artificial: pega la clave de Google en Inteligencia artificial › Conexión.');
+  let H = []; (Array.isArray(d.msgs) ? d.msgs : []).slice(-14).forEach(m => { const r = m.r === 'a' ? 'model' : 'user', t = clean_(m.t, 2000); if (!t) return; const l = H[H.length - 1]; if (l && l.r === r) l.t += '\n' + t; else H.push({ r: r, t: t }); });
+  while (H.length && H[0].r !== 'user') H.shift();
+  if (!H.length || H[H.length - 1].r !== 'user') fail_('Escribe qué necesitas.');
+  const e = emisor_();
+  const sys = 'Eres el asistente de dirección de Efecto Mariposa Clean & Care, el socio comercial y de gestión de Enrique (dueño). Hablas en español de España, directo, cercano y breve, como un buen jefe de ventas. ' +
+    'Tienes abajo una foto actual del CRM en JSON (prospectos con su próxima acción, clientes, solicitudes abiertas, servicios en curso, facturas pendientes y resumen de facturación y gastos). Responde con datos concretos (nombres, fechas, importes) y prioriza: qué hacer hoy, a quién llamar y con qué mensaje. Si no está en los datos, dilo; no inventes. ' +
+    'Puedes PROPONER acciones; Enrique las confirma con un botón. Tipos: ' +
+    '{"tipo":"nota","kind":"contacto|cliente","id":"...","nombre":"...","texto":"...","canal":"Llamada|WhatsApp|Email|Visita|Nota"} · ' +
+    '{"tipo":"proxima","kind":"contacto|cliente","id":"...","nombre":"...","accion":"...","fecha":"AAAA-MM-DD"} · ' +
+    '{"tipo":"prospecto","nombre":"...","telefono":"...","vehiculo":"...","tipoCliente":"Particular|Empresa","accion":"...","fecha":"AAAA-MM-DD","nota":"..."} · ' +
+    '{"tipo":"gasto","fecha":"AAAA-MM-DD","concepto":"...","proveedor":"...","total":0,"ivaPct":21,"categoria":"una de: ' + CAT_CONT.join(', ') + '"} · ' +
+    '{"tipo":"whatsapp","telefono":"...","nombre":"...","texto":"mensaje listo para enviar, cercano y firmado como Enrique"}. ' +
+    'Usa siempre los id exactos del JSON. Fechas relativas («el lunes», «mañana») conviértelas a fecha real a partir de hoy. ' +
+    'Devuelve SOLO JSON {"texto":"tu respuesta (puede tener listas cortas con guiones)","acciones":[]}.\n\nEmpresa: ' + (e.nombre || 'Efecto Mariposa Clean') + '.\n=== CRM (' + day_() + ') ===\n' + JSON.stringify(dirSnap_());
+  const contents = H.map(m => ({ role: m.r, parts: [{ text: m.t }] }));
+  const call = json => iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: json ? { temperature: 0.2, responseMimeType: 'application/json' } : { temperature: 0.2 } });
+  let r = call(true);
+  if (!r || r.code >= 300 || !r.text) r = call(false);
+  if (!r || r.code >= 300 || !r.text) fail_('Google no ha respondido. ' + (props_().getProperty('IA_ERR') || ''));
+  const j = iaJson_(r.text) || { texto: r.text, acciones: [] };
+  const T = ['nota', 'proxima', 'prospecto', 'gasto', 'whatsapp'];
+  const acciones = (Array.isArray(j.acciones) ? j.acciones : []).filter(a => a && T.indexOf(a.tipo) >= 0).slice(0, 8).map(a => {
+    const o = { tipo: a.tipo };
+    ['kind', 'id', 'nombre', 'texto', 'canal', 'accion', 'telefono', 'vehiculo', 'tipoCliente', 'nota', 'concepto', 'proveedor', 'categoria'].forEach(k => { if (a[k] !== undefined) o[k] = clean_(a[k], 1200); });
+    if (a.fecha) o.fecha = dayOk_(a.fecha) || '';
+    if (a.total !== undefined) o.total = Math.abs(money_(a.total));
+    if (a.ivaPct !== undefined) o.ivaPct = Math.max(0, Math.min(21, Number(a.ivaPct) || 0));
+    return o;
+  });
+  return { texto: clean_(j.texto, 4000) || '…', acciones: acciones };
 }
 
 /* ------------------------------------------------------------------ */

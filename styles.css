@@ -451,3 +451,10 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .axb{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.axb .btn{flex:1;min-width:90px}
 .axin{position:sticky;bottom:calc(78px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:center;padding:10px;margin-top:8px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px rgba(16,45,72,.12);z-index:6}
 @media (min-width:900px){.axin{bottom:16px}}
+/* v4.11 · Inteligencia artificial */
+.iatabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.iatabs a,.iatabs button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:#fff;color:var(--navy);font-weight:700;font-size:13px;text-decoration:none;cursor:pointer}
+.iatabs .on{background:var(--navy);border-color:var(--navy);color:#fff}
+.dxa{align-self:stretch;background:#fff;border:2px solid var(--gold);border-radius:14px;padding:10px 12px;margin-left:12px}
+.dxa b{font-size:13px;color:var(--warn);text-transform:uppercase;letter-spacing:.4px}
+#dxmic.rec{background:var(--bad);color:#fff;border-color:var(--bad);animation:axd 1s infinite}

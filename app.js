@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.10.6';
+const VERSION = '4.11.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -140,7 +140,7 @@ const S = {
 const device = LS.get('device', '') || (function () { const d = uid(); LS.set('device', d); return d; })();
 const me = () => S.data && S.data.me;
 const isAdmin = () => me() && me().rol === 'admin';
-/* v4.10.6 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
+/* v4.11.0 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
 const verGE = (v, w) => { const a = String(v || '0').split('.').map(Number), b = String(w).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return true; };
 const SRV_MIN = [4, 8, 0].join('.');   // no usar el número de versión literal: lo cambiaría la subida de versión
 const SRV48 = () => !!(S.crm && Object.prototype.hasOwnProperty.call(S.crm, 'ia')) || verGE(S.data && S.data.config && S.data.config.version, SRV_MIN);
@@ -411,7 +411,7 @@ function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + pa
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
 const TABS_ADMIN = [['inicio', 'home', 'Inicio'], ['servicios', 'rv', 'Servicios'], ['almacen', 'box', 'Almacén'], ['jornada', 'clock', 'Jornada'], ['mas', 'grid', 'Más']];
-const SIDE_ADMIN = [['inicio', 'home', 'Inicio'], ['servicios', 'rv', 'Servicios'], ['incidencias', 'alert', 'Incidencias'], ['jornada', 'clock', 'Mi jornada'], ['almacen', 'box', 'Almacén'], 'Dirección', ['horario', 'calendar', 'Control horario'], ['buscar', 'search', 'Buscar e historial'], ['albaranes', 'file', 'Albaranes'], ['equipo', 'users', 'Equipo'], ['clientes', 'building', 'Clientes'], 'Cuenta', ['ajustes', 'sliders', 'Ajustes'], ['sistema', 'shield', 'Sistema']];
+const SIDE_ADMIN = [['inicio', 'home', 'Inicio'], ['servicios', 'rv', 'Servicios'], ['incidencias', 'alert', 'Incidencias'], ['jornada', 'clock', 'Mi jornada'], ['almacen', 'box', 'Almacén'], 'Dirección', ['ia', 'chat', 'Inteligencia artificial'], ['horario', 'calendar', 'Control horario'], ['buscar', 'search', 'Buscar e historial'], ['albaranes', 'file', 'Albaranes'], ['equipo', 'users', 'Equipo'], ['clientes', 'building', 'Clientes'], 'Cuenta', ['ajustes', 'sliders', 'Ajustes'], ['sistema', 'shield', 'Sistema']];
 const SIDE_WORKER = [['inicio', 'home', 'Inicio'], ['servicios', 'rv', 'Servicios'], ['incidencias', 'alert', 'Incidencias'], ['jornada', 'clock', 'Mi jornada'], ['almacen', 'box', 'Almacén'], 'Más', ['buscar', 'history', 'Mi historial'], ['albaranes', 'file', 'Albaranes'], ['ajustes', 'sliders', 'Ajustes']];
 const SIDE_CLIENT = [['inicio', 'rv', 'Mis vehículos'], ['avisos', 'alert', 'Avisos'], ['albaranes', 'file', 'Albaranes'], 'Cuenta', ['buscar', 'history', 'Historial'], ['cuenta', 'user', 'Mi cuenta']];
 const TABS_CLIENT = [['inicio', 'rv', 'Vehículos'], ['avisos', 'alert', 'Avisos'], ['albaranes', 'file', 'Albaranes'], ['cuenta', 'user', 'Cuenta']];
@@ -483,7 +483,7 @@ function shell() {
     const map = isClient() ? { servicio: 'inicio', historico: 'buscar' } : { servicio: 'servicios', nuevo: 'servicios', historico: 'buscar', contacto: 'comercial', ficha: 'clientes', repaso: 'almacen', solicitud: 'solicitudes' };
     return (map[r.name] || r.name) === name;
   };
-  const activeTab = name => active(name) || (name === 'mas' && ['incidencias', 'horario', 'buscar', 'albaranes', 'equipo', 'clientes', 'ajustes', 'sistema', 'historico', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero'].indexOf(r.name) >= 0);
+  const activeTab = name => active(name) || (name === 'mas' && ['incidencias', 'horario', 'buscar', 'albaranes', 'equipo', 'clientes', 'ajustes', 'sistema', 'historico', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero'].indexOf(r.name) >= 0);
   return '<div class="app">' +
     '<aside class="side"><div class="brand"><img src="icons/logo-header.png" alt=""><div><b>Efecto Mariposa</b><small>Operaciones</small></div></div>' +
     side.map(x => Array.isArray(x) ? '<a href="#/' + x[0] + '" class="' + (active(x[0]) ? 'on' : '') + '">' + icon(x[1]) + x[2] + ((x[0] === 'incidencias' || x[0] === 'avisos') && inc ? '<span class="badge">' + inc + '</span>' : '') + '</a>' : '<div class="grp">' + x + '</div>').join('') +
@@ -509,7 +509,7 @@ function render(fromSync) {
   const ae = document.activeElement;
   if (fromSync && ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName) && ae.closest('main') && lastRendered === location.hash) { updateStatus(); return; }
   if (fromSync && $('.scrim')) { updateStatus(); return; }
-  if (fromSync && ['nuevo', 'ajustes', 'cuenta', 'horario', 'albaranes', 'almacen', 'buscar', 'equipo', 'clientes', 'sistema', 'jornada', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero'].indexOf(r.name) >= 0 && lastRendered === location.hash) { updateStatus(); return; }
+  if (fromSync && ['nuevo', 'ajustes', 'cuenta', 'horario', 'albaranes', 'almacen', 'buscar', 'equipo', 'clientes', 'sistema', 'jornada', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero'].indexOf(r.name) >= 0 && lastRendered === location.hash) { updateStatus(); return; }
   const y = lastRendered === location.hash ? window.scrollY : 0;
   ROOT.innerHTML = shell();
   const view = isClient() ? (CVIEWS[r.name] || CVIEWS.inicio) : (VIEWS[r.name] || VIEWS.inicio);
@@ -2371,7 +2371,7 @@ async function loadCrm(force) {
   })();
   return crmLoading;
 }
-const CRM_VIEWS = ['panel', 'comercial', 'contacto', 'clientes', 'ficha', 'facturas', 'contabilidad', 'contaia', 'agenda'];
+const CRM_VIEWS = ['panel', 'comercial', 'contacto', 'clientes', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda'];
 SIDE_ADMIN.splice(SIDE_ADMIN.indexOf('Dirección'), 0, 'Empresa', ['panel', 'chart', 'Panel'], ['comercial', 'target', 'Comercial'], ['clientes', 'building', 'Clientes'], ['facturas', 'euro', 'Facturas'], ['contabilidad', 'calc', 'Contabilidad'], ['agenda', 'calendar', 'Agenda']);
 for (let i = SIDE_ADMIN.length - 1; i >= 0; i--) if (Array.isArray(SIDE_ADMIN[i]) && SIDE_ADMIN[i][0] === 'clientes' && i > SIDE_ADMIN.indexOf('Dirección')) SIDE_ADMIN.splice(i, 1);
 Object.assign(ICONS, {
@@ -3073,6 +3073,82 @@ function quarterCalc(y, q) {
   const ret = fs.filter(f => ytd(f.fecha)).reduce((n, f) => n + C.num(f.ret), 0);
   return { from: from, to: to, ingresos: ingresos, gastos: gq.reduce((n, m) => n + C.num(m.imponible), 0), gastosDed: gastosDed, beneficio: ingresos - gastosDed, repercutido: repercutido, soportado: soportado, iva303: repercutido - soportado, rend: ingY - gasY, m130: Math.max(0, (ingY - gasY) * 0.2 - prev130 - ret), prev130: prev130, pendientes: gq.filter(m => m.deducible === 'Pendiente').length };
 }
+/* v4.11 · Ajustes de inteligencia artificial (clave, Brisa, normas, pruebas) */
+function iaSheet() {
+  return sheet('Inteligencia artificial', '<p class="small muted" style="margin-top:0">' + (S.crm.ia ? 'Activada con tu clave de Google (no se muestra). La usan el asistente de contabilidad y la asistente de clientes.' : 'Desactivada.') + ' Pega una clave nueva para cambiarla.</p>' + (S.crm.iaErr ? '<div class="banner warn" style="margin:0 0 8px">' + icon('alert') + '<span class="small">Último aviso de Google: ' + esc(S.crm.iaErr) + '</span></div>' : '') + (S.crm.ia ? '<button class="btn ghost wide" id="iatest" style="margin-bottom:10px">' + icon('refresh', 's') + 'Probar la conexión</button><div id="iares"></div>' : '') + '<input class="in" id="iak2" autocomplete="off" placeholder="Pega aquí la clave"><div class="actions">' + (S.crm.ia ? '<button class="btn danger" id="iaoff">Desactivar</button>' : '') + '<button class="btn" id="iaok">Guardar clave</button></div>' +
+      (S.crm.ia ? '<label class="f">Nombre de la asistente de clientes</label><div class="row" style="gap:8px"><input class="in grow" id="asn" value="' + esc(S.crm.asisNombre || 'Brisa') + '" maxlength="20"><button class="btn ghost" id="asnok">Guardar</button></div><label class="f">Cómo quieres que venda ' + esc(S.crm.asisNombre || 'Brisa') + ' <span class="tiny muted">(normas tuyas, tienen prioridad)</span></label><textarea class="in" id="asx" rows="5" placeholder="Ej.: Si el cliente duda, ofrécele mandar fotos. Los sábados no trabajamos. En flotas que llamen a Enrique.">' + esc(S.crm.asisExtra || '') + '</textarea><button class="btn ghost wide" id="asxok" style="margin-top:6px">Guardar normas</button><div class="row" style="gap:8px;margin-top:10px"><input class="in grow" id="asq0" value="q haceis?" aria-label="Pregunta de prueba"><button class="btn ghost" id="astest">Probar ' + esc(S.crm.asisNombre || 'Brisa') + '</button></div><div id="asres"></div><button class="btn ghost wide" style="margin-top:10px" id="aslog">' + icon('chat', 's') + 'Ver qué preguntan los clientes</button>' : ''), (sh, close) => {
+      const it = $('#iatest', sh); if (it) it.onclick = async () => { it.disabled = true; $('#iares', sh).innerHTML = '<p class="small muted">Probando…</p>'; try { const r = await api('crmSettings', { iaTest: true }, 90000); const p = r.prueba || {}; $('#iares', sh).innerHTML = p.ok ? '<div class="banner ok" style="margin-bottom:10px">' + icon('check') + '<span class="small">Funciona (' + esc(p.modelo) + '): «' + esc(p.texto) + '»</span></div>' : '<div class="banner bad" style="margin-bottom:10px">' + icon('alert') + '<span class="small">No funciona. ' + esc(p.error) + '</span></div>'; } catch (e) { $('#iares', sh).innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; } it.disabled = false; };
+      const asn = $('#asnok', sh); if (asn) asn.onclick = async () => { if (await command(async () => { await api('crmSettings', { asisNombre: $('#asn', sh).value }); await loadCrm(true); }, 'Nombre guardado')) { close(); render(); } };
+      const asx = $('#asxok', sh); if (asx) asx.onclick = async () => { await command(async () => { await api('crmSettings', { asisExtra: $('#asx', sh).value }); await loadCrm(true); }, 'Normas guardadas'); };
+      const ast = $('#astest', sh); if (ast) ast.onclick = async () => { ast.disabled = true; $('#asres', sh).innerHTML = '<p class="small muted">Preguntando…</p>'; try { const r = await api('asisTest', { pregunta: $('#asq0', sh).value }, 120000); $('#asres', sh).innerHTML = '<div class="banner ' + (/no he podido/i.test(r.texto) ? 'bad' : 'ok') + '" style="margin-top:8px;display:block"><span class="small"><b>Respuesta (' + Math.round(r.ms / 100) / 10 + ' s · ' + esc(r.modelo) + '):</b> ' + esc(r.texto) + (r.error ? '<br><b>Aviso de Google:</b> ' + esc(r.error) : '') + '</span></div>'; } catch (e) { $('#asres', sh).innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; } ast.disabled = false; };
+      const asl = $('#aslog', sh); if (asl) asl.onclick = async () => { let L = []; try { L = await api('asisLog', {}); } catch (e) { return toast(e.message, true); } close(); sheet('Preguntas de los clientes', L.length ? '<div class="list">' + L.slice(0, 120).map(x => '<div class="li" style="display:block"><div class="tiny muted">' + esc(fDate(x.fecha, true)) + (x.cliente ? ' · cliente registrado' : ' · visitante') + (x.accion ? ' · ' + esc(x.accion) : '') + '</div><b style="display:block;margin-top:2px">' + esc(x.pregunta) + '</b><p class="small muted" style="margin:4px 0 0;white-space:pre-wrap">' + esc(x.respuesta) + '</p></div>').join('') + '</div>' : '<p class="small muted">Aún nadie le ha preguntado nada.</p>'); };
+      $('#iaok', sh).onclick = async () => { const k = $('#iak2', sh).value.replace(/[\s"'`]/g, ''); if (!/^[\w.\-]{20,}$/.test(k)) return toast('Esa clave no parece completa.', true); if (await command(async () => { await api('crmSettings', { iaKey: k }); await loadCrm(true); }, 'Clave guardada')) { close(); render(); } };
+      const off = $('#iaoff', sh); if (off) off.onclick = async () => { if (await command(async () => { await api('crmSettings', { iaKey: '' }); await loadCrm(true); }, 'Desactivada')) { close(); render(); } };
+    });
+}
+/* ---------- v4.11 · Asistente de dirección (chat y voz) ---------- */
+const DIRX = () => S.dirx || (S.dirx = { msgs: [], busy: false });
+function dirActCard(a, i) {
+  const T = { nota: ['Apuntar nota', 'edit'], proxima: ['Próxima acción', 'calendar'], prospecto: ['Nuevo prospecto', 'plus'], gasto: ['Apuntar gasto', 'euro'], whatsapp: ['Enviar WhatsApp', 'whatsapp'] }[a.tipo] || ['Acción', 'check'];
+  const det = a.tipo === 'nota' ? esc(a.nombre || '') + ': «' + esc(a.texto || '') + '»' : a.tipo === 'proxima' ? esc(a.nombre || '') + ': ' + esc(a.accion || '') + (a.fecha ? ' · ' + esc(C.d(a.fecha)) : '') : a.tipo === 'prospecto' ? esc([a.nombre, a.telefono, a.vehiculo].filter(Boolean).join(' · ')) + (a.accion ? '<br>' + esc(a.accion) + (a.fecha ? ' · ' + esc(C.d(a.fecha)) : '') : '') : a.tipo === 'gasto' ? esc((a.proveedor || a.concepto || '') + ' · ' + C.eur(a.total || 0) + ' · ' + (a.categoria || '')) : esc((a.nombre || a.telefono || '') + ': «' + (a.texto || '') + '»');
+  const st = a._ok ? '<span class="chip ok">Hecho</span>' : a._no ? '<span class="chip">Descartado</span>' : '<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm green" data-dxa="' + i + '">' + icon(T[1], 's') + (a.tipo === 'whatsapp' ? 'Abrir WhatsApp' : 'Confirmar') + '</button><button class="btn sm ghost" data-dxn="' + i + '">No</button></div>';
+  return '<div class="dxa"><b>' + T[0] + '</b><p class="small" style="margin:4px 0 0">' + det + '</p>' + st + '</div>';
+}
+async function dirDo(a) {
+  if (a.tipo === 'whatsapp') { const t = String(a.telefono || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'); window.open('https://wa.me/' + t + '?text=' + encodeURIComponent(a.texto || ''), '_blank'); return; }
+  if (a.tipo === 'nota') { if (a.kind === 'cliente') await api('clientCrm', { id: a.id, nota: a.texto, canal: a.canal || 'Nota' }); else await api('contactNote', { id: a.id, texto: a.texto, canal: a.canal || 'Nota' }); }
+  else if (a.tipo === 'proxima') { if (a.kind === 'cliente') await api('clientCrm', { id: a.id, proxAccion: a.accion, proxFecha: a.fecha }); else await api('contactSave', { id: a.id, proxAccion: a.accion, proxFecha: a.fecha }); }
+  else if (a.tipo === 'prospecto') { const r = await api('contactSave', { nombre: a.nombre, telefono: a.telefono, vehiculo: a.vehiculo, tipo: a.tipoCliente || 'Particular', fase: 'Nuevo', proxAccion: a.accion || 'Primer contacto', proxFecha: a.fecha || shiftDay(madridDay(), 1), origen: 'Asistente' }); if (a.nota && r && r.id) await api('contactNote', { id: r.id, texto: a.nota, canal: 'Nota' }); }
+  else if (a.tipo === 'gasto') await api('accSave', { fecha: a.fecha || madridDay(), tipo: 'Gasto', categoria: a.categoria || 'Otros', concepto: a.concepto || a.proveedor || 'Gasto', proveedor: a.proveedor || '', total: a.total, ivaPct: a.ivaPct == null ? 21 : a.ivaPct, deducible: 'Sí', ivaDed: 100, metodo: 'Tarjeta', notas: 'Asistente de dirección' });
+  await loadCrm(true);
+}
+async function dirSend(q) {
+  const X = DIRX(); q = String(q || '').trim(); if (!q || X.busy) return;
+  X.msgs.push({ r: 'u', t: q }); X.busy = true; render();
+  try { const r = await api('dirAi', { msgs: X.msgs.map(m => ({ r: m.r, t: m.t })) }, 120000); X.msgs.push({ r: 'a', t: r.texto, acc: r.acciones || [] }); }
+  catch (e) { X.msgs.push({ r: 'a', t: e.message, acc: [], err: true }); }
+  X.busy = false; render();
+}
+VIEWS.ia = function () {
+  if (!isAdmin()) return VIEWS.inicio();
+  if (!S.crm) return crmWait('Inteligencia artificial');
+  const X = DIRX();
+  const SUG = ['¿Qué tengo que hacer hoy?', '¿A quién llamo esta semana y qué le digo?', '¿Qué presupuestos están sin respuesta?', '¿Cuánto he facturado este mes?', 'Apunta 40 € de gasoil en Repsol hoy', '¿Qué clientes llevan tiempo sin venir?'];
+  const mic = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
+  const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+  const html = '<div class="iatabs"><a href="#/ia" class="on">' + icon('chat', 's') + 'Mi asistente</a><a href="#/contaia">' + icon('euro', 's') + 'Tickets y banco</a><button id="iacfg">' + icon('sliders', 's') + (S.crm.asisNombre || 'Brisa') + ' y conexión</button></div>' +
+    (!S.crm.ia ? '<div class="banner warn" style="margin-top:10px">' + icon('alert') + '<span>Falta la clave de Google. Pulsa «' + esc(S.crm.asisNombre || 'Brisa') + ' y conexión».</span></div>' : '') +
+    '<div class="axchat" style="margin-top:10px">' +
+    '<div class="axm ia">Hola, Enrique. Soy tu asistente de dirección: veo tus prospectos, clientes, presupuestos, servicios y facturas. Pregúntame o pídeme cosas («apunta a Ana que la llamo el lunes»). Lo que te proponga hacer, lo confirmas tú.<p class="tiny muted" style="margin:6px 0 0">Solo tú lo ves: ' + esc(S.crm.asisNombre || 'Brisa') + ' y los clientes no tienen acceso a nada de esto.</p></div>' +
+    (!X.msgs.length ? '<div class="chips" style="margin:2px 0 4px">' + SUG.map(q => '<button type="button" data-dxq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' : '') +
+    X.msgs.map((m, mi) => '<div class="axm ' + (m.r === 'u' ? 'yo' : 'ia') + '">' + md(m.t) + '</div>' + (m.acc && m.acc.length ? m.acc.map((a, ai) => dirActCard(a, mi + '.' + ai)).join('') : '')).join('') +
+    (X.busy ? '<div class="axm ia"><span class="axdots"><i></i><i></i><i></i></span> Mirando el CRM…</div>' : '') + '</div>' +
+    '<div class="axin">' + (mic ? '<button class="iconbtn" id="dxmic" aria-label="Hablar">' + icon('mic') + '</button>' : '') + '<input class="in grow" id="dxt" placeholder="Escribe o dicta…" autocomplete="off"' + (X.busy ? ' disabled' : '') + '><button class="btn green" id="dxs" aria-label="Enviar">' + icon('send') + '</button>' + (X.msgs.length ? '<button class="iconbtn" id="dxclr" aria-label="Nueva conversación">' + icon('refresh') + '</button>' : '') + '</div>';
+  return { title: 'Inteligencia artificial', back: true, html: html, mount: el => {
+    setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
+    const t = $('#dxt', el), send = () => { const v = t.value; t.value = ''; dirSend(v); };
+    $('#dxs', el).onclick = send; t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+    $$('[data-dxq]', el).forEach(b => b.onclick = () => dirSend(b.dataset.dxq));
+    $('#iacfg', el).onclick = () => iaSheet();
+    const c = $('#dxclr', el); if (c) c.onclick = () => { X.msgs = []; render(); };
+    const m = $('#dxmic', el);
+    if (m) m.onclick = () => {
+      const R = window.SpeechRecognition || window.webkitSpeechRecognition, rec = new R();
+      rec.lang = 'es-ES'; rec.interimResults = true; rec.continuous = false;
+      m.classList.add('rec'); t.placeholder = 'Te escucho…';
+      rec.onresult = e => { t.value = Array.from(e.results).map(r => r[0].transcript).join(' '); };
+      rec.onend = () => { m.classList.remove('rec'); t.placeholder = 'Escribe o dicta…'; if (t.value.trim()) send(); };
+      rec.onerror = () => { m.classList.remove('rec'); toast('No he podido escucharte. Usa el micro del teclado.', true); };
+      rec.start();
+    };
+    $$('[data-dxa],[data-dxn]', el).forEach(b => b.onclick = async () => {
+      const [mi, ai] = (b.dataset.dxa || b.dataset.dxn).split('.').map(Number), a = X.msgs[mi].acc[ai];
+      if (b.dataset.dxn) { a._no = true; return render(); }
+      b.disabled = true;
+      if (await command(() => dirDo(a), a.tipo === 'whatsapp' ? 'WhatsApp abierto' : 'Hecho')) { a._ok = true; render(); } else b.disabled = false;
+    });
+  } };
+};
 /* ---------- v4.9 · Asistente de contabilidad (chat) ---------- */
 function pickDocs(capture) {
   return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = capture ? 'image/*' : 'image/*,application/pdf'; i.multiple = !capture; if (capture) i.capture = 'environment'; i.onchange = () => res(Array.from(i.files || [])); i.click(); });
@@ -3209,16 +3285,7 @@ VIEWS.contabilidad = function () {
     $('#gnew', el).onclick = () => accSheet(null);
     $('#aph', el).onclick = () => S.crm.ia ? go('contaia') : photoExpense();
     const amok = $('#amok', el); if (amok) amok.onclick = async () => { if (await command(async () => { await api('accMes', { mes: S.crm.mesRev }); await loadCrm(true); }, 'Mes revisado')) render(); };
-    const aia = $('#aia', el); if (aia) aia.onclick = () => sheet('Inteligencia artificial', '<p class="small muted" style="margin-top:0">' + (S.crm.ia ? 'Activada con tu clave de Google (no se muestra). La usan el asistente de contabilidad y la asistente de clientes.' : 'Desactivada.') + ' Pega una clave nueva para cambiarla.</p>' + (S.crm.iaErr ? '<div class="banner warn" style="margin:0 0 8px">' + icon('alert') + '<span class="small">Último aviso de Google: ' + esc(S.crm.iaErr) + '</span></div>' : '') + (S.crm.ia ? '<button class="btn ghost wide" id="iatest" style="margin-bottom:10px">' + icon('refresh', 's') + 'Probar la conexión</button><div id="iares"></div>' : '') + '<input class="in" id="iak2" autocomplete="off" placeholder="Pega aquí la clave"><div class="actions">' + (S.crm.ia ? '<button class="btn danger" id="iaoff">Desactivar</button>' : '') + '<button class="btn" id="iaok">Guardar clave</button></div>' +
-      (S.crm.ia ? '<label class="f">Nombre de la asistente de clientes</label><div class="row" style="gap:8px"><input class="in grow" id="asn" value="' + esc(S.crm.asisNombre || 'Brisa') + '" maxlength="20"><button class="btn ghost" id="asnok">Guardar</button></div><label class="f">Cómo quieres que venda ' + esc(S.crm.asisNombre || 'Brisa') + ' <span class="tiny muted">(normas tuyas, tienen prioridad)</span></label><textarea class="in" id="asx" rows="5" placeholder="Ej.: Si el cliente duda, ofrécele mandar fotos. Los sábados no trabajamos. En flotas que llamen a Enrique.">' + esc(S.crm.asisExtra || '') + '</textarea><button class="btn ghost wide" id="asxok" style="margin-top:6px">Guardar normas</button><div class="row" style="gap:8px;margin-top:10px"><input class="in grow" id="asq0" value="q haceis?" aria-label="Pregunta de prueba"><button class="btn ghost" id="astest">Probar ' + esc(S.crm.asisNombre || 'Brisa') + '</button></div><div id="asres"></div><button class="btn ghost wide" style="margin-top:10px" id="aslog">' + icon('chat', 's') + 'Ver qué preguntan los clientes</button>' : ''), (sh, close) => {
-      const it = $('#iatest', sh); if (it) it.onclick = async () => { it.disabled = true; $('#iares', sh).innerHTML = '<p class="small muted">Probando…</p>'; try { const r = await api('crmSettings', { iaTest: true }, 90000); const p = r.prueba || {}; $('#iares', sh).innerHTML = p.ok ? '<div class="banner ok" style="margin-bottom:10px">' + icon('check') + '<span class="small">Funciona (' + esc(p.modelo) + '): «' + esc(p.texto) + '»</span></div>' : '<div class="banner bad" style="margin-bottom:10px">' + icon('alert') + '<span class="small">No funciona. ' + esc(p.error) + '</span></div>'; } catch (e) { $('#iares', sh).innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; } it.disabled = false; };
-      const asn = $('#asnok', sh); if (asn) asn.onclick = async () => { if (await command(async () => { await api('crmSettings', { asisNombre: $('#asn', sh).value }); await loadCrm(true); }, 'Nombre guardado')) { close(); render(); } };
-      const asx = $('#asxok', sh); if (asx) asx.onclick = async () => { await command(async () => { await api('crmSettings', { asisExtra: $('#asx', sh).value }); await loadCrm(true); }, 'Normas guardadas'); };
-      const ast = $('#astest', sh); if (ast) ast.onclick = async () => { ast.disabled = true; $('#asres', sh).innerHTML = '<p class="small muted">Preguntando…</p>'; try { const r = await api('asisTest', { pregunta: $('#asq0', sh).value }, 120000); $('#asres', sh).innerHTML = '<div class="banner ' + (/no he podido/i.test(r.texto) ? 'bad' : 'ok') + '" style="margin-top:8px;display:block"><span class="small"><b>Respuesta (' + Math.round(r.ms / 100) / 10 + ' s · ' + esc(r.modelo) + '):</b> ' + esc(r.texto) + (r.error ? '<br><b>Aviso de Google:</b> ' + esc(r.error) : '') + '</span></div>'; } catch (e) { $('#asres', sh).innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; } ast.disabled = false; };
-      const asl = $('#aslog', sh); if (asl) asl.onclick = async () => { let L = []; try { L = await api('asisLog', {}); } catch (e) { return toast(e.message, true); } close(); sheet('Preguntas de los clientes', L.length ? '<div class="list">' + L.slice(0, 120).map(x => '<div class="li" style="display:block"><div class="tiny muted">' + esc(fDate(x.fecha, true)) + (x.cliente ? ' · cliente registrado' : ' · visitante') + (x.accion ? ' · ' + esc(x.accion) : '') + '</div><b style="display:block;margin-top:2px">' + esc(x.pregunta) + '</b><p class="small muted" style="margin:4px 0 0;white-space:pre-wrap">' + esc(x.respuesta) + '</p></div>').join('') + '</div>' : '<p class="small muted">Aún nadie le ha preguntado nada.</p>'); };
-      $('#iaok', sh).onclick = async () => { const k = $('#iak2', sh).value.replace(/[\s"'`]/g, ''); if (!/^[\w.\-]{20,}$/.test(k)) return toast('Esa clave no parece completa.', true); if (await command(async () => { await api('crmSettings', { iaKey: k }); await loadCrm(true); }, 'Clave guardada')) { close(); render(); } };
-      const off = $('#iaoff', sh); if (off) off.onclick = async () => { if (await command(async () => { await api('crmSettings', { iaKey: '' }); await loadCrm(true); }, 'Desactivada')) { close(); render(); } };
-    });
+    const aia = $('#aia', el); if (aia) aia.onclick = () => iaSheet();
     $('#avo', el).onclick = () => voiceExpense($('#avo', el));
     $('#abk', el).onclick = bankImport;
     $$('[data-g]', el).forEach(r => r.onclick = () => accSheet(S.crm.contabilidad.find(m => m.id === r.dataset.g)));
