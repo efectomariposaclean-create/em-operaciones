@@ -222,7 +222,7 @@ function crmSync_(d, u) {
     presupuestos: read_('Presupuestos').filter(p => String(p.fecha) >= from),
     contabilidad: read_('Contabilidad').filter(m => String(m.fecha).slice(0, 10) >= from),
     objetivos: objetivos_(),
-    emisor: emisor_(), ia: !!props_().getProperty('IA_KEY'), asisNombre: asisNombre_(), iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
+    emisor: emisor_(), ia: !!props_().getProperty('IA_KEY'), iaErr: props_().getProperty('IA_ERR') || '', asisNombre: asisNombre_(), iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
     fases: FASES, categorias: CAT_CONT, canales: CANALES, vehiculos: VEHICULOS,
     hoy: day_()
   };
@@ -589,20 +589,43 @@ function accSave_(d, u) {
 /* facturas, capturas y extractos) y aviso mensual                     */
 /* ------------------------------------------------------------------ */
 const IA_MODELO = 'gemini-flash-latest';
-function iaCall_(parts) {
+/** Llamada a Gemini con diagnóstico: si el modelo no existe elige otro «flash» disponible y guarda el último error. */
+function iaFetch_(body) {
   const key = props_().getProperty('IA_KEY');
   if (!key) return null;
-  const model = props_().getProperty('IA_MODELO') || IA_MODELO;
-  const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
-    payload: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } })
-  });
-  const code = r.getResponseCode(), body = r.getContentText();
-  if (code === 429) fail_('La lectura automática ha llegado al límite de hoy. Prueba más tarde o apúntalo a mano.');
-  if (code >= 400) fail_('No he podido leerlo (' + code + '). Revisa la clave en Ajustes de contabilidad.');
-  const j = JSON.parse(body), c = j.candidates && j.candidates[0];
-  const txt = c && c.content && c.content.parts ? c.content.parts.map(p => p.text || '').join('') : '';
-  try { return JSON.parse(txt.replace(/^```(json)?|```$/g, '')); } catch (e) { fail_('No he entendido bien el documento. Prueba con una foto más nítida.'); }
+  const post = m => UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body) });
+  let model = props_().getProperty('IA_MODELO') || IA_MODELO, r = post(model);
+  if (r.getResponseCode() === 404 || (r.getResponseCode() === 400 && /model/i.test(r.getContentText()))) {
+    const m = iaPickModel_(key);
+    if (m && m !== model) { model = m; r = post(m); if (r.getResponseCode() < 300) props_().setProperty('IA_MODELO', m); }
+  }
+  const code = r.getResponseCode(), txt = r.getContentText();
+  let j = null; try { j = JSON.parse(txt); } catch (e) {}
+  const c = j && j.candidates && j.candidates[0];
+  const out = c && c.content && c.content.parts ? c.content.parts.filter(p => !p.thought).map(p => p.text || '').join('') : '';
+  if (code >= 300 || !out) {
+    const msg = code >= 300 ? (j && j.error && j.error.message) || txt.slice(0, 200) : 'respuesta vacía (' + ((c && c.finishReason) || (j && j.promptFeedback && j.promptFeedback.blockReason) || 'sin motivo') + ')';
+    props_().setProperty('IA_ERR', Utilities.formatDate(new Date(), APP.zona, 'dd/MM HH:mm') + ' · ' + model + ' · ' + code + ' · ' + String(msg).slice(0, 300));
+  } else props_().deleteProperty('IA_ERR');
+  return { code: code, text: out, model: model };
+}
+function iaPickModel_(key) {
+  try {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { muteHttpExceptions: true, headers: { 'x-goog-api-key': key } });
+    const L = (JSON.parse(r.getContentText()).models || []).filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0).map(m => String(m.name).replace(/^models\//, ''))
+      .filter(n => /flash/.test(n) && !/image|tts|audio|live|embed|thinking-exp/.test(n));
+    return L.find(n => /flash-latest$/.test(n) && !/lite/.test(n)) || L.filter(n => !/lite|preview|exp/.test(n)).sort().reverse()[0] || L[0] || '';
+  } catch (e) { return ''; }
+}
+function iaJson_(t) { t = String(t || '').trim().replace(/^```(json)?\s*|\s*```$/g, ''); try { return JSON.parse(t); } catch (e) { const m = t.match(/\{[\s\S]*\}/); if (m) { try { return JSON.parse(m[0]); } catch (e2) {} } return null; } }
+function iaCall_(parts) {
+  const r = iaFetch_({ contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } });
+  if (!r) return null;
+  if (r.code === 429) fail_('La lectura automática ha llegado al límite de hoy. Prueba más tarde o apúntalo a mano.');
+  if (r.code >= 300) fail_('Google no ha aceptado la petición (' + r.code + '). ' + (props_().getProperty('IA_ERR') || ''));
+  const j = iaJson_(r.text);
+  if (!j) fail_('No he entendido bien el documento. Prueba con una foto más nítida.');
+  return j;
 }
 function iaPrompt_() {
   const e = emisor_();
@@ -746,7 +769,9 @@ function crmSettings_(d, u) {
   if (d.iaKey !== undefined) { const k = String(d.iaKey || '').trim(); if (k) props_().setProperty('IA_KEY', k); else props_().deleteProperty('IA_KEY'); }
   if (d.asisNombre !== undefined) { const nm = clean_(d.asisNombre, 20); if (nm) props_().setProperty('ASIS_NOMBRE', nm); else props_().deleteProperty('ASIS_NOMBRE'); }
   if (d.iaModelo !== undefined) { const m = String(d.iaModelo || '').trim().replace(/[^\w.\-]/g, ''); if (m) props_().setProperty('IA_MODELO', m); else props_().deleteProperty('IA_MODELO'); }
-  return { objetivos: objetivos_(), emisor: emisor_(), ia: !!props_().getProperty('IA_KEY') };
+  let prueba;
+  if (d.iaTest) { const r = iaFetch_({ contents: [{ role: 'user', parts: [{ text: 'Responde solo con la palabra: funciona' }] }] }); prueba = r ? { ok: r.code < 300 && !!r.text, texto: r.text.slice(0, 80), modelo: r.model, error: props_().getProperty('IA_ERR') || '' } : { ok: false, error: 'No hay clave guardada.' }; }
+  return { objetivos: objetivos_(), emisor: emisor_(), ia: !!props_().getProperty('IA_KEY'), prueba: prueba };
 }
 function profileSave_(d, u) {
   if (u.rol === 'cliente') fail_('Sin permiso.');

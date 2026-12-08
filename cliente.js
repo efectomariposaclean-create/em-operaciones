@@ -668,7 +668,7 @@ async function viewAsis() {
       q = String(q || '').trim(); if (!q || ASIS.busy) return;
       ASIS.msgs.push({ r: 'u', t: q }); ASIS.busy = true; draw();
       try { const r = await api('pAsis', { sid: ASIS.sid, msgs: ASIS.msgs.slice(-10).map(m => ({ r: m.r, t: m.t })) }); ASIS.msgs.push({ r: 'a', t: r.texto, a: r.accion }); }
-      catch (e) { ASIS.msgs.push({ r: 'a', t: e.message || 'No he podido contestar. Escríbenos por WhatsApp.', a: 'whatsapp' }); }
+      catch (e) { ASIS.msgs.push({ r: 'a', t: /load failed|failed to fetch|network/i.test(e.message || '') ? 'Se ha cortado la conexión. Vuelve a enviarme la pregunta, por favor.' : (e.message || 'No he podido contestar. Escríbenos por WhatsApp.'), a: 'whatsapp' }); }
       ASIS.msgs = ASIS.msgs.slice(-40); LS.set('asis', ASIS.msgs); ASIS.busy = false; draw(); const tt = $('#ast'); if (tt) tt.focus();
     };
     $('#ass').onclick = () => { const v = t.value; t.value = ''; send(v); };

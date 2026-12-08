@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.10.2';
+const VERSION = '4.10.3';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -140,7 +140,7 @@ const S = {
 const device = LS.get('device', '') || (function () { const d = uid(); LS.set('device', d); return d; })();
 const me = () => S.data && S.data.me;
 const isAdmin = () => me() && me().rol === 'admin';
-/* v4.10.2 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
+/* v4.10.3 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
 const verGE = (v, w) => { const a = String(v || '0').split('.').map(Number), b = String(w).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return true; };
 const SRV_MIN = [4, 8, 0].join('.');   // no usar el número de versión literal: lo cambiaría la subida de versión
 const SRV48 = () => !!(S.crm && Object.prototype.hasOwnProperty.call(S.crm, 'ia')) || verGE(S.data && S.data.config && S.data.config.version, SRV_MIN);
@@ -3209,8 +3209,9 @@ VIEWS.contabilidad = function () {
     $('#gnew', el).onclick = () => accSheet(null);
     $('#aph', el).onclick = () => S.crm.ia ? go('contaia') : photoExpense();
     const amok = $('#amok', el); if (amok) amok.onclick = async () => { if (await command(async () => { await api('accMes', { mes: S.crm.mesRev }); await loadCrm(true); }, 'Mes revisado')) render(); };
-    const aia = $('#aia', el); if (aia) aia.onclick = () => sheet('Inteligencia artificial', '<p class="small muted" style="margin-top:0">' + (S.crm.ia ? 'Activada con tu clave de Google (no se muestra). La usan el asistente de contabilidad y la asistente de clientes.' : 'Desactivada.') + ' Pega una clave nueva para cambiarla.</p><input class="in" id="iak2" autocomplete="off" placeholder="Pega aquí la clave"><div class="actions">' + (S.crm.ia ? '<button class="btn danger" id="iaoff">Desactivar</button>' : '') + '<button class="btn" id="iaok">Guardar clave</button></div>' +
+    const aia = $('#aia', el); if (aia) aia.onclick = () => sheet('Inteligencia artificial', '<p class="small muted" style="margin-top:0">' + (S.crm.ia ? 'Activada con tu clave de Google (no se muestra). La usan el asistente de contabilidad y la asistente de clientes.' : 'Desactivada.') + ' Pega una clave nueva para cambiarla.</p>' + (S.crm.iaErr ? '<div class="banner warn" style="margin:0 0 8px">' + icon('alert') + '<span class="small">Último aviso de Google: ' + esc(S.crm.iaErr) + '</span></div>' : '') + (S.crm.ia ? '<button class="btn ghost wide" id="iatest" style="margin-bottom:10px">' + icon('refresh', 's') + 'Probar la conexión</button><div id="iares"></div>' : '') + '<input class="in" id="iak2" autocomplete="off" placeholder="Pega aquí la clave"><div class="actions">' + (S.crm.ia ? '<button class="btn danger" id="iaoff">Desactivar</button>' : '') + '<button class="btn" id="iaok">Guardar clave</button></div>' +
       (S.crm.ia ? '<label class="f">Nombre de la asistente de clientes</label><div class="row" style="gap:8px"><input class="in grow" id="asn" value="' + esc(S.crm.asisNombre || 'Brisa') + '" maxlength="20"><button class="btn ghost" id="asnok">Guardar</button></div><button class="btn ghost wide" style="margin-top:10px" id="aslog">' + icon('chat', 's') + 'Ver qué preguntan los clientes</button>' : ''), (sh, close) => {
+      const it = $('#iatest', sh); if (it) it.onclick = async () => { it.disabled = true; $('#iares', sh).innerHTML = '<p class="small muted">Probando…</p>'; try { const r = await api('crmSettings', { iaTest: true }, 90000); const p = r.prueba || {}; $('#iares', sh).innerHTML = p.ok ? '<div class="banner ok" style="margin-bottom:10px">' + icon('check') + '<span class="small">Funciona (' + esc(p.modelo) + '): «' + esc(p.texto) + '»</span></div>' : '<div class="banner bad" style="margin-bottom:10px">' + icon('alert') + '<span class="small">No funciona. ' + esc(p.error) + '</span></div>'; } catch (e) { $('#iares', sh).innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; } it.disabled = false; };
       const asn = $('#asnok', sh); if (asn) asn.onclick = async () => { if (await command(async () => { await api('crmSettings', { asisNombre: $('#asn', sh).value }); await loadCrm(true); }, 'Nombre guardado')) { close(); render(); } };
       const asl = $('#aslog', sh); if (asl) asl.onclick = async () => { let L = []; try { L = await api('asisLog', {}); } catch (e) { return toast(e.message, true); } close(); sheet('Preguntas de los clientes', L.length ? '<div class="list">' + L.slice(0, 120).map(x => '<div class="li" style="display:block"><div class="tiny muted">' + esc(fDate(x.fecha, true)) + (x.cliente ? ' · cliente registrado' : ' · visitante') + (x.accion ? ' · ' + esc(x.accion) : '') + '</div><b style="display:block;margin-top:2px">' + esc(x.pregunta) + '</b><p class="small muted" style="margin:4px 0 0;white-space:pre-wrap">' + esc(x.respuesta) + '</p></div>').join('') + '</div>' : '<p class="small muted">Aún nadie le ha preguntado nada.</p>'); };
       $('#iaok', sh).onclick = async () => { const k = $('#iak2', sh).value.replace(/[\s"'`]/g, ''); if (!/^[\w.\-]{20,}$/.test(k)) return toast('Esa clave no parece completa.', true); if (await command(async () => { await api('crmSettings', { iaKey: k }); await loadCrm(true); }, 'Clave guardada')) { close(); render(); } };
