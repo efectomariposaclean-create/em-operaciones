@@ -590,22 +590,30 @@ function accSave_(d, u) {
 /* facturas, capturas y extractos) y aviso mensual                     */
 /* ------------------------------------------------------------------ */
 const IA_MODELO = 'gemini-flash-latest';
+const IA_LITE = 'gemini-flash-lite-latest';
+const IA_LIMITE = 'Google ha llegado al límite gratuito de peticiones (se renueva cada día a las 9:00). Para no tener límite, activa la facturación en Google AI Studio.';
 /** Llamada a Gemini con diagnóstico: si el modelo no existe elige otro «flash» disponible y guarda el último error. */
 function iaFetch_(body) {
   const key = props_().getProperty('IA_KEY');
   if (!key) return null;
   const post = m => UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body) });
-  let model = props_().getProperty('IA_MODELO') || IA_MODELO, r = post(model);
+  const liteHasta = Number(props_().getProperty('IA_LITE_HASTA') || 0);
+  let model = Date.now() < liteHasta ? IA_LITE : (props_().getProperty('IA_MODELO') || IA_MODELO), r = post(model);
   if (r.getResponseCode() === 404 || (r.getResponseCode() === 400 && /model/i.test(r.getContentText()))) {
     const m = iaPickModel_(key);
     if (m && m !== model) { model = m; r = post(m); if (r.getResponseCode() < 300) props_().setProperty('IA_MODELO', m); }
+  }
+  // Límite gratuito agotado en el modelo principal: pasa al modelo ligero (tiene su propio cupo) durante 1 hora.
+  if (r.getResponseCode() === 429 && model !== IA_LITE) {
+    const r2 = post(IA_LITE);
+    if (r2.getResponseCode() < 300) { model = IA_LITE; r = r2; props_().setProperty('IA_LITE_HASTA', String(Date.now() + 3600000)); }
   }
   const code = r.getResponseCode(), txt = r.getContentText();
   let j = null; try { j = JSON.parse(txt); } catch (e) {}
   const c = j && j.candidates && j.candidates[0];
   const out = c && c.content && c.content.parts ? c.content.parts.filter(p => !p.thought).map(p => p.text || '').join('') : '';
   if (code >= 300 || !out) {
-    const msg = code >= 300 ? (j && j.error && j.error.message) || txt.slice(0, 200) : 'respuesta vacía (' + ((c && c.finishReason) || (j && j.promptFeedback && j.promptFeedback.blockReason) || 'sin motivo') + ')';
+    const msg = code === 429 ? IA_LIMITE : code >= 300 ? (j && j.error && j.error.message) || txt.slice(0, 200) : 'respuesta vacía (' + ((c && c.finishReason) || (j && j.promptFeedback && j.promptFeedback.blockReason) || 'sin motivo') + ')';
     props_().setProperty('IA_ERR', Utilities.formatDate(new Date(), APP.zona, 'dd/MM HH:mm') + ' · ' + model + ' · ' + code + ' · ' + String(msg).slice(0, 300));
   } else props_().deleteProperty('IA_ERR');
   return { code: code, text: out, model: model };
@@ -622,7 +630,7 @@ function iaJson_(t) { t = String(t || '').trim().replace(/^```(json)?\s*|\s*```$
 function iaCall_(parts) {
   const r = iaFetch_({ contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } });
   if (!r) return null;
-  if (r.code === 429) fail_('La lectura automática ha llegado al límite de hoy. Prueba más tarde o apúntalo a mano.');
+  if (r.code === 429) fail_(IA_LIMITE + ' Mientras, puedes apuntarlo a mano.');
   if (r.code >= 300) fail_('Google no ha aceptado la petición (' + r.code + '). ' + (props_().getProperty('IA_ERR') || ''));
   const j = iaJson_(r.text);
   if (!j) fail_('No he entendido bien el documento. Prueba con una foto más nítida.');
@@ -746,6 +754,7 @@ function dirAi_(d, u) {
   const contents = H.map(m => ({ role: m.r, parts: [{ text: m.t }] }));
   const call = json => iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: json ? { temperature: 0.2, responseMimeType: 'application/json' } : { temperature: 0.2 } });
   let r = call(true);
+  if (r && r.code === 429) fail_(IA_LIMITE);
   if (!r || r.code >= 300 || !r.text) r = call(false);
   if (!r || r.code >= 300 || !r.text) fail_('Google no ha respondido. ' + (props_().getProperty('IA_ERR') || ''));
   const j = iaJson_(r.text) || { texto: r.text, acciones: [] };
