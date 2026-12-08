@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.10.0';
+const VERSION = '4.10.1';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -140,9 +140,9 @@ const S = {
 const device = LS.get('device', '') || (function () { const d = uid(); LS.set('device', d); return d; })();
 const me = () => S.data && S.data.me;
 const isAdmin = () => me() && me().rol === 'admin';
-/* v4.10.0 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
+/* v4.10.1 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
 const verGE = (v, w) => { const a = String(v || '0').split('.').map(Number), b = String(w).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return true; };
-const SRV48 = () => verGE(S.data && S.data.config && S.data.config.version, '4.10.0');
+const SRV48 = () => verGE(S.data && S.data.config && S.data.config.version, '4.10.1');
 /* Búsqueda de clientes por nombre, teléfono o correo (el teléfono se compara solo por números). */
 function matchCli(c, q) {
   q = String(q || '').trim(); if (!q) return true;
@@ -3154,9 +3154,9 @@ VIEWS.contaia = function () {
   if (!S.crm.ia) {
     return { title: 'Asistente', back: true, html: '<div class="card"><h2>Activa la lectura automática</h2><p class="small" style="margin-top:6px">Para leer bien los tickets y los extractos, la app usa la inteligencia artificial de Google (Gemini). Es gratis con tu cuenta de Google; solo hay que crear una clave una vez:</p>' +
       '<ol class="small" style="padding-left:18px;line-height:1.7;margin:8px 0"><li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con el Gmail de la empresa.</li><li>Pulsa <b>Crear clave de API</b> (Create API key) y cópiala.</li><li>Pégala aquí abajo y guarda.</li></ol>' +
-      '<label class="f">Clave de API</label><input class="in" id="iak" autocomplete="off" placeholder="AIza…"><button class="btn green wide" style="margin-top:10px" id="iasv">' + icon('check') + 'Guardar y activar</button>' +
+      '<label class="f">Clave de API</label><input class="in" id="iak" autocomplete="off" placeholder="Pega aquí la clave"><button class="btn green wide" style="margin-top:10px" id="iasv">' + icon('check') + 'Guardar y activar</button>' +
       '<p class="tiny muted" style="margin-top:8px">La clave se guarda solo en tu servidor y no se muestra nunca. En la versión gratuita Google puede usar lo que se envía para mejorar su servicio; si prefieres que no, activa la facturación en esa misma página (cuesta céntimos al mes).</p></div>', mount: el => {
-        $('#iasv', el).onclick = async () => { const k = $('#iak', el).value.trim(); if (!/^AIza[\w-]{20,}$/.test(k)) return toast('Esa clave no parece correcta: empieza por AIza.', true); if (await command(async () => { await api('crmSettings', { iaKey: k }); await loadCrm(true); }, 'Lectura automática activada')) render(); };
+        $('#iasv', el).onclick = async () => { const k = $('#iak', el).value.replace(/[\s"'`]/g, ''); if (!/^[\w.\-]{20,}$/.test(k)) return toast('Esa clave no parece completa. Cópiala entera con el botón de copiar de Google.', true); if (await command(async () => { await api('crmSettings', { iaKey: k }); await loadCrm(true); }, 'Lectura automática activada')) render(); };
       } };
   }
   const cur = A.cola[0];
@@ -3206,11 +3206,11 @@ VIEWS.contabilidad = function () {
     $('#gnew', el).onclick = () => accSheet(null);
     $('#aph', el).onclick = () => S.crm.ia ? go('contaia') : photoExpense();
     const amok = $('#amok', el); if (amok) amok.onclick = async () => { if (await command(async () => { await api('accMes', { mes: S.crm.mesRev }); await loadCrm(true); }, 'Mes revisado')) render(); };
-    const aia = $('#aia', el); if (aia) aia.onclick = () => sheet('Inteligencia artificial', '<p class="small muted" style="margin-top:0">' + (S.crm.ia ? 'Activada con tu clave de Google (no se muestra). La usan el asistente de contabilidad y la asistente de clientes.' : 'Desactivada.') + ' Pega una clave nueva para cambiarla.</p><input class="in" id="iak2" autocomplete="off" placeholder="AIza…"><div class="actions">' + (S.crm.ia ? '<button class="btn danger" id="iaoff">Desactivar</button>' : '') + '<button class="btn" id="iaok">Guardar clave</button></div>' +
+    const aia = $('#aia', el); if (aia) aia.onclick = () => sheet('Inteligencia artificial', '<p class="small muted" style="margin-top:0">' + (S.crm.ia ? 'Activada con tu clave de Google (no se muestra). La usan el asistente de contabilidad y la asistente de clientes.' : 'Desactivada.') + ' Pega una clave nueva para cambiarla.</p><input class="in" id="iak2" autocomplete="off" placeholder="Pega aquí la clave"><div class="actions">' + (S.crm.ia ? '<button class="btn danger" id="iaoff">Desactivar</button>' : '') + '<button class="btn" id="iaok">Guardar clave</button></div>' +
       (S.crm.ia ? '<label class="f">Nombre de la asistente de clientes</label><div class="row" style="gap:8px"><input class="in grow" id="asn" value="' + esc(S.crm.asisNombre || 'Brisa') + '" maxlength="20"><button class="btn ghost" id="asnok">Guardar</button></div><button class="btn ghost wide" style="margin-top:10px" id="aslog">' + icon('chat', 's') + 'Ver qué preguntan los clientes</button>' : ''), (sh, close) => {
       const asn = $('#asnok', sh); if (asn) asn.onclick = async () => { if (await command(async () => { await api('crmSettings', { asisNombre: $('#asn', sh).value }); await loadCrm(true); }, 'Nombre guardado')) { close(); render(); } };
       const asl = $('#aslog', sh); if (asl) asl.onclick = async () => { let L = []; try { L = await api('asisLog', {}); } catch (e) { return toast(e.message, true); } close(); sheet('Preguntas de los clientes', L.length ? '<div class="list">' + L.slice(0, 120).map(x => '<div class="li" style="display:block"><div class="tiny muted">' + esc(fDate(x.fecha, true)) + (x.cliente ? ' · cliente registrado' : ' · visitante') + (x.accion ? ' · ' + esc(x.accion) : '') + '</div><b style="display:block;margin-top:2px">' + esc(x.pregunta) + '</b><p class="small muted" style="margin:4px 0 0;white-space:pre-wrap">' + esc(x.respuesta) + '</p></div>').join('') + '</div>' : '<p class="small muted">Aún nadie le ha preguntado nada.</p>'); };
-      $('#iaok', sh).onclick = async () => { const k = $('#iak2', sh).value.trim(); if (!/^AIza[\w-]{20,}$/.test(k)) return toast('La clave empieza por AIza.', true); if (await command(async () => { await api('crmSettings', { iaKey: k }); await loadCrm(true); }, 'Clave guardada')) { close(); render(); } };
+      $('#iaok', sh).onclick = async () => { const k = $('#iak2', sh).value.replace(/[\s"'`]/g, ''); if (!/^[\w.\-]{20,}$/.test(k)) return toast('Esa clave no parece completa.', true); if (await command(async () => { await api('crmSettings', { iaKey: k }); await loadCrm(true); }, 'Clave guardada')) { close(); render(); } };
       const off = $('#iaoff', sh); if (off) off.onclick = async () => { if (await command(async () => { await api('crmSettings', { iaKey: '' }); await loadCrm(true); }, 'Desactivada')) { close(); render(); } };
     });
     $('#avo', el).onclick = () => voiceExpense($('#avo', el));
