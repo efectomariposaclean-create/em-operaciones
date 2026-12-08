@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.10.5';
+const VERSION = '4.10.6';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -140,7 +140,7 @@ const S = {
 const device = LS.get('device', '') || (function () { const d = uid(); LS.set('device', d); return d; })();
 const me = () => S.data && S.data.me;
 const isAdmin = () => me() && me().rol === 'admin';
-/* v4.10.5 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
+/* v4.10.6 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
 const verGE = (v, w) => { const a = String(v || '0').split('.').map(Number), b = String(w).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return true; };
 const SRV_MIN = [4, 8, 0].join('.');   // no usar el número de versión literal: lo cambiaría la subida de versión
 const SRV48 = () => !!(S.crm && Object.prototype.hasOwnProperty.call(S.crm, 'ia')) || verGE(S.data && S.data.config && S.data.config.version, SRV_MIN);
