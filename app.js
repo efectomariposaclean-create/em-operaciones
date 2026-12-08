@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.10.1';
+const VERSION = '4.10.2';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -140,9 +140,11 @@ const S = {
 const device = LS.get('device', '') || (function () { const d = uid(); LS.set('device', d); return d; })();
 const me = () => S.data && S.data.me;
 const isAdmin = () => me() && me().rol === 'admin';
-/* v4.10.1 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
+/* v4.10.2 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
 const verGE = (v, w) => { const a = String(v || '0').split('.').map(Number), b = String(w).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return true; };
-const SRV48 = () => verGE(S.data && S.data.config && S.data.config.version, '4.10.1');
+const SRV_MIN = [4, 8, 0].join('.');   // no usar el número de versión literal: lo cambiaría la subida de versión
+const SRV48 = () => !!(S.crm && Object.prototype.hasOwnProperty.call(S.crm, 'ia')) || verGE(S.data && S.data.config && S.data.config.version, SRV_MIN);
+const srvVer = () => (S.data && S.data.config && S.data.config.version) || '?';
 /* Búsqueda de clientes por nombre, teléfono o correo (el teléfono se compara solo por números). */
 function matchCli(c, q) {
   q = String(q || '').trim(); if (!q) return true;
@@ -3151,11 +3153,12 @@ VIEWS.contaia = function () {
   if (!S.crm) return crmWait('Asistente');
   const A = ACX();
   if (!A.msgs.length) acxSay('ia', 'Hola, soy tu asistente de contabilidad. Mándame una <b>foto del ticket</b>, una <b>captura o PDF del banco</b>, o escríbeme lo que has pagado («30 € de parking hoy»). Te iré preguntando uno a uno.');
+  if (!SRV48()) return { title: 'Asistente', back: true, html: '<div class="card"><h2>Falta actualizar el servidor</h2><p class="small" style="margin-top:6px">El asistente necesita el código nuevo del servidor. Ahora mismo el servidor responde con la versión <b>' + esc(srvVer()) + '</b>.</p><ol class="small" style="padding-left:18px;line-height:1.7"><li>Apps Script: borra todo y pega <b>Codigo_completo.gs</b>. Guarda.</li><li>Implementar › Gestionar implementaciones › lápiz › <b>Nueva versión</b> › Implementar.</li><li>Vuelve aquí y pulsa el botón de abajo.</li></ol><button class="btn wide" id="rechk">' + icon('refresh') + 'Comprobar de nuevo</button></div>', mount: el => { $('#rechk', el).onclick = async () => { await command(async () => { await sync(true); await loadCrm(true); }, 'Comprobado'); render(); }; } };
   if (!S.crm.ia) {
     return { title: 'Asistente', back: true, html: '<div class="card"><h2>Activa la lectura automática</h2><p class="small" style="margin-top:6px">Para leer bien los tickets y los extractos, la app usa la inteligencia artificial de Google (Gemini). Es gratis con tu cuenta de Google; solo hay que crear una clave una vez:</p>' +
       '<ol class="small" style="padding-left:18px;line-height:1.7;margin:8px 0"><li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con el Gmail de la empresa.</li><li>Pulsa <b>Crear clave de API</b> (Create API key) y cópiala.</li><li>Pégala aquí abajo y guarda.</li></ol>' +
       '<label class="f">Clave de API</label><input class="in" id="iak" autocomplete="off" placeholder="Pega aquí la clave"><button class="btn green wide" style="margin-top:10px" id="iasv">' + icon('check') + 'Guardar y activar</button>' +
-      '<p class="tiny muted" style="margin-top:8px">La clave se guarda solo en tu servidor y no se muestra nunca. En la versión gratuita Google puede usar lo que se envía para mejorar su servicio; si prefieres que no, activa la facturación en esa misma página (cuesta céntimos al mes).</p></div>', mount: el => {
+      '<p class="tiny muted" style="margin-top:8px">Servidor ' + esc(srvVer()) + ' · app ' + esc(VERSION) + '. La clave se guarda solo en tu servidor y no se muestra nunca. En la versión gratuita Google puede usar lo que se envía para mejorar su servicio; si prefieres que no, activa la facturación en esa misma página (cuesta céntimos al mes).</p></div>', mount: el => {
         $('#iasv', el).onclick = async () => { const k = $('#iak', el).value.replace(/[\s"'`]/g, ''); if (!/^[\w.\-]{20,}$/.test(k)) return toast('Esa clave no parece completa. Cópiala entera con el botón de copiar de Google.', true); if (await command(async () => { await api('crmSettings', { iaKey: k }); await loadCrm(true); }, 'Lectura automática activada')) render(); };
       } };
   }
@@ -3185,7 +3188,7 @@ VIEWS.contabilidad = function () {
   const pendN = S.crm.contabilidad.filter(m => m.tipo === 'Gasto' && m.deducible === 'Pendiente').length;
   const html =
     (S.crm.mesRev && SRV48() ? '<div class="banner warn" style="margin-bottom:10px;display:flex">' + icon('alert') + '<span class="grow"><b>Toca cerrar ' + esc(new Date(S.crm.mesRev + '-15T12:00:00Z').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })) + '.</b> Mándale al asistente los tickets que falten y el extracto del banco.</span><button class="btn sm" id="amok">Ya está</button></div>' : '') +
-    (SRV48() ? '<a class="axhero" href="#/contaia"><span class="axi">' + icon('chat') + '</span><div class="grow"><b>Asistente de contabilidad</b><span>Mándale una foto del ticket, una captura o el PDF del banco, o escríbele. Te pregunta uno a uno: ¿sí o no?</span></div>' + icon('chev') + '</a>' : '') +
+    ('<a class="axhero" href="#/contaia"><span class="axi">' + icon('chat') + '</span><div class="grow"><b>Asistente de contabilidad</b><span>Mándale una foto del ticket, una captura o el PDF del banco, o escríbele. Te pregunta uno a uno: ¿sí o no?</span></div>' + icon('chev') + '</a>') +
     '<div class="acc-acts"><button id="aph">' + icon('camera') + 'Foto</button><button id="avo">' + icon('mic') + 'Dictar</button><button id="abk">' + icon('download') + 'Extracto</button><button id="gnew">' + icon('edit') + 'A mano</button></div>' +
     '<div class="acc-say">En el <b>' + q + '.º trimestre de ' + y + '</b> has facturado <b>' + C.eur0(r.ingresos) + '</b> y tienes <b>' + C.eur0(r.gastosDed) + '</b> de gastos deducibles. Beneficio: <b>' + C.eur0(r.beneficio) + '</b>. IVA a pagar: <b>' + C.eur0(Math.max(0, r.iva303)) + '</b>' + (r.iva303 < 0 ? ' (sale a compensar ' + C.eur0(-r.iva303) + ')' : '') + ', con plazo hasta el ' + plazo + '.' + (pendN ? ' <a class="link" href="#/contabilidad" data-f="pend">' + pendN + ' gastos por revisar</a>.' : '') + '</div>' +
     '<div class="row" style="gap:8px;margin-top:14px"><div class="seg grow">' + [1, 2, 3, 4].map(n => '<button data-q="' + n + '" class="' + (n === q ? 'on' : '') + '">T' + n + '</button>').join('') + '</div><select class="in" id="ay" style="width:auto">' + [y + 1, y, y - 1].filter(v => v <= Number(hoy.slice(0, 4))).map(v => '<option ' + (v === y ? 'selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
