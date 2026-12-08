@@ -10,7 +10,7 @@
 
 const APP = {
   nombre: 'Efecto Mariposa · Operaciones',
-  version: '4.9.0',
+  version: '4.10.0',
   appUrl: 'https://efectomariposaclean-create.github.io/em-operaciones/',
   diasEnlace: 30,          // días que el enlace del particular sigue activo tras la entrega
   zona: 'Europe/Madrid',
@@ -46,6 +46,7 @@ const SCHEMA = {
   Jornadas:   ['id', 'usuario', 'dia', 'inicio', 'fin', 'descansos', 'geo', 'auditoria'],
   Albaranes:  ['id', 'cliente', 'desde', 'hasta', 'n', 'fecha', 'archivo', 'titulo', 'servicios', 'por', 'conformidad'],
   Cambios:    ['id', 'fecha', 'usuario', 'servicio', 'motivo', 'antes', 'despues'],
+  Asistente:  ['id', 'fecha', 'sesion', 'cliente', 'pregunta', 'respuesta', 'accion'],
   Actividad:  ['id', 'fecha', 'usuario', 'servicio', 'accion'],
   Articulos:  ['id', 'codigo', 'tipo', 'grupo', 'nombre', 'marca', 'funcion', 'ubicacion', 'medida', 'nivel', 'cantidad', 'unidad', 'minimo', 'estado', 'precaucion', 'notas', 'compraEstado', 'compraPrioridad', 'compraCantidad', 'compraMotivo', 'proveedor', 'enlace', 'precio', 'foto', 'mini', 'activo', 'actualizado', 'reserva', 'reservaUbi'],
   Movimientos:['id', 'fecha', 'articulo', 'tipo', 'cantidad', 'nivel', 'importe', 'categoria', 'concepto', 'servicio', 'usuario', 'nota'],
@@ -64,7 +65,7 @@ const SCHEMA = {
 };
 const NOCACHE = { Articulos: 1, Movimientos: 1, Cargas: 1, Ubicaciones: 1 };
 const JSON_COLS = { tipos: 1, acceso: 1, extras: 1, grupos: 1, notas: 1, fases: 1, maquina: 1, recibo: 1, archivado: 1, resuelta: 1, descansos: 1, geo: 1, auditoria: 1, servicios: 1, antes: 1, despues: 1, avisos: 1, conformidad: 1, base: 1, segun: 1, no: 1, crm: 1, tarifa: 1, lineas: 1, cobros: 1, datos: 1, anticipo: 1, sel: 1, descuento: 1, fotos: 1, chat: 1, respuestas: 1, movs: 1, vale: 1, comp: 1, colab: 1, bono: 1, colabSol: 1 };
-const SCHEMA_V = '17';
+const SCHEMA_V = '18';
 const ARCHIVABLES = ['Servicios', 'Tiempos', 'Incidencias', 'Fotos', 'Jornadas', 'Cambios', 'Actividad'];
 
 /* ------------------------------------------------------------------ */

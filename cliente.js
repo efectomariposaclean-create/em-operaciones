@@ -631,6 +631,55 @@ async function viewColabForm() {
 }
 function viewError(m) { APP.innerHTML = top('Efecto Mariposa', '', '') + '<div class="pad"><div class="card center"><p style="color:var(--bad)">' + esc(m) + '</p><a class="btn ghost" style="margin-top:12px" href="#">Ir al inicio</a></div></div>'; }
 
+
+/* ---------------- v4.10 · Asistente virtual (chat con IA) ---------------- */
+const ASIS = { msgs: LS.get('asis') || [], info: null, busy: false, sid: LS.get('asisSid') || (Math.random().toString(36).slice(2) + Date.now().toString(36)) };
+LS.set('asisSid', ASIS.sid);
+const ASIS_Q = ['¿Qué incluye la limpieza intensiva?', '¿Cuánto cuesta limpiar mi autocaravana?', '¿Cómo funcionan los bonos?', '¿Para qué sirve el ozono?', '¿Venís a domicilio?'];
+const asisAv = () => '<span class="asav" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v12M12 9C9 4 4 4 4 8c0 3 4 4 8 3M12 9c3-5 8-5 8-1 0 3-4 4-8 3M12 13c-3 1-6 3-5 6 1 2 4 0 5-4M12 13c3 1 6 3 5 6-1 2-4 0-5-4"/></svg></span>';
+async function asisInfo() { if (ASIS.info) return ASIS.info; try { ASIS.info = await api('pAsisInfo', {}); } catch (e) { ASIS.info = { activo: false, nombre: 'Brisa' }; } return ASIS.info; }
+function asisFab() {
+  const old = document.getElementById('asisfab'); if (old) old.remove();
+  if (location.hash === '#asis') return;
+  asisInfo().then(i => { if (!i.activo || location.hash === '#asis' || document.getElementById('asisfab')) return;
+    document.body.insertAdjacentHTML('beforeend', '<a id="asisfab" class="asisfab' + (document.querySelector('.bnav') ? ' up' : '') + '" href="#asis" aria-label="Pregunta a ' + esc(i.nombre) + '">' + asisAv() + '<span>¿Dudas? Pregunta a <b>' + esc(i.nombre) + '</b></span></a>'); });
+}
+function asisAct(a) {
+  if (a === 'presupuesto') return '<a class="btn sm" href="#' + (S.token ? 'nuevo' : 'presupuesto') + '">Calcular mi presupuesto</a>';
+  if (a === 'bono') return '<a class="btn sm" href="#area" data-asm="monedero">Usar mi bono</a>';
+  if (a === 'whatsapp') return '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/34614065526">Hablar con Enrique por WhatsApp</a>';
+  if (a === 'colabora') return '<a class="btn sm" href="#colabora">Ver cómo ganar dinero</a>';
+  return '';
+}
+async function viewAsis() {
+  const i = await asisInfo(), n = esc(i.nombre);
+  const draw = () => {
+    APP.innerHTML = '<div class="top"><a class="ib" href="#' + (S.token ? 'area' : '') + '" aria-label="Volver">‹</a>' + asisAv() + '<div class="tt"><small>Asistente virtual · responde al momento</small><b>' + n + '</b></div>' + (ASIS.msgs.length ? '<button class="ib" id="asclr" aria-label="Empezar de nuevo" style="font-size:15px">↺</button>' : '<span style="width:44px"></span>') + '</div>' +
+      '<div class="pad asch" id="asl">' +
+      '<div class="asm a">¡Hola' + (S.cuenta && S.cuenta.nombre ? ', ' + esc(S.cuenta.nombre.split(' ')[0]) : '') + '! Soy ' + n + ', la asistente de Efecto Mariposa. Pregúntame lo que quieras sobre nuestras limpiezas, precios, bonos o cómo trabajamos.</div>' +
+      (!ASIS.msgs.length ? '<div class="chips asq">' + ASIS_Q.map(q => '<button type="button" class="chip" data-asq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' : '') +
+      ASIS.msgs.map(m => '<div class="asm ' + m.r + '">' + esc(m.t).replace(/\n/g, '<br>') + (m.r === 'a' && asisAct(m.a) ? '<div class="asact">' + asisAct(m.a) + '</div>' : '') + '</div>').join('') +
+      (ASIS.busy ? '<div class="asm a"><span class="asdots"><i></i><i></i><i></i></span></div>' : '') +
+      '<p class="small muted center" style="margin-top:6px">Asistente automático: puede equivocarse. El precio exacto, en tu presupuesto. No escribas datos personales.</p></div>' +
+      '<div class="asin"><input class="in" id="ast" placeholder="Escribe tu pregunta…" autocomplete="off" enterkeyhint="send"' + (ASIS.busy ? ' disabled' : '') + '><button class="btn" id="ass" aria-label="Enviar" style="width:52px;padding:0">➤</button></div>';
+    setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 20);
+    const t = $('#ast');
+    const send = async q => {
+      q = String(q || '').trim(); if (!q || ASIS.busy) return;
+      ASIS.msgs.push({ r: 'u', t: q }); ASIS.busy = true; draw();
+      try { const r = await api('pAsis', { sid: ASIS.sid, msgs: ASIS.msgs.slice(-10).map(m => ({ r: m.r, t: m.t })) }); ASIS.msgs.push({ r: 'a', t: r.texto, a: r.accion }); }
+      catch (e) { ASIS.msgs.push({ r: 'a', t: e.message || 'No he podido contestar. Escríbenos por WhatsApp.', a: 'whatsapp' }); }
+      ASIS.msgs = ASIS.msgs.slice(-40); LS.set('asis', ASIS.msgs); ASIS.busy = false; draw(); const tt = $('#ast'); if (tt) tt.focus();
+    };
+    $('#ass').onclick = () => { const v = t.value; t.value = ''; send(v); };
+    t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#ass').click(); } };
+    $$('[data-asq]').forEach(b => b.onclick = () => send(b.dataset.asq));
+    $$('[data-asm]').forEach(b => b.onclick = e => { e.preventDefault(); history.replaceState(null, '', location.pathname + '#area'); viewArea(b.dataset.asm); });
+    const c = $('#asclr'); if (c) c.onclick = () => { ASIS.msgs = []; LS.set('asis', []); draw(); };
+  };
+  if (!i.activo) { APP.innerHTML = top('Asistente', '', S.token ? 'area' : '') + '<div class="pad"><div class="card center"><p>El asistente no está disponible ahora mismo.</p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/34614065526">Escríbenos por WhatsApp</a></div></div>'; return; }
+  draw();
+}
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   window.scrollTo(0, 0);
@@ -647,10 +696,11 @@ function route() {
   if (h === 'entrar' || h === 'registro' || h === 'olvido') return viewLogin(h);
   if (h === 'area') return viewArea();
   if (h === 'colabora') return viewColabora();
+  if (h === 'asis') return viewAsis();
   if (h === 'guia') return viewGuia();
   if (h === 'colabora-form') return viewColabForm();
   return S.token ? viewArea() : viewHome();
 }
-window.addEventListener('hashchange', route);
-route();
+window.addEventListener('hashchange', () => { route(); setTimeout(asisFab, 300); });
+route(); setTimeout(asisFab, 600);
 })();
