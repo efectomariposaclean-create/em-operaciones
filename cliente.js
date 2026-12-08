@@ -635,17 +635,18 @@ function viewError(m) { APP.innerHTML = top('Efecto Mariposa', '', '') + '<div c
 /* ---------------- v4.10 · Asistente virtual (chat con IA) ---------------- */
 const ASIS = { msgs: LS.get('asis') || [], info: null, busy: false, sid: LS.get('asisSid') || (Math.random().toString(36).slice(2) + Date.now().toString(36)) };
 LS.set('asisSid', ASIS.sid);
-const ASIS_Q = ['¿Qué incluye la limpieza intensiva?', '¿Cuánto cuesta limpiar mi autocaravana?', '¿Cómo funcionan los bonos?', '¿Para qué sirve el ozono?', '¿Venís a domicilio?'];
+const ASIS_Q = ['¿Qué hacéis?', 'Quiero un presupuesto para mi autocaravana', 'Te mando fotos para que me aconsejes', '¿Cómo funcionan los bonos?', '¿Venís a domicilio?'];
 const asisAv = () => '<span class="asav" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v12M12 9C9 4 4 4 4 8c0 3 4 4 8 3M12 9c3-5 8-5 8-1 0 3-4 4-8 3M12 13c-3 1-6 3-5 6 1 2 4 0 5-4M12 13c3 1 6 3 5 6-1 2-4 0-5-4"/></svg></span>';
 async function asisInfo() { if (ASIS.info) return ASIS.info; try { ASIS.info = await api('pAsisInfo', {}); } catch (e) { ASIS.info = { activo: false, nombre: 'Brisa' }; } return ASIS.info; }
 function asisFab() {
   const old = document.getElementById('asisfab'); if (old) old.remove();
-  if (location.hash === '#asis') return;
-  asisInfo().then(i => { if (!i.activo || location.hash === '#asis' || document.getElementById('asisfab')) return;
+  const busy = () => /^#(asis|presupuesto|datos|nuevo|bono=|s=|inv=|entrar|registro|olvido)/.test(location.hash) || document.querySelector('.bar');
+  if (busy()) return;
+  asisInfo().then(i => { if (!i.activo || busy() || document.getElementById('asisfab')) return;
     document.body.insertAdjacentHTML('beforeend', '<a id="asisfab" class="asisfab' + (document.querySelector('.bnav') ? ' up' : '') + '" href="#asis" aria-label="Pregunta a ' + esc(i.nombre) + '">' + asisAv() + '<span>¿Dudas? Pregunta a <b>' + esc(i.nombre) + '</b></span></a>'); });
 }
-function asisAct(a) {
-  if (a === 'presupuesto') return '<a class="btn sm" href="#' + (S.token ? 'nuevo' : 'presupuesto') + '">Calcular mi presupuesto</a>';
+function asisAct(a, q, i) {
+  if (a === 'presupuesto') return q ? '<button class="btn sm" data-asqq="' + i + '">Ver mi presupuesto con estos datos</button>' : '<a class="btn sm" href="#' + (S.token ? 'nuevo' : 'presupuesto') + '">Calcular mi presupuesto</a>';
   if (a === 'bono') return '<a class="btn sm" href="#area" data-asm="monedero">Usar mi bono</a>';
   if (a === 'whatsapp') return '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/34614065526">Hablar con Enrique por WhatsApp</a>';
   if (a === 'colabora') return '<a class="btn sm" href="#colabora">Ver cómo ganar dinero</a>';
@@ -658,22 +659,26 @@ async function viewAsis() {
       '<div class="pad asch" id="asl">' +
       '<div class="asm a">¡Hola' + (S.cuenta && S.cuenta.nombre ? ', ' + esc(S.cuenta.nombre.split(' ')[0]) : '') + '! Soy ' + n + ', la asistente de Efecto Mariposa. Pregúntame lo que quieras sobre nuestras limpiezas, precios, bonos o cómo trabajamos.</div>' +
       (!ASIS.msgs.length ? '<div class="chips asq">' + ASIS_Q.map(q => '<button type="button" class="chip" data-asq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' : '') +
-      ASIS.msgs.map(m => '<div class="asm ' + m.r + '">' + esc(m.t).replace(/\n/g, '<br>') + (m.r === 'a' && asisAct(m.a) ? '<div class="asact">' + asisAct(m.a) + '</div>' : '') + '</div>').join('') +
+      ASIS.msgs.map((m, i) => '<div class="asm ' + m.r + '">' + (m.img ? '<div class="asimg">' + m.img.map(u => '<img src="' + u + '" alt="">').join('') + '</div>' : '') + esc(m.t).replace(/\n/g, '<br>') + (m.r === 'a' && asisAct(m.a, m.q, i) ? '<div class="asact">' + asisAct(m.a, m.q, i) + '</div>' : '') + '</div>').join('') +
       (ASIS.busy ? '<div class="asm a"><span class="asdots"><i></i><i></i><i></i></span></div>' : '') +
       '<p class="small muted center" style="margin-top:6px">Asistente automático: puede equivocarse. El precio exacto, en tu presupuesto. No escribas datos personales.</p></div>' +
-      '<div class="asin"><input class="in" id="ast" placeholder="Escribe tu pregunta…" autocomplete="off" enterkeyhint="send"' + (ASIS.busy ? ' disabled' : '') + '><button class="btn" id="ass" aria-label="Enviar" style="width:52px;padding:0">➤</button></div>';
+      '<div class="asin"><button class="ib" id="asf" aria-label="Mandar fotos" style="flex:none">📷</button><input class="in" id="ast" placeholder="Escribe tu pregunta…" autocomplete="off" enterkeyhint="send"' + (ASIS.busy ? ' disabled' : '') + '><button class="btn" id="ass" aria-label="Enviar" style="width:52px;padding:0">➤</button></div>';
     setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 20);
     const t = $('#ast');
-    const send = async q => {
-      q = String(q || '').trim(); if (!q || ASIS.busy) return;
-      ASIS.msgs.push({ r: 'u', t: q }); ASIS.busy = true; draw();
-      try { const r = await api('pAsis', { sid: ASIS.sid, msgs: ASIS.msgs.slice(-10).map(m => ({ r: m.r, t: m.t })) }); ASIS.msgs.push({ r: 'a', t: r.texto, a: r.accion }); }
+    const send = async (q, fotos) => {
+      q = String(q || '').trim(); fotos = fotos || [];
+      if ((!q && !fotos.length) || ASIS.busy) return;
+      if (!q) q = 'Te mando ' + (fotos.length > 1 ? 'estas fotos' : 'esta foto') + ' de mi vehículo. ¿Qué limpieza me recomiendas?';
+      ASIS.msgs.push({ r: 'u', t: q, img: fotos.length ? fotos : undefined }); ASIS.busy = true; draw();
+      try { const r = await api('pAsis', { sid: ASIS.sid, fotos: fotos, msgs: ASIS.msgs.slice(-12).map(m => ({ r: m.r, t: m.t })) }); ASIS.msgs.push({ r: 'a', t: r.texto, a: r.accion, q: r.q || null }); }
       catch (e) { ASIS.msgs.push({ r: 'a', t: /load failed|failed to fetch|network/i.test(e.message || '') ? 'Se ha cortado la conexión. Vuelve a enviarme la pregunta, por favor.' : (e.message || 'No he podido contestar. Escríbenos por WhatsApp.'), a: 'whatsapp' }); }
-      ASIS.msgs = ASIS.msgs.slice(-40); LS.set('asis', ASIS.msgs); ASIS.busy = false; draw(); const tt = $('#ast'); if (tt) tt.focus();
+      ASIS.msgs = ASIS.msgs.slice(-40); LS.set('asis', ASIS.msgs.map(m => Object.assign({}, m, { img: undefined }))); ASIS.busy = false; draw(); const tt = $('#ast'); if (tt) tt.focus();
     };
     $('#ass').onclick = () => { const v = t.value; t.value = ''; send(v); };
     t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#ass').click(); } };
-    $$('[data-asq]').forEach(b => b.onclick = () => send(b.dataset.asq));
+    $$('[data-asq]').forEach(b => b.onclick = () => /fotos/.test(b.dataset.asq) ? $('#asf').click() : send(b.dataset.asq));
+    $$('[data-asqq]').forEach(b => b.onclick = () => { const m = ASIS.msgs[Number(b.dataset.asqq)]; if (!m || !m.q) return; S.q = Object.assign(defQ(), m.q); LS.set('q', S.q); go('presupuesto'); });
+    $('#asf').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.onchange = async () => { const fs = Array.from(inp.files || []).slice(0, 3); if (!fs.length) return; if ((inp.files || []).length > 3) toast('Te miro las 3 primeras fotos.'); const urls = []; for (const f of fs) { try { urls.push(await compress(f, 1100, 0.8)); } catch (e) {} } const v = t.value; t.value = ''; send(v, urls); }; inp.click(); };
     $$('[data-asm]').forEach(b => b.onclick = e => { e.preventDefault(); history.replaceState(null, '', location.pathname + '#area'); viewArea(b.dataset.asm); });
     const c = $('#asclr'); if (c) c.onclick = () => { ASIS.msgs = []; LS.set('asis', []); draw(); };
   };
