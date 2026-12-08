@@ -47,7 +47,7 @@ async function api(action, data) {
 }
 function toast(m, err) { const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
 function setSession(r) { S.preview = false; S.token = r.token; S.cuenta = r.cuenta; LS.set('token', r.token); LS.set('cuenta', r.cuenta); }
-function logout(silent) { S.me = null; S.token = ''; S.cuenta = null; LS.del('token'); LS.del('cuenta'); if (!silent) go(''); }
+function logout(silent) { S.me = null; S.cx = null; S.token = ''; S.cuenta = null; LS.del('token'); LS.del('cuenta'); if (!silent) go(''); }
 function go(h) { if (location.hash === '#' + h || (!h && !location.hash)) route(); else location.hash = h; }
 function top(title, sub, back) { return '<div class="top">' + (back != null ? '<a class="ib" href="#' + back + '" aria-label="Volver">‹</a>' : '<img src="' + LOGO + '" alt="Efecto Mariposa">') + '<div class="tt"><small>' + esc(sub || '') + '</small><b>' + esc(title) + '</b></div>' + (S.token && back == null ? '<a class="ib" href="#area" aria-label="Mi área">👤</a>' : '') + '</div>'; }
 function busy(btn, on, txt) { if (!btn) return; if (on) { btn._t = btn.innerHTML; btn.disabled = true; btn.innerHTML = txt || 'Un momento…'; } else { btn.disabled = false; btn.innerHTML = btn._t; } }
@@ -129,6 +129,23 @@ function selOf(q) {
   return { tipo: 'auto', v: q.v, a: q.a, st: q.st, s: q.s, ex: q.ex, seat: q.s === 2 ? 0 : q.seat, bed: q.bed, xt: q.xt.map(k => ({ 49: 'oz', 59: 'pl', 39: 'fr' }[k] || k)).filter(k => !(q.s === 2 && k === 'oz')), w: q.w, rec: q.w === 2 && q.rec, sm: q.sm, ck: q.ck };
 }
 
+/* ---------------- v4.12 · PDF al momento y área más viva ---------------- */
+async function dlPdf(action, data) {
+  toast('Preparando tu PDF…');
+  try { const x = await api(action, data); const a = document.createElement('a'); a.href = x.data; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); toast('PDF descargado'); }
+  catch (e) { toast(/desconocida/i.test(e.message) ? 'El PDF estará disponible muy pronto.' : e.message, true); }
+}
+async function cExtraLoad() {
+  let x; try { x = S.cx || (S.cx = await api('cExtra', {})); } catch (e) { return; }
+  const b = $('#cxa'); if (!b) return;
+  let h = '';
+  if (x.toca) h += '<a class="promo" href="#nuevo" style="text-decoration:none;display:block;background:linear-gradient(135deg,#102d48,#1d4a6e)"><h3>' + (x.toca.dias <= 0 ? '¡Ya le toca una limpieza!' : 'Te toca limpieza en unos ' + x.toca.dias + ' días') + '</h3><p style="color:#fff;opacity:.9">Tu última fue el ' + new Date(x.toca.ultima + 'T12:00:00Z').toLocaleDateString('es-ES') + '. Pide ahora y elige el día que mejor te venga.</p><span class="btn sm ghost">Pedir presupuesto ›</span></a>';
+  if (x.ad) h += '<div class="card adw"><b style="color:var(--navy)">Así quedó tu ' + esc((x.ad.vehiculo || 'vehículo').split(' · ')[0].toLowerCase()) + '</b><div class="small muted">' + esc(x.ad.tipo) + ' · ' + new Date(x.ad.fecha + 'T12:00:00Z').toLocaleDateString('es-ES') + '</div>' +
+    '<div class="ad" id="adc"><img src="' + x.ad.despues + '" alt="Después"><div class="adb" id="adb"><img src="' + x.ad.antes + '" alt="Antes"></div><span class="adl">Antes</span><span class="adr">Después</span><i class="adh" id="adh"></i></div><input type="range" min="0" max="100" value="50" id="adr" aria-label="Comparar antes y después" class="adrng"></div>';
+  b.innerHTML = h;
+  const r = $('#adr'); if (r) { const f = () => { $('#adb img').style.width = $('#adc').offsetWidth + 'px'; $('#adb').style.width = r.value + '%'; $('#adh').style.left = r.value + '%'; }; r.oninput = f; f(); }
+}
+
 /* ---------------- Inicio ---------------- */
 function viewHome() {
   APP.innerHTML = '<div class="hero"><div class="lg"><img src="' + LOGO + '" alt="Efecto Mariposa"></div><h1>Tu área de cliente</h1><p>Presupuesto al momento, seguimiento de tu vehículo y tus documentos siempre a mano.</p></div>' +
@@ -184,8 +201,9 @@ function viewQuote() {
     const dtxt = C.brisa ? 'Oferta especial de Brisa −' + C.brisa + ' % (enviándolo hoy)' : C.conCuenta ? 'Con tu cuenta (−10 % en el 1.er servicio)' : C.pct === 10 ? 'Bienvenida: −10 % en tu primer servicio' : C.pct === 5 ? 'Vehículos en San Martín de la Vega −5 %' : 'Desde 150 €: −10 % al crear tu cuenta';
     const damt = C.conCuenta ? eur(C.conCuenta) : C.pct ? '−' + eur(C.desc) : '';
     APP.innerHTML = top('Tu presupuesto en 1 minuto', 'Paso 1 de 3 · sin cuenta', '') + '<div class="pad">' + h + '</div>' +
-      '<div class="bar"><div class="in2"><div class="dsc' + (C.pct || C.conCuenta ? ' on' : '') + '"><span>' + esc(dtxt) + '</span><b>' + damt + '</b></div><div class="row"><div class="tot"><small>Total IVA incluido</small><b>' + eur(C.bruto - C.desc) + '</b></div><a class="btn" href="#datos">Continuar</a></div><div class="small muted" style="font-size:10.5px;margin-top:3px">Lo revisamos con tus fotos y te llamamos si algo no cuadra.</div></div></div>';
+      '<div class="bar"><div class="in2"><div class="dsc' + (C.pct || C.conCuenta ? ' on' : '') + '"><span>' + esc(dtxt) + '</span><b>' + damt + '</b></div><div class="row"><div class="tot"><small>Total IVA incluido</small><b>' + eur(C.bruto - C.desc) + '</b></div><a class="btn" href="#datos">Continuar</a></div><div class="small muted" style="font-size:10.5px;margin-top:3px">Lo revisamos con tus fotos y te llamamos si algo no cuadra. <button type="button" class="pdfl" id="qpdf">Descargar en PDF</button></div></div></div>';
     $$('[data-tipo]').forEach(b => b.onclick = () => { q.tipo = b.dataset.tipo; save(); });
+    $('#qpdf').onclick = () => dlPdf('pQuotePdf', { sel: selOf(q), device: device });
     $$('[data-k]').forEach(b => b.onclick = () => {
       const k = b.dataset.k, val = JSON.parse(b.dataset.val);
       if (k === 'xt' || k === 'cx') { const a = q[k], i = a.indexOf(val); if (i >= 0) a.splice(i, 1); else a.push(val); if (k === 'cx' && val === 'tap') q.seats = 0; }
@@ -292,7 +310,7 @@ async function viewSol(t) {
   let h = '<div class="card"><div class="stage" style="border:0;padding:0 0 6px">' + veh(VK(s.vehiculo + ' ' + s.resumen) || 'autocaravana', 'big') + '</div><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b style="color:var(--navy)">' + esc(s.resumen) + '</b><div class="small muted">' + esc(s.vehiculo) + (s.matricula ? ' · ' + esc(s.matricula) : '') + ' · ' + esc(s.lugar) + '</div></div><span class="st ' + chipCls + '">' + esc(s.estado) + '</span></div>' +
     (closed ? '' : '<div class="steps" style="margin-top:10px">' + STP.map((x, i) => '<div class="s ' + (i < idx || s.estado === 'Hecha' ? 'done' : i === idx ? 'now' : '') + '"><span class="k">' + (i < idx || s.estado === 'Hecha' ? '✓' : i + 1) + '</span><div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div></div>').join('') + '</div>') + '</div>';
   h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="color:var(--navy)">' + (esBono ? 'Tu visita con bono' : s.revisado ? 'Presupuesto revisado' : 'Presupuesto calculado') + '</b><span class="small muted">' + esc(s.numero) + '</span></div><div class="lines">' + lines + '</div>' +
-    '<p class="small muted" style="margin-top:8px">' + (esBono ? (s.total ? 'El importe es la parte del bono que se paga en esta visita.' : 'Esta visita ya está pagada con tu bono.') : s.revisado ? 'Revisado por Enrique. El descuento no se acumula con otras ofertas.' : 'Pendiente de revisión: lo confirmamos al ver tus fotos.') + '</p></div>';
+    '<p class="small muted" style="margin-top:8px">' + (esBono ? (s.total ? 'El importe es la parte del bono que se paga en esta visita.' : 'Esta visita ya está pagada con tu bono.') : s.revisado ? 'Revisado por Enrique. El descuento no se acumula con otras ofertas.' : 'Pendiente de revisión: lo confirmamos al ver tus fotos.') + '</p>' + (esBono ? '' : '<button class="btn sm ghost" id="spdf" style="margin-top:8px">' + ico('down', 15) + ' Descargar presupuesto en PDF</button>') + '</div>';
   if (!s.cuenta && s.bienvenida > 0 && !closed) h += '<div class="promo"><div class="badge">−10 %</div><h3>Crea tu cuenta y ahorra ' + eur(s.bienvenida) + '</h3><p>Ya tenemos tus datos: solo elige una contraseña. −10 % en tu primer servicio desde 150 €. No acumulable con otras ofertas.</p><input class="in" id="pw" type="password" autocomplete="new-password" placeholder="Contraseña (mín. 8 caracteres)"><label class="ck" style="color:#c9d6dc;margin-top:8px"><input type="checkbox" id="of"> <span>Quiero ofertas exclusivas por correo</span></label><button class="btn" id="reg" style="margin-top:8px">Crear mi cuenta</button></div>';
   if (s.estado === 'Presupuesto revisado') h += '<div class="card"><b style="color:var(--navy)">¿Te parece bien? Acéptalo y propón día</b><div class="grid2" style="margin-top:8px"><label class="f">Día<input class="in" type="date" id="dia" min="' + tomorrow() + '"></label><label class="f">Franja<select class="in" id="fr"><option>Mañana</option><option>Tarde</option><option>Me da igual</option></select></label></div><button class="btn" id="acc" style="margin-top:10px">Aceptar presupuesto</button></div>';
   if (s.estado === 'Aceptada') h += '<p class="note">Has propuesto el <b>' + fday(s.propuesto) + '</b>. Te confirmamos el día muy pronto.</p>';
@@ -305,6 +323,7 @@ async function viewSol(t) {
   APP.innerHTML = top('Mi solicitud ' + s.numero, 'Hola, ' + s.nombre.split(' ')[0], S.token ? 'area' : '') + '<div class="pad">' + h + '</div>';
   const ch = $('#chat'); if (ch) ch.scrollTop = ch.scrollHeight;
   $$('[data-ph]').forEach(async el => { try { const r = await api('pPhotoGet', { t: t, id: el.dataset.ph }); if (r.data) { const i = document.createElement('img'); i.src = r.data; el.appendChild(i); } } catch (e) {} });
+  if ($('#spdf')) $('#spdf').onclick = () => dlPdf('pSolPdf', { t: t });
   if ($('#reg')) $('#reg').onclick = async () => { const b = $('#reg'); busy(b, true); try { setSession(await api('pRegister', { t: t, password: $('#pw').value, ofertas: $('#of').checked, device: device, origen: ORIGEN })); toast('¡Cuenta creada! Descuento aplicado.'); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } };
   if ($('#acc')) $('#acc').onclick = async () => { const dia = $('#dia').value; if (!dia) return toast('Elige un día.', true); const b = $('#acc'); busy(b, true); try { await api('pAccept', { t: t, dia: dia, franja: $('#fr').value }); toast('¡Aceptado! Te confirmamos el día.'); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } };
   if ($('#snd')) { const send = async () => { const v = $('#txt').value.trim(); if (!v) return; const b = $('#snd'); busy(b, true, '…'); try { await api('pMsg', { t: t, texto: v }); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } }; $('#snd').onclick = send; $('#txt').onkeydown = e => { if (e.key === 'Enter') send(); }; }
@@ -428,6 +447,7 @@ async function viewArea(tab, cached) {
     } else {
       h = hero('¿Qué necesita hoy tu vehículo?', VK(misV[0] && misV[0].tipo) || 'autocaravana', '<span style="color:#c9d6dc;font-weight:500">Precio al momento, sin compromiso.</span>', '#nuevo', 'Pedir presupuesto');
     }
+    h += '<div id="cxa"></div>';
     h += act.slice(1).map(x => vrow(VK(x.vehiculo + ' ' + x.tipo), x.matricula + ' · ' + x.tipo, 'En curso: ' + x.etapa, '', x.link)).join('');
     h += pend.map(x => '<a class="pq" href="#s=' + esc(x.t) + '"><span class="vth">' + veh(VK(x.vehiculo + ' ' + x.resumen)) + '</span><div class="g"><small>PRESUPUESTO LISTO</small><b>' + esc(x.resumen) + '</b></div><div class="r"><b>' + (x.total ? eur(x.total) : '') + '</b><span>Revisar ›</span></div></a>').join('');
     h += me.monedero.filter(m => m.tipo === 'bono' && (m.estado === 'Activo' || m.estado === 'Pendiente de pago')).map(m => {
@@ -515,7 +535,7 @@ async function viewArea(tab, cached) {
   $$('[data-gotab]').forEach(a => a.onclick = e => { e.preventDefault(); window.scrollTo(0, 0); viewArea(a.dataset.gotab, true); });
   $$('[data-docf]').forEach(b => b.onclick = () => { DOCF = b.dataset.docf; viewArea('docs', true); });
   if ($('#tobcalc')) $('#tobcalc').onclick = () => $('#bcalc').scrollIntoView({ behavior: 'smooth' });
-  bindTiles();
+  bindTiles(); if ($('#cxa')) cExtraLoad();
   if (tab === 'colab') colabPanel($('#bizb'));
   $$('[data-file]').forEach(el => el.onclick = async () => { toast('Preparando el PDF…'); try { const x = await api('cFile', { kind: el.dataset.file, id: el.dataset.id }); const a = document.createElement('a'); a.href = x.data; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast(e.message, true); } });
   const redraw = () => { const y = window.scrollY; viewArea('monedero', true).then(() => window.scrollTo(0, y)); };

@@ -458,3 +458,13 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .dxa{align-self:stretch;background:#fff;border:2px solid var(--gold);border-radius:14px;padding:10px 12px;margin-left:12px}
 .dxa b{font-size:13px;color:var(--warn);text-transform:uppercase;letter-spacing:.4px}
 #dxmic.rec{background:var(--bad);color:#fff;border-color:var(--bad);animation:axd 1s infinite}
+/* v4.12 · panel, conexiones, empresa, marketing */
+.sem{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none;margin-top:4px;box-shadow:0 0 0 3px rgba(0,0,0,.04)}
+.sem.ok{background:#1f9d62}.sem.warn{background:#e0a21b}.sem.bad{background:#d64545}
+.sem-li{display:flex;gap:10px;align-items:flex-start}
+.dpn{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.dpn div{background:#f4f7f9;border-radius:10px;padding:8px 6px;text-align:center}
+.dpn b{display:block;font-size:20px;color:var(--navy)}.dpn span{font-size:11px;color:var(--muted);line-height:1.2;display:block}
+.brinf{display:flex;gap:10px;align-items:center;width:100%;margin-top:10px;cursor:pointer;border:1px solid #ecd9a8;background:linear-gradient(135deg,#fffaf0,#fff);font:inherit;color:inherit}
+.mki .photos .ph{aspect-ratio:1/1}
+@media (max-width:420px){.dpn{grid-template-columns:repeat(2,1fr)}}
