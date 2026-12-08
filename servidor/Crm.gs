@@ -222,7 +222,7 @@ function crmSync_(d, u) {
     presupuestos: read_('Presupuestos').filter(p => String(p.fecha) >= from),
     contabilidad: read_('Contabilidad').filter(m => String(m.fecha).slice(0, 10) >= from),
     objetivos: objetivos_(),
-    emisor: emisor_(), ia: !!props_().getProperty('IA_KEY'), iaErr: props_().getProperty('IA_ERR') || '', asisNombre: asisNombre_(), iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
+    emisor: emisor_(), ia: !!props_().getProperty('IA_KEY'), iaErr: props_().getProperty('IA_ERR') || '', asisNombre: asisNombre_(), asisExtra: props_().getProperty('ASIS_EXTRA') || '', iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
     fases: FASES, categorias: CAT_CONT, canales: CANALES, vehiculos: VEHICULOS,
     hoy: day_()
   };
@@ -767,6 +767,7 @@ function crmSettings_(d, u) {
     props_().setProperty('EMISOR', JSON.stringify(e));
   }
   if (d.iaKey !== undefined) { const k = String(d.iaKey || '').trim(); if (k) props_().setProperty('IA_KEY', k); else props_().deleteProperty('IA_KEY'); }
+  if (d.asisExtra !== undefined) { const x = String(d.asisExtra || '').replace(/\r/g, '').slice(0, 4000).trim(); if (x) props_().setProperty('ASIS_EXTRA', x); else props_().deleteProperty('ASIS_EXTRA'); }
   if (d.asisNombre !== undefined) { const nm = clean_(d.asisNombre, 20); if (nm) props_().setProperty('ASIS_NOMBRE', nm); else props_().deleteProperty('ASIS_NOMBRE'); }
   if (d.iaModelo !== undefined) { const m = String(d.iaModelo || '').trim().replace(/[^\w.\-]/g, ''); if (m) props_().setProperty('IA_MODELO', m); else props_().deleteProperty('IA_MODELO'); }
   let prueba;

@@ -670,7 +670,8 @@ async function viewAsis() {
       if ((!q && !fotos.length) || ASIS.busy) return;
       if (!q) q = 'Te mando ' + (fotos.length > 1 ? 'estas fotos' : 'esta foto') + ' de mi vehículo. ¿Qué limpieza me recomiendas?';
       ASIS.msgs.push({ r: 'u', t: q, img: fotos.length ? fotos : undefined }); ASIS.busy = true; draw();
-      try { const r = await api('pAsis', { sid: ASIS.sid, fotos: fotos, msgs: ASIS.msgs.slice(-12).map(m => ({ r: m.r, t: m.t })) }); ASIS.msgs.push({ r: 'a', t: r.texto, a: r.accion, q: r.q || null }); }
+      const body = { sid: ASIS.sid, fotos: fotos, msgs: ASIS.msgs.slice(-12).map(m => ({ r: m.r, t: m.t })) };
+      try { let r; try { r = await api('pAsis', body); } catch (e1) { if (!/load failed|failed to fetch|network/i.test(e1.message || '')) throw e1; await new Promise(z => setTimeout(z, 1500)); r = await api('pAsis', body); } ASIS.msgs.push({ r: 'a', t: r.texto, a: r.accion, q: r.q || null }); }
       catch (e) { ASIS.msgs.push({ r: 'a', t: /load failed|failed to fetch|network/i.test(e.message || '') ? 'Se ha cortado la conexión. Vuelve a enviarme la pregunta, por favor.' : (e.message || 'No he podido contestar. Escríbenos por WhatsApp.'), a: 'whatsapp' }); }
       ASIS.msgs = ASIS.msgs.slice(-40); LS.set('asis', ASIS.msgs.map(m => Object.assign({}, m, { img: undefined }))); ASIS.busy = false; draw(); const tt = $('#ast'); if (tt) tt.focus();
     };
