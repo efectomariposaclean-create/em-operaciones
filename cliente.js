@@ -612,8 +612,9 @@ async function viewArea(tab, cached) {
     me.facturas.forEach(f => items.push({ d: f.fecha, k: VK(f.concepto), kind: 'f', t: 'Factura', num: f.numero, sub: f.concepto || 'Factura', amt: eur(f.total), st: f.estado, ok: /Pagad|Cobrad/.test(f.estado), file: 'factura', id: f.id }));
     me.servicios.filter(x => x.albaran).forEach(x => items.push({ d: x.cerrado, k: VK(x.vehiculo + ' ' + x.tipo), kind: 'a', t: 'Albarán', num: x.albaran, sub: x.matricula + ' · ' + x.tipo, amt: '', st: 'Firmado', ok: true, file: 'albaran', id: x.id }));
     me.solicitudes.filter(x => !x.bono && !/^Bono /.test(x.resumen || '')).forEach(x => items.push({ d: x.fecha, k: VK(x.vehiculo + ' ' + x.resumen), kind: 'p', t: 'Presupuesto', num: x.numero, sub: x.resumen, amt: x.total ? eur(x.total) : '', st: x.estado, ok: x.estado === 'Hecha' || x.estado === 'Programada', href: '#s=' + x.t }));
+    (me.documentos || []).forEach(x => items.push({ d: x.fecha, k: 'autocaravana', kind: 'c', t: 'Documento', num: '', sub: x.nombre, amt: '', st: x.carpeta === 'Contratos y documentos' ? 'Certificado / contrato' : x.carpeta, ok: true, file: 'doc', id: x.id }));
     items.sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
-    const F = { todo: 'Todos', f: 'Facturas', a: 'Albaranes', p: 'Presupuestos' };
+    const F = { todo: 'Todos', f: 'Facturas', a: 'Albaranes', p: 'Presupuestos', c: 'Certificados y contratos' };
     const vis = items.filter(x => DOCF === 'todo' || x.kind === DOCF);
     const lastA = items.find(x => x.kind === 'a');
     h = (lastA ? '<section class="dhero"><div class="g"><small>ÚLTIMO ALBARÁN FIRMADO</small><b>' + esc(lastA.sub) + '</b><span>' + esc(fd(lastA.d)) + ' · Nº ' + esc(lastA.num) + '</span><button class="btn sm" data-file="albaran" data-id="' + esc(lastA.id) + '">Descargar albarán</button></div>' + veh(lastA.k || 'autocaravana', 'md') + '</section>' : '') +
@@ -625,7 +626,7 @@ async function viewArea(tab, cached) {
       const right = (x.amt ? '<b>' + esc(x.amt) + '</b>' : '') + (x.file ? '<span class="dl" aria-label="Descargar PDF">' + ico('down', 17) + '</span>' : '<span class="small" style="color:var(--green);font-weight:700">Ver ›</span>');
       return head + '<' + (x.href ? 'a href="' + esc(x.href) + '"' : 'div') + ' class="vrow"' + (x.file ? ' data-file="' + x.file + '" data-id="' + esc(x.id) + '"' : '') + '><span class="vth ' + x.kind + '">' + veh(x.k || 'autocaravana') + '</span><div class="g"><div><span class="kd ' + x.kind + '">' + x.t.toUpperCase() + '</span> <span class="small muted" style="display:inline">' + esc(x.num || '') + '</span></div><b>' + esc(x.sub) + '</b><span>' + esc(fd(x.d)) + ' · ' + esc(x.st || '') + '</span></div><div class="r">' + right + '</div></' + (x.href ? 'a' : 'div') + '>';
     }).join('') : '<div class="card center"><p class="small muted">' + (items.length ? 'No hay documentos de este tipo.' : 'Aquí tendrás tus facturas, los albaranes firmados y tus presupuestos.') + '</p></div>';
-    h += '<p class="small muted center">Las fotos de cada servicio se guardan 30 días. El servicio, el albarán y la factura quedan siempre aquí.</p>';
+    h += '<p class="small muted center">Las fotos de cada servicio se guardan 30 días. Tus facturas (también las antiguas), albaranes, certificados y contratos quedan siempre aquí.</p>';
   } else if (tab === 'monedero') {
     const bonos = me.monedero.filter(m => m.tipo === 'bono'), gifts = me.monedero.filter(m => m.tipo === 'regalo');
     const pi = me.pago;

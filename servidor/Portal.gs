@@ -851,7 +851,7 @@ function cMe_(d, u, req) {
   const sols = read_('Solicitudes').filter(s => s.cuenta === a.id || s.email === a.email).sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)));
   const servs = cid ? read_('Servicios').filter(s => s.cliente === cid && !s.archivado).sort((x, y) => String(y.creado).localeCompare(String(x.creado))).slice(0, 60) : [];
   const inc = cid ? read_('Incidencias').filter(i => i.visible !== false) : [];
-  const facturas = cid ? read_('Facturas').filter(f => f.cliente === cid && f.archivo && f.estado !== 'Anulada').sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))) : [];
+  const facturas = cid ? read_('Facturas').filter(f => f.cliente === cid && f.estado !== 'Anulada' && f.numero).sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))) : [];
   const wallet = read_('Monedero').filter(m => m.activo !== false && ((cid && m.cliente === cid) || m.cuenta === a.id || (m.usuario && m.usuario === a.email)));
   return {
     cuenta: accOut_(a),
@@ -864,7 +864,8 @@ function cMe_(d, u, req) {
     vehiculos: read_('Vehiculos').filter(v => v.activo !== false && (v.cuenta === a.id || (cid && v.cliente === cid))).map(vehOut_),
     monedero: wallet.map(walletOut_),
     pago: wallet.some(m => m.tipo === 'bono' && m.estado === 'Pendiente de pago') ? pagoInfo_() : null,
-    ofertas: ofertasActivas_()
+    ofertas: ofertasActivas_(),
+    documentos: cid && typeof cDocsLista_ === 'function' ? cDocsLista_(cid) : []
   };
 }
 function pdfOut_(name, blob) { return { name: name, data: 'data:application/pdf;base64,' + Utilities.base64Encode(blob.getBytes()) }; }
@@ -881,9 +882,16 @@ function cFile_(d, u, req) {
   const a = csession_(req), cid = accClient_(a);
   if (!cid) fail_('Documento no encontrado.');
   if (d.kind === 'factura') {
-    const f = read_('Facturas').find(x => x.id === d.id && x.cliente === cid && x.archivo);
+    const f = read_('Facturas').find(x => x.id === d.id && x.cliente === cid && x.estado !== 'Anulada');
     if (!f) fail_('Factura no encontrada.');
-    return pdfOut_('Factura ' + f.numero + '.pdf', DriveApp.getFileById(f.archivo).getBlob());
+    let blob = null; if (f.archivo) try { blob = DriveApp.getFileById(f.archivo).getBlob(); } catch (e) {}
+    if (!blob && !f.datos) { const c = clientById_(read_('Clientes'), cid) || {}; f.datos = { nombre: c.nombre || '', nif: c.nif || '', direccion: c.direccion || '' }; }
+    return pdfOut_('Factura ' + f.numero + '.pdf', blob || invoicePdf_(f));
+  }
+  if (d.kind === 'doc') {
+    const x = cDocsLista_(cid).find(y => y.id === d.id);
+    if (!x) fail_('Documento no encontrado.');
+    return pdfOut_(x.nombre + '.pdf', DriveApp.getFileById(x.id).getBlob());
   }
   const s = read_('Servicios').find(x => x.id === d.id && x.cliente === cid && x.recibo);
   if (!s) fail_('Albarán no encontrado.');
@@ -1426,6 +1434,7 @@ function tareasPortal() {
   try { avisoContable_(); } catch (e) {}
   try { if (typeof tareasMejoras_ === 'function') tareasMejoras_(); } catch (e) { console.error(e); }
   try { if (typeof tareasReservas_ === 'function') tareasReservas_(); } catch (e) { console.error(e); }
+  try { if (typeof tareasComercial_ === 'function') tareasComercial_(); } catch (e) { console.error(e); }
   const now = Date.now();
   const sols = read_('Solicitudes'), con = {};
   sols.forEach(s => { if (s.cuenta) con[s.cuenta] = 1; if (s.email) con[s.email] = 1; });

@@ -233,4 +233,89 @@ function comMigrate2_() {
   } catch (e) { console.error('comMigrate2_', e); }
 }
 
-var EM_FIN = '4.17.0';
+
+/* ================================================================== */
+/* v4.18 · Carpetas antiguas, ritmo por cliente, recordatorios         */
+/* manuales y documentos de siempre en el área de clientes             */
+/* ================================================================== */
+/** Copia los archivos de la carpeta antigua de Drive (mismo nombre) a la nueva: PDF → Contratos y documentos, imágenes → Publicidad y fotos. */
+function cliMigrar_(d, u) {
+  admin_(u);
+  if (d.todos) {
+    const t0 = Date.now(), out = { clientes: 0, copiados: 0, pendientes: 0 };
+    const L = read_('Clientes').filter(c => c.activo !== false && !(c.crm && c.crm.migrado));
+    for (const c of L) { if (Date.now() - t0 > 240000) { out.pendientes++; continue; } const r = cliMigrarUno_(c); out.clientes++; out.copiados += r.copiados; }
+    return out;
+  }
+  const c = read_('Clientes').find(x => x.id === d.id); if (!c) fail_('Cliente no encontrado.');
+  return cliMigrarUno_(c);
+}
+function cliMigrarUno_(c) {
+  const nueva = locked_(() => clientFolder_(c.id)), nid = nueva.getId();
+  const dest = { pdf: folderNamed_(nueva, 'Contratos y documentos'), img: folderNamed_(nueva, 'Publicidad y fotos') };
+  const ya = {}; [dest.pdf, dest.img].forEach(f => { const it = f.getFiles(); while (it.hasNext()) ya[it.next().getName()] = 1; });
+  const viejas = [], vistos = {};
+  const add = it => { while (it.hasNext() && viejas.length < 6) { const f = it.next(); const id = f.getId(); if (id === nid || vistos[id]) continue; vistos[id] = 1; viejas.push(f); } };
+  try { add(DriveApp.getFoldersByName(c.nombre)); } catch (e) {}
+  try { const q = String(c.nombre).replace(/'/g, "\\'"); add(DriveApp.searchFolders("title contains '" + q + "' and trashed = false")); } catch (e) {}
+  let copiados = 0, n = 0;
+  const walk = (fol, depth) => {
+    const it = fol.getFiles();
+    while (it.hasNext() && n < 300) {
+      const f = it.next(); n++;
+      const mt = String(f.getMimeType()), name = f.getName();
+      if (ya[name]) continue;
+      const to = /^image\//.test(mt) ? dest.img : /pdf/.test(mt) ? dest.pdf : /google-apps\.(folder|shortcut)/.test(mt) ? null : dest.pdf;
+      if (!to) continue;
+      try { f.makeCopy(name, to); ya[name] = 1; copiados++; } catch (e) { console.error(e); }
+    }
+    if (depth < 2) { const sf = fol.getFolders(); while (sf.hasNext()) { const x = sf.next(); if (x.getId() !== nid) walk(x, depth + 1); } }
+  };
+  viejas.forEach(f => walk(f, 0));
+  c.crm = c.crm || {}; c.crm.migrado = iso_(); update_('Clientes', c);
+  return { copiados: copiados, carpetas: viejas.length, url: nueva.getUrl() };
+}
+/** Ritmo propio de cada cliente: cada cuántos días le toca el próximo servicio (0 = automático según lo que contrató). */
+function cadenciaAuto_(tipo) { const t = String(tipo || ''); return /integral|complet|ozono|tapicer/i.test(t) ? 180 : /interior|manten/i.test(t) ? 75 : /exterior|lavado/i.test(t) ? 90 : 120; }
+function proximoRecomendado_(cl, servs) {
+  const L = (servs || read_('Servicios')).filter(s => s.cliente === cl.id && s.cerrado).sort((a, b) => String(b.cerrado).localeCompare(String(a.cerrado)));
+  const ult = L[0], base = ult ? day_(ult.cerrado) : dayN_(cl.ultimo);
+  if (!base) return null;
+  const dias = Number((cl.crm || {}).cadencia) || cadenciaAuto_(ult && ult.tipo);
+  return { fecha: shift_(base, dias), dias: dias, tipo: ult ? ult.tipo : '', auto: !Number((cl.crm || {}).cadencia) };
+}
+function cliCadencia_(d, u) {
+  admin_(u);
+  return locked_(() => {
+    const cl = read_('Clientes').find(x => x.id === d.id); if (!cl) fail_('Cliente no encontrado.');
+    cl.crm = cl.crm || {}; cl.crm.cadencia = Math.max(0, Math.min(730, Number(d.dias) || 0));
+    update_('Clientes', cl);
+    return { cadencia: cl.crm.cadencia, recomendado: proximoRecomendado_(cl) };
+  });
+}
+/** Cada día: a los particulares que les toca, se les pone «Recordar mantenimiento» como próxima acción (sin enviar nada: lo revisa y envía el comercial). */
+function tareasComercial_() {
+  const hoy = day_(), servs = read_('Servicios');
+  read_('Clientes').filter(c => c.activo !== false && c.tipo !== 'empresa' && !(c.crm && c.crm.proxFecha)).forEach(c => {
+    const r = proximoRecomendado_(c, servs); if (!r || r.fecha > shift_(hoy, 3)) return;
+    if (r.fecha < shift_(hoy, -60)) return;   // muy pasado: lo verás en Clientes › sin contacto
+    c.crm = c.crm || {}; c.crm.proxAccion = 'Recordar mantenimiento' + (r.tipo ? ' (último: ' + r.tipo + ')' : ''); c.crm.proxFecha = r.fecha < hoy ? hoy : r.fecha;
+    update_('Clientes', c);
+  });
+}
+/** Área de clientes: documentos de su carpeta (contratos, certificados…) — solo PDF, ligeros y para siempre. */
+function cDocsLista_(cid) {
+  const key = 'cdocs:' + cid, cc = CacheService.getScriptCache().get(key);
+  if (cc) return JSON.parse(cc);
+  let L = [];
+  try {
+    const f = locked_(() => clientFolder_(cid));
+    ['Contratos y documentos', 'Propuestas', 'Reuniones'].forEach(n => { const it = folderNamed_(f, n).getFiles(); while (it.hasNext() && L.length < 80) { const x = it.next(); if (/pdf/.test(String(x.getMimeType()))) L.push({ id: x.getId(), nombre: x.getName().replace(/\.pdf$/i, ''), fecha: x.getLastUpdated().toISOString().slice(0, 10), carpeta: n }); } });
+  } catch (e) { console.error(e); }
+  L.sort((a, b) => b.fecha.localeCompare(a.fecha));
+  try { CacheService.getScriptCache().put(key, JSON.stringify(L), 600); } catch (e) {}
+  return L;
+}
+Object.assign(PORTAL_ACTIONS, { cliMigrar: cliMigrar_, cliCadencia: cliCadencia_ });
+
+var EM_FIN = '4.18.0';

@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.17.0';
+const VERSION = '4.18.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -4988,6 +4988,90 @@ api = async function (action, data, t) {
     else if (r._existia) toast('Ya existía esa ficha: la abro' + (r.reactivado ? ' y la he reactivado' : ''));
   }
   return r;
+};
+
+/* ================================================================== */
+/* v4.18 · Ficha de cliente con el recuadro de Comercial, ritmo propio, */
+/* mensajes que propone la app (los envías tú) y carpetas antiguas     */
+/* ================================================================== */
+const SRV418 = () => verGE(srvVer(), [4, 18, 0].join('.'));
+const cadAuto = t => /integral|complet|ozono|tapicer/i.test(t || '') ? 180 : /interior|manten/i.test(t || '') ? 75 : /exterior|lavado/i.test(t || '') ? 90 : 120;
+function recomendado(cl) {
+  const L = (D.services ? D.services() : []).filter(s => s.cliente === cl.id && s.cerrado).sort((a, b) => String(b.cerrado).localeCompare(String(a.cerrado)));
+  const ult = L[0], base = ult ? madridDay(ult.cerrado) : dayOf(cl.ultimo); if (!base) return null;
+  const cad = Number((cl.crm || {}).cadencia) || 0, dias = cad || cadAuto(ult && ult.tipo);
+  return { fecha: shiftDay(base, dias), dias: dias, auto: !cad, tipo: ult ? ult.tipo : '', base: base };
+}
+function bonoDe(cl) {
+  const W = (S.wallet && S.wallet.items) || [];
+  const b = W.find(m => m.tipo === 'bono' && m.cliente === cl.id && m.activo !== false && Number(m.usadas) < Number(m.visitas));
+  if (!b) return null;
+  const meses = b.caduca ? Math.max(0, Math.round((Date.parse(String(b.caduca).slice(0, 10)) - Date.now()) / (30 * 864e5))) : null;
+  return { quedan: Number(b.visitas) - Number(b.usadas), meses: meses };
+}
+function plantillasCli(cl) {
+  const n = String(cl.contacto || cl.nombre).split(' ')[0], b = bonoDe(cl), firma = '\n\nEnrique · Efecto Mariposa Clean & Care 🦋';
+  const T = [['mant', '🔧 Mantenimiento', 'Hola ' + n + ', soy Enrique de Efecto Mariposa. ¿Qué tal va tu autocaravana? Por lo que hicimos la última vez, ya le tocaría un repaso para mantenerla como nueva. ¿Te busco un hueco estos días?' + firma],
+    ['vac', '🏖️ Antes de vacaciones', 'Hola ' + n + ', ¿tienes viaje a la vista? Programa tu limpieza antes de salir y la tendrás lista para disfrutar. Tengo huecos las próximas semanas: dime qué día te viene bien.' + firma]];
+  if (b) T.unshift(['bono', '🎟️ Bono', 'Hola ' + n + ', te recuerdo que en tu bono te quedan ' + b.quedan + ' limpieza' + (b.quedan > 1 ? 's' : '') + (b.meses != null ? ' y ' + b.meses + ' mes' + (b.meses === 1 ? '' : 'es') + ' para usarlas' : '') + '. ¿Te reservo la siguiente?' + firma]);
+  return T;
+}
+function mensajeSheet(cl) {
+  const T = plantillasCli(cl), tel = String(cl.telefono || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'), mail = String(cl.email || '').split(/[\s,;]+/)[0];
+  sheet('Mensaje para ' + cl.nombre, '<p class="small muted" style="margin-top:0">La app lo propone; tú lo revisas y lo envías. No se manda nada solo.</p><div class="chips">' + T.map((t, i) => '<button type="button" data-mt="' + i + '" class="' + (i ? '' : 'on') + '">' + t[1] + '</button>').join('') + '</div><textarea class="in" id="mtx" rows="7" style="margin-top:10px">' + esc(T[0][2]) + '</textarea>' +
+    '<div class="actions" style="flex-wrap:wrap;gap:8px"><button class="btn ghost" id="mcp">' + icon('copy', 's') + 'Copiar</button>' + (mail ? '<button class="btn ghost" id="mml">' + icon('mail', 's') + 'Correo</button>' : '') + (tel ? '<button class="btn green" id="mwa">' + icon('whatsapp', 's') + 'WhatsApp</button>' : '') + '</div>', (sh, close) => {
+      $$('[data-mt]', sh).forEach(b => b.onclick = () => { $('#mtx', sh).value = T[Number(b.dataset.mt)][2]; $$('[data-mt]', sh).forEach(x => x.classList.toggle('on', x === b)); });
+      const after = k => { close(); setTimeout(() => registroSheet(cliItem(cl), k, 'enviado'), 700); };
+      $('#mcp', sh).onclick = () => { try { navigator.clipboard.writeText($('#mtx', sh).value); toast('Copiado'); } catch (e) {} };
+      const w = $('#mwa', sh); if (w) w.onclick = () => { window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent($('#mtx', sh).value), '_blank'); after('WhatsApp'); };
+      const m = $('#mml', sh); if (m) m.onclick = () => { location.href = 'mailto:' + mail + '?subject=' + encodeURIComponent('Efecto Mariposa Clean & Care') + '&body=' + encodeURIComponent($('#mtx', sh).value); after('Correo'); };
+    });
+}
+const _ficha18 = VIEWS.ficha;
+VIEWS.ficha = function (r) {
+  const v = _ficha18(r);
+  if (!SRV418() || !v || !v.html || !S.crm) return v;
+  const cl = C.client(r.id); if (!cl) return v;
+  const crm = cl.crm || {}, it = cliItem(cl), d = crm.proxFecha ? C.days(crm.proxFecha) : null, u = ultimaConv(it);
+  const tel = String(cl.telefono || '').replace(/[^\d+]/g, ''), wa = tel.replace(/^\+/, '').replace(/^(?!34)(\d{9})$/, '34$1'), mail = String(cl.email || '').split(/[\s,;]+/)[0];
+  const rec = recomendado(cl), cad = Number(crm.cadencia) || 0;
+  const box = '<div class="nx2' + (d != null && d < 0 ? ' late' : !crm.proxAccion ? ' none' : '') + '" style="margin-top:10px"><div class="row between" style="gap:8px"><small>PRÓXIMA ACCIÓN</small>' + (crm.proxFecha ? whenChip(crm.proxFecha) : '') + '</div><b>' + esc(crm.proxAccion || 'Sin próxima acción') + '</b>' + (crm.proxFecha ? '<span>' + esc(fDate(crm.proxFecha + 'T12:00:00Z')) + '</span>' : '<span>Registra lo que hagas y pon el siguiente paso</span>') + (u ? '<p class="nx2u">Última vez: ' + esc(u) + '</p>' : '') +
+    '<div class="nx2a">' + (tel ? '<a class="nxb" data-go2="Llamada" href="tel:' + esc(tel) + '">' + icon('phone') + '<span>Llamar</span></a><a class="nxb" data-go2="WhatsApp" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '">' + icon('whatsapp') + '<span>WhatsApp</span></a>' : '') + (mail ? '<a class="nxb" data-go2="Correo" href="mailto:' + esc(mail) + '">' + icon('mail') + '<span>Correo</span></a>' : '') + '<button class="nxb g" id="freg">' + icon('check') + '<span>Registrar</span></button></div>' +
+    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn sm ghost grow" id="fmsg">' + icon('chat', 's') + 'Mensaje sugerido</button><button class="btn sm ghost" id="fseg2">' + icon('calendar', 's') + 'Cambiar fecha</button></div></div>' +
+    '<div class="card" style="margin-top:10px"><div class="row between"><h2>' + icon('refresh', 's') + ' Próximo servicio recomendado</h2>' + (rec ? whenChip(rec.fecha) : '') + '</div>' +
+    (rec ? '<p class="small" style="margin:6px 0 0">' + (rec.tipo ? 'Último: <b>' + esc(rec.tipo) + '</b> el ' + esc(C.d(rec.base)) + '. ' : '') + 'Le toca el <b>' + esc(C.d(rec.fecha)) + '</b> (cada ' + (rec.dias % 30 === 0 ? rec.dias / 30 + ' meses' : rec.dias + ' días') + (rec.auto ? ', automático según lo que contrató' : '') + ').</p>' : '<p class="small muted" style="margin:6px 0 0">Aún no tiene servicios cerrados.</p>') +
+    '<label class="f">Ritmo de este cliente</label><select class="in" id="fcad">' + [[0, 'Automático (interior 2-3 meses · integral 6)'], [30, 'Cada mes'], [60, 'Cada 2 meses'], [75, 'Cada 2-3 meses'], [90, 'Cada 3 meses'], [120, 'Cada 4 meses'], [180, 'Cada 6 meses'], [365, 'Una vez al año']].map(o => '<option value="' + o[0] + '"' + (o[0] === cad ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select><p class="tiny muted">Cuando le toque, aparecerá en Comercial como «Recordar mantenimiento» con el mensaje preparado. No se envía nada solo.</p></div>';
+  const old = '<div style="margin-top:10px">' + nextCard(crm.proxAccion, crm.proxFecha, 'fseg') + '</div>';
+  if (v.html.indexOf(old) >= 0) v.html = v.html.replace(old, box + '<div hidden>' + nextCard(crm.proxAccion, crm.proxFecha, 'fseg') + '</div>');
+  else v.html = v.html.replace('<div id="fbonos">', box + '<div id="fbonos">');
+  v.html = v.html.replace('<div class="card"><div class="row between"><h2>Comentarios</h2>', '<div class="card"><div class="row between"><h2>Carpeta antigua</h2><button class="btn sm ghost" id="fmig">' + icon('folder', 's') + (crm.migrado ? 'Volver a buscar' : 'Traer archivos') + '</button></div><p class="tiny muted" style="margin:4px 0 0">' + (crm.migrado ? 'Revisado el ' + esc(C.d(crm.migrado)) + '. ' : '') + 'Copia los archivos de su carpeta antigua de Drive (mismo nombre): PDF a «Contratos y documentos» e imágenes a «Publicidad y fotos». El cliente ve los PDF en su área.</p></div><div class="card"><div class="row between"><h2>Comentarios</h2>');
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    $('#freg', el).onclick = () => registroSheet(cliItem(cl));
+    const fn = $('#fnote', el); if (fn) { const cd = fn.closest('.card'); fn.remove(); if (cd && !cd.textContent.trim()) cd.hidden = true; }
+    $$('[data-go2]', el).forEach(a => a.addEventListener('click', () => { const k = a.dataset.go2; setTimeout(() => registroSheet(cliItem(cl), k, k === 'Llamada' ? '' : 'enviado'), 700); }));
+    $('#fmsg', el).onclick = async () => { if (!S.wallet) { try { S.wallet = await api('walletList', {}); } catch (e) {} } mensajeSheet(cl); };
+    $('#fseg2', el).onclick = () => { const b = $('#fseg', el); if (b) b.click(); };
+    $('#fcad', el).onchange = async e => { if (await command(async () => { await api('cliCadencia', { id: cl.id, dias: e.target.value }); await loadCrm(true); }, 'Ritmo guardado')) render(); };
+    $('#fmig', el).onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Buscando…'; try { const x = await api('cliMigrar', { id: cl.id }, 300000); toast(x.carpetas ? x.copiados + ' archivos copiados de ' + x.carpetas + ' carpeta' + (x.carpetas > 1 ? 's' : '') + ' antigua' + (x.carpetas > 1 ? 's' : '') : 'No he encontrado carpeta antigua con ese nombre'); await loadCrm(true); render(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+  };
+  return v;
+};
+/* En Comercial, «Recordar mantenimiento» de un cliente abre el mensaje sugerido al pulsar WhatsApp */
+const _comCard18 = comCard2;
+comCard2 = function (c) { let h = _comCard18(c); if (c._cli && /^Recordar/.test(c.proxAccion || '')) h = h.replace('<div class="cacts">', '<div class="cacts"><button class="cab o" data-msg="' + esc(c._cli) + '">' + icon('chat', 's') + 'Mensaje</button>'); return h; };
+const _com18 = VIEWS.comercial;
+VIEWS.comercial = function (r) { const v = _com18(r); if (!v || !v.mount) return v; const m = v.mount; v.mount = el => { m(el); $$('[data-msg]', el).forEach(b => b.onclick = async () => { if (!S.wallet) { try { S.wallet = await api('walletList', {}); } catch (e) {} } const cl = C.client(b.dataset.msg); if (cl) mensajeSheet(cl); }); }; return v; };
+/* Clientes: migrar todas las carpetas antiguas de una vez */
+const _cli18 = VIEWS.clientes;
+VIEWS.clientes = function (r) {
+  const v = _cli18(r); if (!SRV418() || !v || !v.html) return v;
+  const pend = (S.crm.clientes || []).filter(c => c.activo !== false && !(c.crm && c.crm.migrado)).length;
+  if (pend) v.html += '<div class="card" style="margin-top:12px"><div class="row between"><div><b>Carpetas antiguas</b><p class="tiny muted" style="margin:2px 0 0">' + pend + ' clientes sin revisar. Copia sus archivos de las carpetas antiguas de Drive a su carpeta nueva.</p></div><button class="btn sm" id="cmig">' + icon('folder', 's') + 'Migrar todos</button></div></div>';
+  const m = v.mount;
+  v.mount = el => { m(el); const b = $('#cmig', el); if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Copiando… (puede tardar unos minutos)'; try { const x = await api('cliMigrar', { todos: true }, 330000); toast(x.clientes + ' clientes revisados · ' + x.copiados + ' archivos copiados' + (x.pendientes ? ' · quedan ' + x.pendientes + ': pulsa otra vez' : '')); await loadCrm(true); render(); } catch (e) { toast(e.message, true); b.disabled = false; } }; };
+  return v;
 };
 
 start();

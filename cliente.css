@@ -292,3 +292,4 @@ body{background:radial-gradient(60% 34% at 100% 0%,rgba(226,185,100,.20),transpa
 .seg2t{display:grid;grid-template-columns:1fr 1fr;background:#eef2f4;border-radius:14px;padding:4px;gap:4px}
 .seg2t button{border:0;background:none;border-radius:10px;min-height:42px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
 .seg2t button.on{background:#fff;color:var(--navy);box-shadow:0 2px 8px rgba(16,45,72,.1)}
+.vth.c{background:#eef6f0}
