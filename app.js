@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.24.0';
+const VERSION = '4.25.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -4864,7 +4864,7 @@ registroSheet = function (c, canal0, res0) {
     else { const a = $('#rna', sh), f = $('#rnd', sh); if (a && f) { if (!a.value.trim() || !f.value) return toast('Pon el siguiente paso y su fecha.', true); d.proxAccion = a.value; d.proxFecha = f.value; } }
     if (await command(async () => { await api('comRegistro', d); await loadCrm(true); }, r === 'perdido' ? 'Marcado como perdido' : r === 'dormido' ? 'Dormido hasta ' + C.d(d.proxFecha) : r === 'archivar' ? 'Archivado' : 'Guardado')) {
       $$('.scrim').forEach(s => s.remove()); document.body.style.overflow = ''; render();
-      if (r === 'presupuesto' && c._cli) setTimeout(() => quoteSheet(null, { cliente: c._cli, nombre: c.nombre }), 250);
+      if (r === 'presupuesto' || (r === 'reunion' && SRV425() && d.reunion && d.reunion.fecha <= C.hoy())) setTimeout(() => quoteSheet(null, c._cli ? { cliente: c._cli, nombre: c.nombre } : { contacto: c.id, nombre: c.nombre }), 250);
     }
   };
   if (c._cli) { const n = $('#rgn', sh); if (n) n.onclick = async () => { const t = $('#rgt', sh).value.trim(); if (!t) return toast('Escribe la nota.', true); if (await command(async () => { await api('comRegistro', { cliente: c._cli, canal: 'Nota', resultado: 'nota', texto: t }); await loadCrm(true); }, 'Nota guardada')) { $$('.scrim').forEach(s => s.remove()); document.body.style.overflow = ''; render(); } }; }
@@ -5420,6 +5420,166 @@ VIEWS.ficha = function (r) {
 /* Agenda del limpiador: citas confirmadas en verde */
 const _mag24 = VIEWS.miagenda;
 VIEWS.miagenda = function (r) { const v = _mag24(r); if (v && v.html) v.html = v.html.replace(/✓ Confirmada/g, '<b style="color:var(--ok)">✓ Confirmada</b>').replace(/⏳ Sin confirmar todavía/g, '<b style="color:var(--warn)">⏳ Sin confirmar</b>'); return v; };
+
+/* ================================================================== */
+/* v4.25 · Presupuesto guiado (como la web), acuerdos con empresas,    */
+/* quién limpia cada servicio y asignar cartera en bloque              */
+/* ================================================================== */
+const SRV425 = () => verGE(srvVer(), [4, 25, 0].join('.'));
+/* Mismas tarifas que la web (el servidor recalcula siempre con las suyas) */
+const PG = {
+  RATES: [[149, 199, 349, 49, 89], [159, 219, 379, 59, 109], [179, 249, 429, 69, 129], [169, 229, 399, 69, 129], [189, 269, 449, 89, 159], [189, 269, 449, 89, 159], [209, 289, 479, 99, 179], [219, 309, 509, 109, 189]],
+  NAMES: ['Mini camper', 'Camper mediana', 'Gran camper', 'Caravana pequeña', 'Caravana grande', 'Autocaravana perfilada', 'Autocaravana capuchina', 'Autocaravana integral'],
+  CARS: [['Coche pequeño', [42.35, 72.60, 90.75, 121.00]], ['Coche mediano', [54.45, 90.75, 108.90, 145.20]], ['Coche grande / SUV', [66.55, 108.90, 133.10, 175.45]]],
+  CSRV: ['Interior básico', 'Interior + exterior básico', 'Interior intensivo', 'Intensivo + exterior básico'],
+  CEXT: { tap: ['Tapicería completa', 96.80], mal: ['Maletero profundo', 24.20], pel: ['Eliminación de pelos', 30.25] }, SEAT: 24.20,
+  XT: { oz: ['Ozono', 49], pl: ['Recuperación de plásticos exteriores', 59], fr: ['Frigorífico con exceso de suciedad', 24.20] }
+};
+function pgPrecio(s) {
+  const L = [], add = (c, i) => { if (i) L.push([c, Math.round(i * 100) / 100]); };
+  if (s.tipo === 'coche') {
+    const car = PG.CARS[s.v]; add(PG.CSRV[s.s] + ' · ' + car[0], car[1][s.s]);
+    if (s.seats && s.ex.indexOf('tap') < 0) add(s.seats + ' × asiento textil', s.seats * PG.SEAT);
+    s.ex.forEach(k => add(PG.CEXT[k][0], PG.CEXT[k][1]));
+  } else {
+    const r = PG.RATES[s.v]; let srv = s.s; if (srv === 0 && !(s.habitual && s.st === 0)) srv = 1; const inten = srv === 2;
+    add(['Mantenimiento', 'Interior estándar', 'Interior intensivo'][srv] + ' · ' + PG.NAMES[s.v], r[srv]);
+    if (srv && s.a) add('Antigüedad (+' + s.a + ' %)', r[srv] * s.a / 100);
+    if (s.ex) add('Exterior ' + (s.ex === 1 ? 'básico' : 'intensivo'), r[s.ex + 2]);
+    if (!inten) add({ 39: 'Tapicería: un asiento', 69: 'Tapicería: asientos de cabina', 129: 'Tapicería: cuatro plazas' }[s.seat] || '', s.seat);
+    add({ 69: 'Colchón individual', 99: 'Colchón doble' }[s.bed] || '', s.bed);
+    s.xt.forEach(x => { if (x === 'oz' && inten) return; add(PG.XT[x][0], PG.XT[x][1]); });
+    if (s.w === 1) add('A domicilio (+10 %)', L.reduce((t, l) => t + l[1], 0) * 0.1);
+  }
+  const tot = L.reduce((t, l) => t + l[1], 0);
+  return { L: L, total: Math.round(tot * (1 - (s.dto || 0) / 100) * 100) / 100 };
+}
+function presuGuiadoSheet(who) {
+  who = who || {};
+  const s = { tipo: 'auto', v: 1, a: 0, st: 0, s: 1, ex: 0, seat: 0, bed: 0, xt: [], w: 2, seats: 0, habitual: false, dto: 0 };
+  const ch = (k, opts, multi) => '<div class="chips pgc" data-pk="' + k + '">' + opts.map(o => '<button type="button" data-pv="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
+  const veh = PG.NAMES.map((n, i) => ['a' + i, n]).concat(PG.CARS.map((c, i) => ['c' + i, c[0]]));
+  sheet('Presupuesto guiado' + (who.nombre ? ' · ' + who.nombre : ''), '<p class="small muted" style="margin-top:0">Ve preguntando al cliente y marcando. El precio es el mismo que en la web. Al crear, se guarda en su ficha con el PDF.</p>' +
+    '<label class="f">Vehículo</label>' + ch('veh', veh) +
+    '<div id="pgA"><label class="f">Antigüedad</label>' + ch('a', [[0, 'Hasta 5 años'], [10, 'De 5 a 10'], [25, 'Más de 10']]) +
+    '<label class="f">¿Cómo está?</label>' + ch('st', [[0, 'Uso normal'], [1, 'Suciedad acumulada'], [2, 'Recuperación']]) +
+    '<label class="f">Servicio</label>' + ch('s', [[0, 'Mantenimiento'], [1, 'Estándar'], [2, 'Intensiva (ozono incl.)']]) + '<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" id="pghab"> Cliente habitual (permite mantenimiento)</label>' +
+    '<label class="f">Exterior</label>' + ch('ex', [[0, 'No'], [1, 'Básico'], [2, 'Intensivo']]) +
+    '<div id="pgSeat"><label class="f">Tapicería</label>' + ch('seat', [[0, 'No'], [39, 'Un asiento'], [69, 'Asientos cabina'], [129, 'Cuatro plazas']]) + '</div>' +
+    '<label class="f">Colchón</label>' + ch('bed', [[0, 'No'], [69, 'Individual'], [99, 'Doble']]) +
+    '<label class="f">Extras</label>' + ch('xt', [['oz', 'Ozono'], ['pl', 'Plásticos ext.'], ['fr', 'Frigorífico muy sucio']]) + '</div>' +
+    '<div id="pgC" hidden><label class="f">Servicio</label>' + ch('cs', PG.CSRV.map((n, i) => [i, n])) + '<label class="f">Asientos textiles sueltos</label>' + ch('seats', [0, 1, 2, 3, 4, 5].map(n => [n, String(n)])) + '<label class="f">Extras</label>' + ch('cx', [['tap', 'Tapicería completa'], ['mal', 'Maletero'], ['pel', 'Pelos']]) + '</div>' +
+    '<label class="f">Dónde</label>' + ch('w', [[2, 'Base San Martín'], [0, 'Recinto Alcalá'], [1, 'A domicilio (+10 %)']]) +
+    '<label class="f">Descuento</label>' + ch('dto', [[0, 'Ninguno'], [5, '5 %'], [10, '10 %'], [15, '15 %'], [20, '20 %']]) +
+    '<label class="f">Notas para el presupuesto (opcional)</label><textarea class="in" id="pgn" rows="2" placeholder="Lo quiere antes de Semana Santa, tiene perro…"></textarea>' +
+    '<div class="pgtot" id="pgt"></div><div class="actions"><button class="btn ghost" id="pgman">Hacerlo a mano</button><button class="btn green" id="pgok">Crear presupuesto</button></div>', (sh, close) => {
+      const on = () => {
+        $$('.pgc', sh).forEach(c => { const k = c.dataset.pk; $$('[data-pv]', c).forEach(b => { const v = b.dataset.pv; let sel;
+          if (k === 'veh') sel = (s.tipo === 'coche' ? 'c' : 'a') + s.v === v;
+          else if (k === 'xt') sel = s.xt.indexOf(v) >= 0; else if (k === 'cx') sel = s.ex2 && s.ex2.indexOf(v) >= 0;
+          else if (k === 'cs') sel = s.tipo === 'coche' && String(s.s) === v; else if (k === 'ex') sel = s.tipo !== 'coche' && String(s.ex) === v; else if (k === 's') sel = s.tipo !== 'coche' && String(s.s) === v;
+          else sel = String(s[k]) === v; b.classList.toggle('on', !!sel); }); });
+        $('#pgA', sh).hidden = s.tipo === 'coche'; $('#pgC', sh).hidden = s.tipo !== 'coche'; $('#pgSeat', sh).hidden = s.tipo === 'coche' || s.s === 2;
+        const q = s.tipo === 'coche' ? { tipo: 'coche', v: s.v, s: s.s, seats: s.seats, ex: s.ex2 || [], w: s.w, dto: s.dto } : s;
+        const P = pgPrecio(q);
+        $('#pgt', sh).innerHTML = '<div class="small">' + P.L.map(l => '<div class="row between"><span>' + esc(l[0]) + '</span><span>' + C.eur(l[1]) + '</span></div>').join('') + (s.dto ? '<div class="row between"><span>Descuento ' + s.dto + ' %</span><span>−</span></div>' : '') + '</div><div class="row between" style="margin-top:6px"><b>Total con IVA</b><b class="pgbig">' + C.eur(P.total) + '</b></div>';
+      };
+      $$('.pgc [data-pv]', sh).forEach(b => b.onclick = () => {
+        const k = b.parentNode.dataset.pk, v = b.dataset.pv;
+        if (k === 'veh') { const coche = v[0] === 'c'; s.tipo = coche ? 'coche' : 'auto'; s.v = Number(v.slice(1)); if (coche) { s.s = Math.min(s.s, 3); s.ex2 = s.ex2 || []; } else if (s.s > 2) s.s = 1; }
+        else if (k === 'xt') { const i = s.xt.indexOf(v); if (i >= 0) s.xt.splice(i, 1); else s.xt.push(v); }
+        else if (k === 'cx') { s.ex2 = s.ex2 || []; const i = s.ex2.indexOf(v); if (i >= 0) s.ex2.splice(i, 1); else s.ex2.push(v); }
+        else if (k === 'cs') s.s = Number(v); else s[k] = Number(v);
+        on();
+      });
+      $('#pghab', sh).onchange = e => { s.habitual = e.target.checked; on(); };
+      on();
+      $('#pgman', sh).onclick = () => { close(); _quoteSheet25(null, who); };
+      $('#pgok', sh).onclick = async () => {
+        const sel = s.tipo === 'coche' ? { tipo: 'coche', v: s.v, s: s.s, seats: s.seats, ex: s.ex2 || [], w: s.w } : { tipo: 'auto', v: s.v, a: s.a, st: s.st, s: s.s, ex: s.ex, seat: s.s === 2 ? 0 : s.seat, bed: s.bed, xt: s.xt, w: s.w, habitual: s.habitual };
+        let q; if (await command(async () => { q = await api('presuGuiado', { contacto: who.contacto || '', cliente: who.cliente || '', sel: sel, descuento: s.dto, notas: $('#pgn', sh).value }, 120000); await loadCrm(true); }, 'Presupuesto creado')) { close(); toast('Presupuesto ' + q.numero + ' · ' + C.eur(q.total) + ' guardado en su ficha'); render(); }
+      };
+    });
+}
+const _quoteSheet25 = quoteSheet;
+quoteSheet = function (p, who) { if (!p && SRV425() && who && (who.contacto || who.cliente)) return presuGuiadoSheet(who); return _quoteSheet25(p, who); };
+
+/* Ficha de cliente: acuerdo con la empresa */
+const _ficha25 = VIEWS.ficha;
+VIEWS.ficha = function (r) {
+  const v = _ficha25(r);
+  if (!v || !v.html || !SRV425() || !S.crm) return v;
+  const cl = C.client(r.id); if (!cl) return v;
+  const a = (cl.crm || {}).acuerdo, emp = cl.tipo === 'empresa';
+  if (!a && !emp) return v;
+  const row = (k, t) => a && a[k] ? '<div class="acr"><span>' + k_(t) + '</span><b>' + esc(a[k]) + '</b></div>' : '';
+  function k_(t) { return esc(t); }
+  const box = '<div class="card acuerdo"><div class="row between"><h2>🤝 Acuerdo</h2>' + (isDir() ? '<button class="btn sm ghost" id="faced">' + (a ? 'Editar' : 'Añadir') + '</button>' : '') + '</div>' +
+    (a ? row('precio', 'Precio pactado') + row('incluye', 'Incluye') + row('aparte', 'Se cobra aparte') + row('condiciones', 'Condiciones') + '<p class="tiny muted" style="margin:6px 0 0">' + [a.desde && 'Desde ' + C.d(a.desde), a.revisar && 'Revisar el ' + C.d(a.revisar), a.por && 'por ' + a.por].filter(Boolean).join(' · ') + (a.revisar && a.revisar <= C.hoy() ? ' · <b style="color:var(--bad)">toca revisarlo</b>' : '') + '</p>' : '<p class="small muted" style="margin:4px 0 0">Sin acuerdo guardado. Apunta el precio pactado y qué incluye para que nadie se equivoque al presupuestar.</p>') + '</div>';
+  v.html = v.html.replace('<div class="nx2', box + '<div class="nx2');
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    const b = $('#faced', el); if (b) b.onclick = () => sheet('Acuerdo con ' + cl.nombre, '<label class="f" style="margin-top:0">Precio pactado</label><input class="in" id="ap" value="' + esc((a || {}).precio || '') + '" placeholder="80 € + IVA por limpieza de vehículo de flota">' +
+      '<label class="f">Qué incluye</label><textarea class="in" id="ai" rows="2" placeholder="Interior completo y exterior básico">' + esc((a || {}).incluye || '') + '</textarea>' +
+      '<label class="f">Qué se cobra aparte</label><textarea class="in" id="aa" rows="2" placeholder="Extras no pactados: ozono, tapicerías…">' + esc((a || {}).aparte || '') + '</textarea>' +
+      '<label class="f">Condiciones (pago, plazos, volumen…)</label><textarea class="in" id="ac" rows="2">' + esc((a || {}).condiciones || '') + '</textarea>' +
+      '<div class="two"><div><label class="f">Desde</label><input class="in" type="date" id="ad" value="' + esc((a || {}).desde || '') + '"></div><div><label class="f">Revisar el</label><input class="in" type="date" id="ar" value="' + esc((a || {}).revisar || '') + '"></div></div>' +
+      '<p class="tiny muted">El documento firmado, guárdalo en su carpeta › Contratos y documentos.</p><div class="actions"><button class="btn" id="asv">Guardar acuerdo</button></div>', (sh, close) => {
+        $('#asv', sh).onclick = async () => { if (await command(async () => { await api('acuerdoSave', { id: cl.id, acuerdo: { precio: $('#ap', sh).value, incluye: $('#ai', sh).value, aparte: $('#aa', sh).value, condiciones: $('#ac', sh).value, desde: $('#ad', sh).value, revisar: $('#ar', sh).value } }); await loadCrm(true); }, 'Acuerdo guardado')) { close(); render(); } };
+      });
+  };
+  return v;
+};
+/* Servicio y reserva: comercial y quién limpia */
+function equipoCard(kind, id) {
+  return '<div class="card eqcard" id="eqc" data-k="' + kind + '" data-i="' + esc(id) + '"><p class="small muted" style="margin:0">Cargando equipo…</p></div>';
+}
+async function equipoLoad(el) {
+  const box = $('#eqc', el); if (!box) return;
+  const k = box.dataset.k, id = box.dataset.i, q = k === 'sol' ? { solicitud: id } : { servicio: id };
+  let E; try { E = await api('equipoDe', q, 60000); } catch (e) { box.remove(); return; }
+  const draw = () => {
+    box.innerHTML = '<div class="row between" style="gap:8px;flex-wrap:wrap"><span class="small">👔 Comercial: <b>' + esc(E.comercial) + '</b></span><span class="small">🧽 Limpia: <b>' + esc(E.limpia.length ? E.limpia.map(x => x.nombre).join(', ') : 'Dirección') + '</b></span></div>' +
+      (isDir() && E.equipo.length ? '<div class="chips" style="margin-top:8px">' + E.equipo.filter(x => x.rol !== 'comercial').map(x => '<button type="button" data-lw="' + esc(x.id) + '" class="' + (E.limpia.some(y => y.id === x.id) ? 'on' : '') + '">' + esc(E.equipo.filter(y => y.nombre.split(' ')[0] === x.nombre.split(' ')[0]).length > 1 ? x.nombre : x.nombre.split(' ')[0]) + '</button>').join('') + '</div><p class="tiny muted" style="margin:4px 0 0">Marca quién va a limpiar: le aparece en su agenda.</p>' : '');
+    $$('[data-lw]', box).forEach(b => b.onclick = async () => { const ids = new Set(E.limpia.map(x => x.id)); if (ids.has(b.dataset.lw)) ids.delete(b.dataset.lw); else ids.add(b.dataset.lw); try { const r = await api('asignarLimpieza', Object.assign({ ids: Array.from(ids) }, q)); E.limpia = r.limpia.map((x, i) => ({ id: x, nombre: r.nombres[i] })); draw(); toast('Asignado'); } catch (e) { toast(e.message, true); } });
+  };
+  draw();
+}
+['servicio', 'solicitud'].forEach(name => {
+  const v0 = VIEWS[name];
+  VIEWS[name] = function (r) {
+    const v = v0(r);
+    if (!v || !v.html || !SRV425() || isClient() || !r.id) return v;
+    v.html = equipoCard(name === 'solicitud' ? 'sol' : 'srv', r.id) + v.html;
+    const m = v.mount; v.mount = el => { if (m) m(el); equipoLoad(el); };
+    return v;
+  };
+});
+/* Clientes: asignar cartera en bloque */
+const _cli25 = VIEWS.clientes;
+VIEWS.clientes = function (r) {
+  const v = _cli25(r);
+  if (!v || !v.html || !isDir() || !SRV425() || !S.crm || comerciales().length < 2) return v;
+  v.html = v.html.replace('<div class="fpills cseg">', '<button class="btn ghost wide" id="cbulk" style="margin-top:10px">' + icon('users', 's') + 'Asignar cartera en bloque</button><div class="fpills cseg">');
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    const b = $('#cbulk', el); if (!b) return;
+    b.onclick = () => {
+      const filas = S.crm.clientes.filter(c => c.activo !== false).map(c => ({ k: 'cliente', id: c.id, n: c.nombre, t: c.tipo === 'empresa' ? 'Empresa' : 'Particular', resp: (c.crm || {}).responsable || '' })).concat(S.crm.contactos.filter(c => !c.cliente && ['Archivado', 'Perdido'].indexOf(c.fase) < 0).map(c => ({ k: 'contacto', id: c.id, n: c.nombre, t: (c.tipo === 'Particular' ? 'Particular' : 'Empresa') + ' · prospecto', resp: c.responsable || '' }))).sort((a, b) => a.n.localeCompare(b.n, 'es'));
+      const sel = new Set();
+      sheet('Asignar cartera', '<label class="f" style="margin-top:0">Asignar a</label><select class="in" id="bq">' + comerciales().map(u => '<option value="' + esc(u.id) + '">' + esc(u.nombre) + '</option>').join('') + '<option value="">Dirección (sin asignar)</option></select><div class="row" style="gap:8px;margin-top:8px"><input class="in grow" id="bf" placeholder="Filtrar…"><div class="chips"><button type="button" data-bt="Empresa">Empresas</button><button type="button" data-bt="Particular">Particulares</button></div></div><div class="list bql" id="bl"></div><div class="actions"><button class="btn" id="bok">Asignar</button></div>', (sh, close) => {
+        let tf = '';
+        const nom = id => (S.data.users.find(u => u.id === id) || {}).nombre || 'Dirección';
+        const draw = () => { const f = norm($('#bf', sh).value); $('#bl', sh).innerHTML = filas.filter(x => (!f || norm(x.n).indexOf(f) >= 0) && (!tf || x.t.indexOf(tf) === 0)).slice(0, 300).map(x => '<label class="li" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-bx="' + x.k + ':' + esc(x.id) + '"' + (sel.has(x.k + ':' + x.id) ? ' checked' : '') + '><span class="grow"><b>' + esc(x.n) + '</b><br><span class="tiny muted">' + esc(x.t) + ' · lleva ' + esc(nom(x.resp)) + '</span></span></label>').join(''); $$('[data-bx]', sh).forEach(i => i.onchange = () => { if (i.checked) sel.add(i.dataset.bx); else sel.delete(i.dataset.bx); $('#bok', sh).textContent = 'Asignar ' + sel.size; }); };
+        $('#bf', sh).oninput = draw; $$('[data-bt]', sh).forEach(x => x.onclick = () => { tf = tf === x.dataset.bt ? '' : x.dataset.bt; $$('[data-bt]', sh).forEach(y => y.classList.toggle('on', y.dataset.bt === tf)); draw(); }); draw();
+        $('#bok', sh).onclick = async () => { if (!sel.size) return toast('Marca al menos una ficha.', true); const quien = $('#bq', sh).value, L = Array.from(sel), cl = L.filter(x => x.indexOf('cliente:') === 0).map(x => x.slice(8)), co = L.filter(x => x.indexOf('contacto:') === 0).map(x => x.slice(9)); if (await command(async () => { if (cl.length) await api('asignarCartera', { kind: 'cliente', ids: cl, responsable: quien }); if (co.length) await api('asignarCartera', { kind: 'contacto', ids: co, responsable: quien }); await loadCrm(true); }, sel.size + ' fichas asignadas a ' + nom(quien))) { close(); render(); } };
+      });
+    };
+  };
+  return v;
+};
 
 start();
 

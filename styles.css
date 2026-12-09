@@ -591,3 +591,8 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .coob{display:flex;justify-content:space-between;margin-top:10px;font-size:14px}
 .cobar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:4px}.cobar i{display:block;height:100%;background:#9fc1d3;border-radius:6px}.cobar i.ok{background:var(--green)}
 .cartera{margin-top:10px;border:1px dashed var(--line-2)}.cartera select{margin:0}
+/* ===== v4.25 ===== */
+.pgc{flex-wrap:wrap}.pgtot{margin-top:12px;background:#f6f9fa;border:1px solid var(--line);border-radius:12px;padding:12px}.pgbig{font-size:22px;color:var(--green)}
+.acuerdo{border-left:4px solid var(--navy);margin-top:10px}.acr{display:flex;flex-direction:column;margin-top:8px}.acr span{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}.acr b{font-weight:600;font-size:14px}
+.eqcard{border:1px dashed var(--line-2);margin-bottom:10px}
+.bql{max-height:50vh;overflow:auto;margin-top:8px}

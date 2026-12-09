@@ -243,4 +243,62 @@ function comAi_(d, u) {
 }
 Object.assign(PORTAL_ACTIONS, { asignarCartera: asignarCartera_, comObjetivosSave: comObjetivosSave_, misNumeros: misNumeros_, comAi: comAi_ });
 
-var EM_FIN = '4.24.0';
+
+/* ================================================================== */
+/* v4.25 · Quién limpia cada servicio, acuerdos con empresas y         */
+/* presupuesto guiado (mismo cálculo que la web)                       */
+/* ================================================================== */
+/** Dirección: asigna quién limpia un servicio o una reserva (y le da acceso a ese cliente). */
+function asignarLimpieza_(d, u) {
+  admin_(u); if (u.rol !== 'admin') fail_('Solo dirección.');
+  const us = read_('Usuarios'), ids = (Array.isArray(d.ids) ? d.ids : []).filter(id => us.some(x => x.id === id && x.rol !== 'cliente')).slice(0, 6);
+  return locked_(() => {
+    const sh = d.solicitud ? 'Solicitudes' : 'Servicios', x = read_(sh).find(y => y.id === (d.solicitud || d.servicio));
+    if (!x) fail_('No encontrado.');
+    x.limpia = ids; update_(sh, x);
+    if (x.cliente) ids.forEach(id => { const w = us.find(y => y.id === id); if (w && w.rol !== 'admin') { const a = Array.isArray(w.acceso) ? w.acceso : []; if (a.indexOf(x.cliente) < 0) { w.acceso = a.concat([x.cliente]); update_('Usuarios', w); } } });
+    return { limpia: ids, nombres: ids.map(id => (us.find(y => y.id === id) || {}).nombre) };
+  });
+}
+/** Equipo de un servicio/reserva: comercial (del cliente) y quién limpia. */
+function equipoDe_(d, u) {
+  staff_(u);
+  const us = read_('Usuarios'), nom = id => (us.find(y => y.id === id) || {}).nombre || '';
+  const x = read_(d.solicitud ? 'Solicitudes' : 'Servicios').find(y => y.id === (d.solicitud || d.servicio));
+  if (!x) fail_('No encontrado.');
+  const cl = read_('Clientes').find(c => c.id === x.cliente) || {};
+  const com = (cl.crm || {}).responsable;
+  return { comercial: com ? nom(com) : 'Dirección', comercialId: com || '', limpia: (Array.isArray(x.limpia) ? x.limpia : []).map(id => ({ id: id, nombre: nom(id) })), equipo: u.rol === 'admin' ? us.filter(y => !y.baja && y.rol !== 'cliente' && y.activo !== false).map(y => ({ id: y.id, nombre: y.nombre, rol: y.rol })) : [] };
+}
+/** Acuerdo con una empresa (precio pactado, qué incluye, extras, fechas). Lo edita dirección; lo ven sus comerciales. */
+function acuerdoSave_(d, u) {
+  admin_(u); if (u.rol !== 'admin') fail_('Solo dirección.');
+  return locked_(() => {
+    const c = read_('Clientes').find(x => x.id === d.id); if (!c) fail_('Cliente no encontrado.');
+    c.crm = c.crm || {};
+    const a = d.acuerdo || {};
+    c.crm.acuerdo = { precio: clean_(a.precio, 300), incluye: clean_(a.incluye, 800), aparte: clean_(a.aparte, 600), condiciones: clean_(a.condiciones, 800), desde: dayOk_(a.desde), revisar: dayOk_(a.revisar), actualizado: iso_(), por: u.nombre };
+    if (!c.crm.acuerdo.precio && !c.crm.acuerdo.incluye && !c.crm.acuerdo.condiciones) delete c.crm.acuerdo;
+    update_('Clientes', c);
+    return c.crm.acuerdo || null;
+  });
+}
+/** Presupuesto guiado: las respuestas del cliente (como en la web) → presupuesto en PDF archivado en su ficha. */
+function presuGuiado_(d, u) {
+  admin_(u);
+  if (u.rol === 'comercial') { if (d.cliente) comCheck_(u, 'cliente', d.cliente); if (d.contacto) comCheck_(u, 'contacto', d.contacto); }
+  const sel = d.sel || {};
+  const r = precio_(sel);
+  const lineas = r.lineas.map(l => ({ concepto: l.c, cantidad: 1, precio: Math.round(l.imp / 1.21 * 100) / 100 }));
+  { const bruto = Math.round(r.lineas.reduce((t, l) => t + l.imp, 0) * 100) / 100, big = lineas.reduce((m, l) => l.precio > m.precio ? l : m, lineas[0] || { precio: 0 });
+    for (let k = 0; k < 4 && big; k++) { const net = lineas.reduce((t, l) => t + l.precio, 0), dif = Math.round((bruto - Math.round(net * 121) / 100) * 100); if (!dif) break; big.precio = Math.round((big.precio + (dif > 0 ? 0.01 : -0.01)) * 100) / 100; } }
+  const man = Number(d.descuento) || 0;
+  if ([5, 10, 15, 20].indexOf(man) >= 0) { const base = lineas.reduce((t, l) => t + l.precio, 0); lineas.push({ concepto: 'Descuento ' + man + ' %', cantidad: 1, precio: -Math.round(base * man) / 100 }); }
+  if (!lineas.some(l => l.precio > 0)) fail_('Elige al menos un servicio.');
+  const notas = [clean_(d.notas, 600), r.resumen ? 'Resumen: ' + r.resumen : ''].filter(Boolean).join('\n');
+  return quoteSave_({ cliente: d.cliente || '', contacto: d.contacto || '', lineas: lineas, ivaPct: 21, notas: notas, validez: 15 }, u);
+}
+Object.assign(PORTAL_ACTIONS, { asignarLimpieza: asignarLimpieza_, equipoDe: equipoDe_, acuerdoSave: acuerdoSave_, presuGuiado: presuGuiado_ });
+COM_ACCIONES.presuGuiado = 1;
+
+var EM_FIN = '4.25.0';
