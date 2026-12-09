@@ -468,3 +468,4 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .brinf{display:flex;gap:10px;align-items:center;width:100%;margin-top:10px;cursor:pointer;border:1px solid #ecd9a8;background:linear-gradient(135deg,#fffaf0,#fff);font:inherit;color:inherit}
 .mki .photos .ph{aspect-ratio:1/1}
 @media (max-width:420px){.dpn{grid-template-columns:repeat(2,1fr)}}
+.mgc .dpn b.neg{color:#b04a2f}

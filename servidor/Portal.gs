@@ -378,7 +378,9 @@ function pView_(d, u, req) {
   const s = solByToken_(d.t);
   let acc = null;
   if (req && req.token) { try { acc = csession_(req); } catch (e) {} }
-  return solOut_(s, acc);
+  const o = solOut_(s, acc);
+  if (typeof resOut_ === 'function') o.res = resOut_(s);
+  return o;
 }
 function solFolder_(s) {
   if (s.carpeta) { try { return DriveApp.getFolderById(s.carpeta); } catch (e) {} }
@@ -462,6 +464,7 @@ function pAccept_(d) {
 function solAdmin_(s) {
   const o = solOut_(s);
   o.id = s.id; o.telefono = s.telefono; o.email = s.email; o.contacto = s.contacto; o.cliente = s.cliente; o.sel = s.sel; o.manual = s.manual || 0; o.notas = s.notas; o.cuentaId = s.cuenta; o.vehiculoId = s.vehiculoId || ''; o.servicioId = s.servicio || ''; o.procedencia = s.procedencia || '';
+  if (typeof resOut_ === 'function') { o.res = resOut_(s); o.reservaRaw = s.reserva || null; o.senalRaw = s.senal || null; o.horasMan = s.horas || ''; o.horasEst = horasDe_(s, resCfg_()); o.facturaFinal = s.factura || ''; }
   return o;
 }
 function solList_(d, u) {
@@ -658,6 +661,7 @@ function solDelivered_(svc, u) {
   solDoneCore_(s, u);
   s.chat = (s.chat || []).concat([{ at: iso_(), de: 'sistema', texto: 'Servicio entregado. ¡Gracias por confiar en Efecto Mariposa!' }]);
   update_('Solicitudes', s);
+  if (typeof facturaFinalLuego_ === 'function') facturaFinalLuego_(s.id);
 }
 /** Traduce lo que contrató el cliente al servicio de operaciones (tipo, extras, alcance). */
 function solToService_(s) {
@@ -695,6 +699,8 @@ function calService_(eventId, dia, s) {
     let ev = eventId ? cal.getEventById(eventId) : null;
     const title = 'Servicio · ' + s.nombre + ' · ' + s.resumen, day = new Date(dia + 'T12:00:00Z');
     const desc = s.numero + ' · ' + eurP_(s.total) + '\nTeléfono: ' + s.telefono + '\nLugar: ' + (P_PLACES[Number(s.sel && s.sel.w)] || '');
+    const r = s.reserva && s.reserva.dia === dia && typeof dt_ === 'function' ? s.reserva : null;
+    if (r) { if (ev) { try { ev.deleteEvent(); } catch (e) {} } ev = cal.createEvent(title, dt_(dia, Number(r.hora)), dt_(dia, Number(r.hora) + Number(r.horas || 2)), { description: desc }); try { ev.setColor(CalendarApp.EventColor.GREEN); } catch (e) {} return ev.getId(); }
     if (ev) { ev.setTitle(title); ev.setAllDayDate(day); ev.setDescription(desc); return ev.getId(); }
     ev = cal.createAllDayEvent(title, day, { description: desc });
     try { ev.setColor(CalendarApp.EventColor.GREEN); } catch (e) {}
@@ -1413,6 +1419,7 @@ function atender_(d, u) {
 function tareasPortal() {
   try { avisoContable_(); } catch (e) {}
   try { if (typeof tareasMejoras_ === 'function') tareasMejoras_(); } catch (e) { console.error(e); }
+  try { if (typeof tareasReservas_ === 'function') tareasReservas_(); } catch (e) { console.error(e); }
   const now = Date.now();
   const sols = read_('Solicitudes'), con = {};
   sols.forEach(s => { if (s.cuenta) con[s.cuenta] = 1; if (s.email) con[s.email] = 1; });

@@ -375,4 +375,3 @@ Object.assign(PORTAL_ACTIONS, {
   pQuotePdf: pQuotePdf_, pSolPdf: pSolPdf_, cExtra: cExtra_, brisaInforme: brisaInforme_
 });
 
-var EM_FIN = '4.12.1';

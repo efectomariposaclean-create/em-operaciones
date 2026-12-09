@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.12.1';
+const VERSION = '4.13.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -4157,6 +4157,136 @@ function informeSheet() {
     const bind = () => { const g = $('#igen', sh); if (g) g.onclick = async () => { g.disabled = true; g.textContent = 'Leyendo las conversaciones…'; try { const o = await api('brisaInforme', { generar: true }, 120000); if (S.dpx) S.dpx.informe = o; draw(o); } catch (e) { toast(e.message, true); g.disabled = false; g.textContent = 'Crear el informe ahora'; } }; };
     api('brisaInforme', {}).then(draw).catch(e => { $('#ibx', sh).innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; });
   });
+}
+
+/* ================================================================== */
+/* v4.13 · Reservas, señal, facturas automáticas, agenda y márgenes    */
+/* ================================================================== */
+const SRV413 = () => verGE(srvVer(), [4, 13, 0].join('.'));
+const DIAS_N = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const waNum = t => String(t || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+
+/* ---------- Solicitud: reserva y cobros ---------- */
+const _sol0 = VIEWS.solicitud;
+VIEWS.solicitud = function (r) {
+  const v = _sol0(r);
+  const s = S.sol && S.sol.id === r.id ? S.sol : null;
+  if (!v || !s || !SRV413() || !s.res || v.html.indexOf('<div class="card"><h2>Fotos del cliente</h2>') < 0) return v;
+  v.html = v.html.replace('<div class="card"><h2>Fotos del cliente</h2>', resAdminCard(s) + '<div class="card"><h2>Fotos del cliente</h2>');
+  const m = v.mount; v.mount = el => { if (m) m(el); resAdminBind(el, s); };
+  return v;
+};
+function resAdminCard(s) {
+  const R = s.res, r = s.reservaRaw, sn = s.senalRaw, abierta = ['Rechazada', 'Cancelada', 'Hecha'].indexOf(s.estado) < 0 && !/^Bono /.test(s.resumen || '');
+  const fh = x => x ? C.d(x.dia) + ' · ' + x.hora : '';
+  let h = '<div class="card"><div class="row between"><h2>' + icon('calendar', 's') + ' Reserva y cobros</h2><span class="small muted">Total ' + money(s.total) + '</span></div>';
+  if (R.reserva && !R.reserva.pagada) h += '<div class="banner warn" style="margin-top:8px;flex-wrap:wrap">' + icon('clock') + '<span class="grow">Reservado <b>' + esc(fh(R.reserva)) + '</b> (' + esc(String(R.reserva.horas)) + ' h). Falta la señal de <b>' + money(R.senal) + '</b>' + (R.reserva.hasta ? ' · se libera ' + esc(fDate(R.reserva.hasta, true)) : '') + (R.reserva.avisada ? '<br><b>El cliente avisa de que ya la ha pagado</b> (' + esc(fDate(R.reserva.avisada, true)) + ').' : '') + '</span></div>';
+  if (R.reserva && R.reserva.pagada) h += '<div class="banner" style="margin-top:8px;background:var(--ok-bg);color:var(--ok)">' + icon('check') + '<span class="grow">Cita confirmada: <b>' + esc(fh(R.reserva)) + '</b> (' + esc(String(R.reserva.horas)) + ' h)</span></div>';
+  h += '<div class="list" style="margin-top:6px">' +
+    '<div class="li"><div class="grow"><b>Señal 50 %</b><div class="small muted">' + (sn && sn.cobrada ? 'Cobrada el ' + esc(fDate(sn.cobrada)) + ' · ' + esc(sn.metodo) + ' · factura ' + esc(sn.numero) : 'Pendiente') + '</div></div><b>' + money(R.senal) + '</b></div>' +
+    '<div class="li"><div class="grow"><b>Resto al terminar</b><div class="small muted">' + (s.facturaFinal ? 'Facturado al entregar' : 'La factura sale sola al entregar el servicio') + '</div></div><b>' + money(R.resto) + '</b></div></div>';
+  if (abierta) h += '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' + (!(sn && sn.cobrada) ? '<button class="btn sm green" id="rsn">' + icon('euro', 's') + 'Señal cobrada</button>' : '') + (R.reserva && !R.reserva.pagada ? '<button class="btn sm ghost" id="rlib">Liberar hueco</button>' : '') + '</div>' +
+    '<div class="row" style="gap:8px;margin-top:10px;align-items:center"><span class="small grow">Duración para la agenda</span><input class="in num" id="rhs" inputmode="decimal" style="max-width:80px" placeholder="' + esc(String(s.horasEst)) + '" value="' + esc(String(s.horasMan || '')) + '"><span class="small muted">h</span><button class="btn sm ghost" id="rhsv">Guardar</button></div><p class="tiny muted" style="margin-top:4px">Vacío = automática (' + esc(String(s.horasEst).replace('.', ',')) + ' h según el importe). Al cobrar la señal: se confirma la cita, sale la factura de la señal y le llega al cliente.</p>';
+  return h + '</div>';
+}
+function resAdminBind(el, s) {
+  const reload = async () => { S.sol = await api('solGet', { id: s.id }); };
+  const sn = $('#rsn', el); if (sn) sn.onclick = () => sheet('Señal cobrada · ' + s.nombre, '<p style="margin-top:0">Importe: <b>' + money(s.res.senal) + '</b></p><label class="f">¿Cómo la ha pagado?</label><div class="chips" id="rsm">' + ['Bizum', 'Transferencia', 'Efectivo', 'Tarjeta'].map((m, i) => '<button type="button" data-rm="' + m + '" class="' + (i ? '' : 'on') + '">' + m + '</button>').join('') + '</div><p class="small muted" style="margin-top:10px">Se emite la factura de la señal (ya cobrada), se confirma la cita en tu calendario y al cliente le llega todo por correo y a su área.</p><div class="actions"><button class="btn green" id="rsok">Confirmar</button></div>', (sh, close) => {
+    let met = 'Bizum';
+    $$('[data-rm]', sh).forEach(b => b.onclick = () => { met = b.dataset.rm; $$('[data-rm]', sh).forEach(x => x.classList.toggle('on', x === b)); });
+    $('#rsok', sh).onclick = async () => { if (await command(async () => { S.sol = await api('solSenal', { id: s.id, metodo: met }, 120000); loadCrm(true); }, 'Señal cobrada: cita confirmada y factura enviada')) { close(); render(); } };
+  });
+  const lb = $('#rlib', el); if (lb) lb.onclick = async () => { if (!(await confirmSheet('Liberar hueco', 'El día vuelve a quedar libre para otros clientes.', 'Liberar', true))) return; if (await command(async () => { S.sol = await api('solReserva', { id: s.id, liberar: true }); }, 'Hueco liberado')) render(); };
+  const hs = $('#rhsv', el); if (hs) hs.onclick = async () => { if (await command(async () => { S.sol = await api('solReserva', { id: s.id, horas: $('#rhs', el).value.replace(',', '.') }); }, 'Duración guardada')) render(); };
+  void reload;
+}
+
+/* ---------- Ajustes: reservas online y automatismos ---------- */
+const _aj0 = VIEWS.ajustes;
+VIEWS.ajustes = function (r) {
+  const v = _aj0(r);
+  if (!isAdmin() || !SRV413()) return v;
+  v.html = '<div class="card row" style="gap:10px"><div class="grow"><h2>' + icon('calendar', 's') + ' Reservas online y automatismos</h2><p class="small muted" style="margin-top:4px">Horario, huecos, días cerrados, facturas automáticas, reseñas y coste por hora.</p></div><button class="btn sm" id="rcfg">Abrir</button></div>' + v.html;
+  const m = v.mount; v.mount = el => { if (m) m(el); $('#rcfg').onclick = resCfgSheet; };
+  return v;
+};
+async function resCfgSheet() {
+  let c; try { c = await api('resCfg', {}); } catch (e) { return toast(e.message, true); }
+  let bloq = (c.bloqueados || []).slice();
+  const dayRow = k => { const h = c.horario[k]; return '<div class="row" style="gap:6px;margin-top:6px;align-items:center"><label class="grow small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-hon="' + k + '"' + (h ? ' checked' : '') + '>' + DIAS_N[k] + '</label><input class="in num" data-hf="' + k + '" type="number" min="5" max="23" value="' + (h ? h[0] : 9) + '" style="max-width:70px"><span class="small muted">a</span><input class="in num" data-ht="' + k + '" type="number" min="6" max="24" value="' + (h ? h[1] : 18) + '" style="max-width:70px"></div>'; };
+  sheet('Reservas online y automatismos',
+    '<label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ract"' + (c.activa ? ' checked' : '') + '> Los clientes reservan solos su día y hora</label>' +
+    '<h3 class="small" style="margin:14px 0 2px">Horario de trabajo</h3>' + [1, 2, 3, 4, 5, 6, 0].map(dayRow).join('') +
+    '<div class="two" style="margin-top:10px"><div><label class="f">€ de presupuesto por hora</label><input class="in num" id="reh" type="number" value="' + c.eurHora + '"></div><div><label class="f">Margen entre servicios (min)</label><input class="in num" id="rmg" type="number" value="' + c.margenMin + '"></div></div>' +
+    '<p class="tiny muted">Duración = importe ÷ ' + c.eurHora + ' €/h (+1 h si es a domicilio), entre ' + c.minHoras + ' y ' + c.maxHoras + ' h. En cada solicitud puedes poner las horas a mano. También se respetan las citas con hora de tu Google Calendar.</p>' +
+    '<label class="f">Días cerrados (vacaciones, festivos)</label><div class="row" style="gap:8px"><input class="in" type="date" id="rbd"><button class="btn sm ghost" id="rba">Añadir</button></div><div class="chips" id="rbl" style="margin-top:6px"></div>' +
+    '<h3 class="small" style="margin:16px 0 2px">Automatismos</h3>' +
+    '<label class="small" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="rauf"' + (c.autoFactura ? ' checked' : '') + '> Factura final automática al entregar (descuenta la señal y se envía al cliente)</label>' +
+    '<label class="f">Enlace para reseñas de Google</label><input class="in" id="rrs" placeholder="https://g.page/r/…/review" value="' + esc(c.resenaUrl || '') + '"><p class="tiny muted">En tu Perfil de Empresa de Google: «Pedir reseñas» → copiar enlace. Se envía al cliente el día siguiente a la entrega (una vez cada 4 meses como mucho).</p>' +
+    '<label class="f">Coste de una hora de trabajo (para el margen)</label><input class="in num" id="rch" type="number" step="0.5" value="' + (c.costeHora || 0) + '"><p class="tiny muted">Lo que te cuesta una hora de equipo (sueldo + Seguridad Social). Si trabajas tú solo, pon lo que quieres ganarte por hora.</p>' +
+    '<div class="actions"><button class="btn" id="rsv">Guardar</button></div>', (sh, close) => {
+      const drawB = () => { $('#rbl', sh).innerHTML = bloq.length ? bloq.map(d => '<button type="button" data-rb="' + d + '">' + esc(C.d(d)) + ' ✕</button>').join('') : '<span class="tiny muted">Ninguno</span>'; $$('[data-rb]', sh).forEach(b => b.onclick = () => { bloq = bloq.filter(x => x !== b.dataset.rb); drawB(); }); };
+      drawB();
+      $('#rba', sh).onclick = () => { const v = $('#rbd', sh).value; if (v && bloq.indexOf(v) < 0) { bloq.push(v); bloq.sort(); drawB(); } };
+      $('#rsv', sh).onclick = async () => {
+        const horario = {}; [0, 1, 2, 3, 4, 5, 6].forEach(k => { horario[k] = $('[data-hon="' + k + '"]', sh).checked ? [Number($('[data-hf="' + k + '"]', sh).value), Number($('[data-ht="' + k + '"]', sh).value)] : null; });
+        if (await command(() => api('resCfgSave', { cfg: { activa: $('#ract', sh).checked, horario: horario, eurHora: $('#reh', sh).value, margenMin: $('#rmg', sh).value, bloqueados: bloq, autoFactura: $('#rauf', sh).checked, resenaUrl: $('#rrs', sh).value.trim(), costeHora: $('#rch', sh).value } }), 'Guardado')) close();
+      };
+    });
+}
+
+/* ---------- Inicio: agenda de hoy y mañana con ruta y WhatsApp ---------- */
+const _ini0 = VIEWS.inicio;
+VIEWS.inicio = function (r) {
+  const v = _ini0(r);
+  if (!isAdmin() || !SRV413() || !v || !v.html || v.html.indexOf('<div id="atender"></div>') < 0) return v;
+  v.html = v.html.replace('<div id="atender"></div>', '<div id="atender"></div><div id="agd">' + (S.agd ? agdHtml(S.agd) : '') + '</div>');
+  const m = v.mount; v.mount = el => { if (m) m(el); agdLoad(); };
+  return v;
+};
+async function agdLoad() { try { S.agd = await api('agendaDia', {}); } catch (e) { return; } const b = $('#agd'); if (b) { b.innerHTML = agdHtml(S.agd); agdBind(b); } }
+function agdHtml(x) {
+  if (!x.citas.length) return '';
+  const grp = [[x.hoy, 'Hoy'], [x.manana, 'Mañana']].map(g => [g[1], x.citas.filter(c => c.dia === g[0]), g[0]]).filter(g => g[1].length);
+  return '<div class="card" style="margin-top:10px"><div class="row between"><h2>' + icon('calendar', 's') + ' Agenda</h2><a class="link small" href="#/agenda">Ver agenda</a></div>' + grp.map(g => {
+    const dirs = g[1].map(c => c.direccion).filter(Boolean);
+    const ruta = dirs.length ? 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(x.base) + '&destination=' + encodeURIComponent(dirs[dirs.length - 1]) + (dirs.length > 1 ? '&waypoints=' + encodeURIComponent(dirs.slice(0, -1).join('|')) : '') + '&travelmode=driving' : '';
+    return '<div class="row between" style="margin-top:10px"><b class="small">' + g[0] + ' · ' + g[1].length + ' servicio' + (g[1].length > 1 ? 's' : '') + '</b>' + (ruta ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="' + esc(ruta) + '">' + icon('pin', 's') + 'Ruta</a>' : '') + '</div><div class="list">' +
+      g[1].map(c => { const txt = 'Hola ' + String(c.nombre).split(' ')[0] + ', soy Enrique de Efecto Mariposa 🦋 Te recuerdo que ' + (g[0] === 'Hoy' ? 'hoy' : 'mañana') + (c.hora ? ' a las ' + c.hora : '') + ' vamos con tu vehículo (' + c.resumen + '). Si puedes, déjalo sin objetos personales, con la nevera vacía y los armarios accesibles. ' + (c.resto ? 'Al terminar quedan ' + c.resto.toFixed(2).replace('.', ',') + ' € por Bizum o transferencia. ' : '') + '¡Nos vemos!';
+        return '<div class="li" style="display:block"><div class="row between" style="gap:8px"><div class="grow" style="min-width:0"><b>' + esc(c.hora || 'Sin hora') + ' · ' + esc(c.nombre) + '</b><div class="small muted ellipsis">' + esc(c.resumen + ' · ' + (c.direccion || c.lugar)) + '</div></div>' + (c.senal ? '<span class="chip ok">Señal ✓</span>' : '<span class="chip warn">Sin señal</span>') + '</div>' +
+          '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + (c.telefono ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + waNum(c.telefono) + '?text=' + encodeURIComponent(txt) + '">' + icon('whatsapp', 's') + 'Recordatorio</a><a class="btn sm ghost" href="tel:' + esc(c.telefono) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<a class="btn sm ghost" href="#/solicitud/' + esc(c.id) + '">Ver</a>' + (c.recordado ? '<span class="tiny muted" style="align-self:center">Correo de víspera enviado</span>' : '') + '</div></div>'; }).join('') + '</div>';
+  }).join('') + '</div>';
+}
+function agdBind() {}
+
+/* ---------- Panel: margen del mes ---------- */
+const _pan1 = VIEWS.panel;
+VIEWS.panel = function (r) {
+  const v = _pan1(r);
+  if (!v || !v.html || !isAdmin() || !SRV413() || v.html.indexOf('<div id="dpx">') !== 0) return v;
+  const i = v.html.indexOf('</div>', v.html.indexOf('<div id="dpx">'));
+  v.html = v.html.replace('<div id="dpx">', '<div id="mgx">' + (S.mgx ? mgxHtml(S.mgx) : '') + '</div><div id="dpx">');
+  const m = v.mount; v.mount = el => { if (m) m(el); mgxLoad(); };
+  void i; return v;
+};
+async function mgxLoad() { try { S.mgx = await api('margenes', { mes: S.mgMes || '' }); } catch (e) { return; } const b = $('#mgx'); if (b) { b.innerHTML = mgxHtml(S.mgx); mgxBind(b); } }
+function mgxHtml(x) {
+  const t = x.total; if (!t.servicios) return '';
+  const pc = v => v == null ? '—' : v + ' %';
+  return '<div class="card mgc"><div class="row between"><h2>' + icon('chart', 's') + ' Margen de ' + esc(new Date(x.mes + '-15T12:00:00Z').toLocaleDateString('es-ES', { month: 'long', timeZone: 'UTC' })) + '</h2><button class="link small" id="mgd" style="background:none;border:0">Detalle</button></div>' +
+    '<div class="dpn"><div><b>' + C.eur0(t.ingreso) + '</b><span>ingresos (sin IVA)</span></div><div><b>' + C.eur0(t.coste) + '</b><span>costes de servicio</span></div><div><b>' + C.eur0(t.margen) + '</b><span>margen</span></div><div><b class="' + (t.pct != null && t.pct < 50 ? 'neg' : '') + '">' + pc(t.pct) + '</b><span>' + t.servicios + ' servicios · ' + String(t.horas).replace('.', ',') + ' h</span></div></div>' +
+    '<div class="list" style="margin-top:6px">' + x.tipos.slice(0, 4).map(k => '<div class="li"><div class="grow"><b>' + esc(k.tipo) + '</b><div class="small muted">' + k.n + ' servicios' + (k.eurHora != null ? ' · ' + C.eur0(k.eurHora) + ' de margen por hora' : '') + '</div></div><span class="chip ' + (k.pct != null && k.pct < 50 ? 'warn' : 'ok') + '">' + pc(k.pct) + '</span></div>').join('') + '</div>' +
+    (!t.costeHora ? '<p class="tiny muted" style="margin-top:6px">Pon tu coste por hora en Ajustes → Reservas online y automatismos para que cuente la mano de obra.</p>' : '') + '</div>';
+}
+function mgxBind(b) {
+  const d = $('#mgd', b); if (d) d.onclick = () => {
+    const x = S.mgx, t = x.total;
+    sheet('Margen por servicio', '<div class="row" style="gap:8px"><input class="in" type="month" id="mgm" value="' + esc(x.mes) + '"><button class="btn sm ghost" id="mgg">Ver</button></div>' +
+      '<div class="note small" style="margin-top:10px"><b>Cómo se calcula, sin llevar inventario:</b> los tickets de <b>Productos</b> y <b>Material</b> del mes (' + money(t.productos) + ') se reparten entre los servicios según las horas fichadas; el <b>combustible y peajes</b> (' + money(t.combustible) + ') a partes iguales; la mano de obra son las horas × ' + money(t.costeHora) + '. Solo tienes que hacer foto a los tickets en Tickets y banco.</div>' +
+      '<div class="list" style="margin-top:8px">' + x.filas.map(f => '<div class="li" style="display:block"><div class="row between"><b class="ellipsis">' + esc(f.cliente) + ' · ' + esc(f.matricula || '') + '</b><b>' + money(f.margen) + '</b></div><div class="small muted">' + esc(C.d(f.fecha) + ' · ' + f.tipo + ' · ' + String(f.horas).replace('.', ',') + ' h') + '</div><div class="tiny muted">Ingreso ' + money(f.ingreso) + (f.fuente ? ' (' + f.fuente + ')' : ' (sin precio)') + ' − productos ' + money(f.productos) + ' − desplaz. ' + money(f.desplaz) + ' − mano de obra ' + money(f.manoObra) + (f.pct != null ? ' · <b>' + f.pct + ' %</b>' : '') + '</div></div>').join('') + '</div>', (sh, close) => {
+        $('#mgg', sh).onclick = async () => { S.mgMes = $('#mgm', sh).value; close(); await mgxLoad(); const bb = $('#mgx'); if (bb) { const dd = $('#mgd', bb); if (dd) dd.click(); } };
+      });
+  };
 }
 
 start();

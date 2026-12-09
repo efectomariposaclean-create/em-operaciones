@@ -146,6 +146,48 @@ async function cExtraLoad() {
   const r = $('#adr'); if (r) { const f = () => { $('#adb img').style.width = $('#adc').offsetWidth + 'px'; $('#adb').style.width = r.value + '%'; $('#adh').style.left = r.value + '%'; }; r.oninput = f; f(); }
 }
 
+/* ---------------- v4.13 · Reserva online con huecos y señal del 50 % ---------------- */
+const FDL = d => new Date(d + 'T12:00:00Z').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+function resCard(s) {
+  const R = s.res; if (!R || !R.activa || /^Bono /.test(s.resumen || '')) return '';
+  if (['Hecha', 'Rechazada', 'Cancelada'].indexOf(s.estado) >= 0) return '';
+  const r = R.reserva, P = R.pago || {};
+  const pagoHtml = '<div class="lines" style="margin-top:8px">' + (P.bizum ? '<div><span>Bizum</span><b>' + esc(P.bizum) + '</b></div>' : '') + (P.iban ? '<div><span>Transferencia</span><b style="font-size:12.5px">' + esc(P.iban) + '</b></div>' : '') + '<div style="border:0"><span>Concepto</span><b>' + esc(s.numero) + '</b></div></div>';
+  if (r && !r.pagada) return '<div class="card rsv w"><small class="rk">DÍA GUARDADO · FALTA LA SEÑAL</small><b class="rd">' + esc(FDL(r.dia)) + ' · ' + esc(r.hora) + '</b><span class="small muted">Unas ' + esc(String(r.horas).replace('.', ',')) + ' h de trabajo</span>' +
+    '<p class="small" style="margin:10px 0 0">Para confirmarlo, envía la <b>señal del 50 %: ' + eur(R.senal) + '</b>' + (r.hasta ? ' antes del <b>' + new Date(r.hasta).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '</b>' : '') + '. El otro 50 % (' + eur(R.resto) + ') al terminar.</p>' + pagoHtml +
+    (r.avisada ? '<p class="note" style="margin-top:8px">Nos has avisado del pago: lo comprobamos y te confirmamos la cita con su factura.</p>' : '<button class="btn wide" id="rpay" style="margin-top:10px">Ya he enviado la señal</button>') +
+    (R.puedeCambiar ? '<button class="btn sm ghost" id="rchg" style="margin-top:8px">Cambiar de día</button>' : '') + '</div>';
+  if (r && r.pagada) return '<div class="card rsv ok"><small class="rk">✓ RESERVA CONFIRMADA</small><b class="rd">' + esc(FDL(r.dia)) + ' · ' + esc(r.hora) + '</b><span class="small muted">' + esc(s.lugar || '') + '</span>' +
+    '<div class="lines" style="margin-top:8px"><div><span>Señal pagada' + (R.factura ? ' · factura ' + esc(R.factura) : '') + '</span><b>' + eur(R.senal) + '</b></div><div style="border:0"><span>A pagar al terminar</span><b>' + eur(R.resto) + '</b></div></div>' +
+    (R.puedeCambiar ? '<div class="grid2" style="margin-top:8px"><button class="btn sm ghost" id="rchg">Cambiar de día</button><button class="btn sm ghost" id="rcan">Anular reserva</button></div>' : (R.menos24 ? '<p class="note" style="margin-top:8px">Falta menos de un día: para cualquier cambio, llámanos al <a href="tel:614065526">614 065 526</a>.</p>' : '')) + '</div>';
+  return '<div class="card rsv"><small class="rk">RESERVA ONLINE</small><b class="rd">Elige tu día y hora</b><span class="small muted">Te enseñamos solo los huecos libres, según lo que dura tu servicio.</span><div id="rslots"><button class="btn wide" id="rsee" style="margin-top:10px">Ver días libres</button></div></div>';
+}
+function resBind(s, t) {
+  const R = s.res; if (!R) return;
+  let pick = null, H = null;
+  const slots = async () => {
+    const box = $('#rslots'); if (!box) return;
+    box.innerHTML = '<div class="spin" style="margin:14px auto"></div>';
+    try { H = await api('pSlots', { t: t }); } catch (e) { box.innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; return; }
+    if (!H.dias.length) { box.innerHTML = '<p class="small muted" style="margin-top:10px">Ahora mismo no hay huecos en las próximas semanas. Escríbenos por WhatsApp al 614 065 526 y lo buscamos contigo.</p>'; return; }
+    pick = { dia: H.dias[0].dia, hora: '' }; draw();
+  };
+  const draw = () => {
+    const box = $('#rslots'), d = H.dias.find(x => x.dia === pick.dia) || H.dias[0];
+    box.innerHTML = '<div class="rdays">' + H.dias.map(x => { const f = new Date(x.dia + 'T12:00:00Z'); return '<button type="button" data-rd="' + x.dia + '" class="' + (x.dia === pick.dia ? 'on' : '') + '"><small>' + f.toLocaleDateString('es-ES', { weekday: 'short', timeZone: 'UTC' }) + '</small><b>' + f.getUTCDate() + '</b><small>' + f.toLocaleDateString('es-ES', { month: 'short', timeZone: 'UTC' }) + '</small></button>'; }).join('') + '</div>' +
+      '<div class="small muted" style="margin:10px 0 6px">Hora de inicio · unas ' + String(H.horas).replace('.', ',') + ' h de trabajo</div><div class="chips">' + d.horas.map(h => '<button class="chip' + (pick.hora === h ? ' on' : '') + '" data-rh="' + h + '">' + h + '</button>').join('') + '</div>' +
+      (pick.hora ? '<div class="note" style="margin-top:10px"><b>' + esc(FDL(pick.dia)) + ' a las ' + pick.hora + '</b><br>• Te guardamos el hueco <b>24 h</b> hasta recibir la señal del <b>50 % (' + eur(H.res.senal) + ')</b>.<br>• El otro 50 % (' + eur(H.res.resto) + ') lo pagas al terminar.<br>• Puedes cambiar o anular hasta 24 h antes. Después, solo por teléfono.</div>' +
+        '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="racc"> Acepto estas condiciones de reserva</label><button class="btn wide" id="rgo" style="margin-top:10px">Reservar este hueco</button>' : '');
+    $$('[data-rd]').forEach(b => b.onclick = () => { pick = { dia: b.dataset.rd, hora: '' }; draw(); });
+    $$('[data-rh]').forEach(b => b.onclick = () => { pick.hora = b.dataset.rh; draw(); const g = $('#rgo'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    const g = $('#rgo'); if (g) g.onclick = async () => { if (!$('#racc').checked) return toast('Marca que aceptas las condiciones.', true); busy(g, true); try { await api('pReservar', { t: t, dia: pick.dia, hora: pick.hora, acepto: true }); toast('¡Hueco guardado! Ahora la señal.'); S.me = null; viewSol(t); } catch (e) { busy(g, false); toast(e.message, true); if (/ocuparse/.test(e.message)) slots(); } };
+  };
+  const see = $('#rsee'); if (see) see.onclick = slots;
+  const chg = $('#rchg'); if (chg) chg.onclick = () => { const c = document.querySelector('.rsv'); c.insertAdjacentHTML('beforeend', '<div id="rslots"></div>'); chg.remove(); slots(); };
+  const pay = $('#rpay'); if (pay) pay.onclick = async () => { busy(pay, true); try { await api('pSenalAviso', { t: t, como: R.pago && R.pago.bizum ? 'Bizum o transferencia' : 'transferencia' }); toast('¡Gracias! Lo comprobamos enseguida.'); viewSol(t); } catch (e) { busy(pay, false); toast(e.message, true); } };
+  const can = $('#rcan'); if (can) can.onclick = async () => { if (!confirm('¿Anular la reserva? La señal queda a cuenta para el día que elijas.')) return; busy(can, true); try { await api('pResCancelar', { t: t }); toast('Reserva anulada'); S.me = null; viewSol(t); } catch (e) { busy(can, false); toast(e.message, true); } };
+}
+
 /* ---------------- Inicio ---------------- */
 function viewHome() {
   APP.innerHTML = '<div class="hero"><div class="lg"><img src="' + LOGO + '" alt="Efecto Mariposa"></div><h1>Tu área de cliente</h1><p>Presupuesto al momento, seguimiento de tu vehículo y tus documentos siempre a mano.</p></div>' +
@@ -311,10 +353,11 @@ async function viewSol(t) {
     (closed ? '' : '<div class="steps" style="margin-top:10px">' + STP.map((x, i) => '<div class="s ' + (i < idx || s.estado === 'Hecha' ? 'done' : i === idx ? 'now' : '') + '"><span class="k">' + (i < idx || s.estado === 'Hecha' ? '✓' : i + 1) + '</span><div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div></div>').join('') + '</div>') + '</div>';
   h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="color:var(--navy)">' + (esBono ? 'Tu visita con bono' : s.revisado ? 'Presupuesto revisado' : 'Presupuesto calculado') + '</b><span class="small muted">' + esc(s.numero) + '</span></div><div class="lines">' + lines + '</div>' +
     '<p class="small muted" style="margin-top:8px">' + (esBono ? (s.total ? 'El importe es la parte del bono que se paga en esta visita.' : 'Esta visita ya está pagada con tu bono.') : s.revisado ? 'Revisado por Enrique. El descuento no se acumula con otras ofertas.' : 'Pendiente de revisión: lo confirmamos al ver tus fotos.') + '</p>' + (esBono ? '' : '<button class="btn sm ghost" id="spdf" style="margin-top:8px">' + ico('down', 15) + ' Descargar presupuesto en PDF</button>') + '</div>';
+  h += resCard(s);
   if (!s.cuenta && s.bienvenida > 0 && !closed) h += '<div class="promo"><div class="badge">−10 %</div><h3>Crea tu cuenta y ahorra ' + eur(s.bienvenida) + '</h3><p>Ya tenemos tus datos: solo elige una contraseña. −10 % en tu primer servicio desde 150 €. No acumulable con otras ofertas.</p><input class="in" id="pw" type="password" autocomplete="new-password" placeholder="Contraseña (mín. 8 caracteres)"><label class="ck" style="color:#c9d6dc;margin-top:8px"><input type="checkbox" id="of"> <span>Quiero ofertas exclusivas por correo</span></label><button class="btn" id="reg" style="margin-top:8px">Crear mi cuenta</button></div>';
-  if (s.estado === 'Presupuesto revisado') h += '<div class="card"><b style="color:var(--navy)">¿Te parece bien? Acéptalo y propón día</b><div class="grid2" style="margin-top:8px"><label class="f">Día<input class="in" type="date" id="dia" min="' + tomorrow() + '"></label><label class="f">Franja<select class="in" id="fr"><option>Mañana</option><option>Tarde</option><option>Me da igual</option></select></label></div><button class="btn" id="acc" style="margin-top:10px">Aceptar presupuesto</button></div>';
-  if (s.estado === 'Aceptada') h += '<p class="note">Has propuesto el <b>' + fday(s.propuesto) + '</b>. Te confirmamos el día muy pronto.</p>';
-  if (s.estado === 'Programada') h += '<p class="note"><b>Servicio confirmado: ' + fday(s.dia) + '.</b> El día antes te recordamos cómo dejarlo preparado.</p>';
+  if (s.estado === 'Presupuesto revisado' && !(s.res && s.res.activa)) h += '<div class="card"><b style="color:var(--navy)">¿Te parece bien? Acéptalo y propón día</b><div class="grid2" style="margin-top:8px"><label class="f">Día<input class="in" type="date" id="dia" min="' + tomorrow() + '"></label><label class="f">Franja<select class="in" id="fr"><option>Mañana</option><option>Tarde</option><option>Me da igual</option></select></label></div><button class="btn" id="acc" style="margin-top:10px">Aceptar presupuesto</button></div>';
+  if (s.estado === 'Aceptada' && !(s.res && s.res.reserva)) h += '<p class="note">Has propuesto el <b>' + fday(s.propuesto) + '</b>. Te confirmamos el día muy pronto.</p>';
+  if (s.estado === 'Programada' && !(s.res && s.res.reserva)) h += '<p class="note"><b>Servicio confirmado: ' + fday(s.dia) + '.</b> El día antes te recordamos cómo dejarlo preparado.</p>';
   h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:var(--navy)">Tus fotos</b>' + (closed || s.estado === 'Hecha' ? '' : '<a class="btn sm ghost" href="#fotos=' + esc(t) + '">+ Añadir</a>') + '</div>' +
     (s.fotos.length ? '<div class="grid2" style="margin-top:8px">' + s.fotos.map(f => '<div class="slot done" data-ph="' + esc(f.id) + '"><b>' + esc(f.slot) + '</b></div>').join('') + '</div>' : '<p class="small muted" style="margin-top:6px">Aún no has enviado fotos.</p>') + '</div>';
   h += '<div class="card"><b style="color:var(--navy)">Escríbenos</b><div class="chat" id="chat" style="margin-top:8px">' + (s.chat.length ? s.chat.map(m => '<div class="msg ' + (m.de === 'cliente' ? 'c' : m.de === 'sistema' ? 's' : 'e') + '">' + esc(m.texto) + '<small>' + (m.de === 'enrique' ? 'Enrique · ' : '') + new Date(m.at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</small></div>').join('') : '<p class="small muted">¿Alguna duda? Escríbenos aquí y te respondemos.</p>') + '</div>' +
@@ -324,6 +367,7 @@ async function viewSol(t) {
   const ch = $('#chat'); if (ch) ch.scrollTop = ch.scrollHeight;
   $$('[data-ph]').forEach(async el => { try { const r = await api('pPhotoGet', { t: t, id: el.dataset.ph }); if (r.data) { const i = document.createElement('img'); i.src = r.data; el.appendChild(i); } } catch (e) {} });
   if ($('#spdf')) $('#spdf').onclick = () => dlPdf('pSolPdf', { t: t });
+  resBind(s, t);
   if ($('#reg')) $('#reg').onclick = async () => { const b = $('#reg'); busy(b, true); try { setSession(await api('pRegister', { t: t, password: $('#pw').value, ofertas: $('#of').checked, device: device, origen: ORIGEN })); toast('¡Cuenta creada! Descuento aplicado.'); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } };
   if ($('#acc')) $('#acc').onclick = async () => { const dia = $('#dia').value; if (!dia) return toast('Elige un día.', true); const b = $('#acc'); busy(b, true); try { await api('pAccept', { t: t, dia: dia, franja: $('#fr').value }); toast('¡Aceptado! Te confirmamos el día.'); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } };
   if ($('#snd')) { const send = async () => { const v = $('#txt').value.trim(); if (!v) return; const b = $('#snd'); busy(b, true, '…'); try { await api('pMsg', { t: t, texto: v }); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } }; $('#snd').onclick = send; $('#txt').onkeydown = e => { if (e.key === 'Enter') send(); }; }
