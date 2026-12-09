@@ -301,4 +301,86 @@ function presuGuiado_(d, u) {
 Object.assign(PORTAL_ACTIONS, { asignarLimpieza: asignarLimpieza_, equipoDe: equipoDe_, acuerdoSave: acuerdoSave_, presuGuiado: presuGuiado_ });
 COM_ACCIONES.presuGuiado = 1;
 
-var EM_FIN = '4.25.0';
+
+/* ================================================================== */
+/* v4.26 · Ficha de empresa: números, previsión, vehículos, notas      */
+/* para el equipo y consejo de Aurora                                  */
+/* ================================================================== */
+function empresaDatos_(id) {
+  const c = read_('Clientes').find(x => x.id === id); if (!c) fail_('Cliente no encontrado.');
+  const hoy = day_(), y = hoy.slice(0, 4);
+  const fs = read_('Facturas').filter(f => f.cliente === id && f.estado !== 'Anulada' && !f.anticipo);
+  const base = f => Number(f.imponible) || 0;
+  const tot = fs.reduce((t, f) => t + base(f), 0), anio = fs.filter(f => String(f.fecha).slice(0, 4) === y).reduce((t, f) => t + base(f), 0);
+  const sv = read_('Servicios').filter(s => s.cliente === id && !s.archivado).map(s => ({ d: String(s.creado || '').slice(0, 10), m: String(s.matricula || s.chasis || '').toUpperCase().replace(/\s+/g, ''), v: [s.marca, s.modelo].filter(Boolean).join(' ') || s.vehiculo || '', t: s.tipo || '' })).filter(s => s.d).sort((a, b) => a.d < b.d ? -1 : 1);
+  const n = sv.length, primero = n ? sv[0].d : '', ultimo = n ? sv[n - 1].d : '';
+  const dias = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+  const meses = n ? Math.max(1, dias(primero, hoy) / 30.4) : 0, alMes = n ? Math.round(n / meses * 10) / 10 : 0;
+  const dUlt = ultimo ? dias(ultimo, hoy) : null;
+  const diasCon = Array.from(new Set(sv.map(s => s.d))), gaps = []; for (let i = 1; i < diasCon.length; i++) gaps.push(dias(diasCon[i - 1], diasCon[i]));
+  gaps.sort((a, b) => a - b); const habitual = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+  const mes = Number(hoy.slice(5, 7)), baja = [11, 12, 1, 2].indexOf(mes) >= 0, alta = mes >= 5 && mes <= 9;
+  let aviso = '';
+  if (n && dUlt != null && habitual && dUlt > Math.max(21, habitual * 2.5)) aviso = 'Lleva ' + dUlt + ' días sin pedir (' + (habitual <= 2 ? 'normalmente piden casi a diario' : 'lo normal en ellos: cada ' + habitual + ' días') + ').' + (baja ? ' Es temporada baja: puede ser normal, buen momento para un detalle o una llamada sin vender.' : ' Llámale para ver qué pasa.');
+  else if (baja && n) aviso = 'Temporada baja: menos servicios es normal. Buen momento para cuidarle: llamada, detalle o proponer algo para preparar la temporada.';
+  const vmap = {}; sv.forEach(s => { if (!s.m) return; const k = s.m; vmap[k] = vmap[k] || { matricula: k, vehiculo: s.v, veces: 0, ultimo: '' }; vmap[k].veces++; vmap[k].ultimo = s.d; if (s.v) vmap[k].vehiculo = s.v; });
+  const vehiculos = Object.keys(vmap).map(k => vmap[k]).sort((a, b) => a.ultimo < b.ultimo ? 1 : -1);
+  const pend = read_('Facturas').filter(f => f.cliente === id && f.estado !== 'Anulada' && f.estado !== 'Cobrada').reduce((t, f) => t + (Number(f.total) || 0) - (Array.isArray(f.cobros) ? f.cobros : []).reduce((x, k) => x + (Number(k.importe) || 0), 0), 0);
+  return { c: c, pendiente: r2_(Math.max(0, pend)), facturado: r2_(tot), facturadoAnio: r2_(anio), facturas: fs.length, servicios: n, primero: primero, ultimo: ultimo, diasSinServicio: dUlt, alMes: alMes, alAnio: Math.round(alMes * 12), previsionAnio: n ? r2_(tot / meses * 12) : 0, medio: fs.length ? r2_(tot / Math.max(1, n || fs.length)) : 0, habitual: habitual, temporada: baja ? 'baja' : alta ? 'alta' : 'media', aviso: aviso, vehiculos: vehiculos.slice(0, 300), nVehiculos: vehiculos.length };
+}
+function fichaEmpresa_(d, u) {
+  admin_(u); if (u.rol === 'comercial') comCheck_(u, 'cliente', d.id);
+  const r = empresaDatos_(d.id), crm = r.c.crm || {};
+  delete r.c;
+  r.acuerdo = crm.acuerdo || null; r.notasEquipo = crm.notasEquipo || '';
+  return r;
+}
+function notasEquipoSave_(d, u) {
+  admin_(u); if (u.rol !== 'admin') fail_('Solo dirección.');
+  return locked_(() => { const c = read_('Clientes').find(x => x.id === d.id); if (!c) fail_('Cliente no encontrado.'); c.crm = c.crm || {}; c.crm.notasEquipo = clean_(d.texto, 2000); update_('Clientes', c); return c.crm.notasEquipo; });
+}
+/** Aurora aconseja qué hacer con una empresa (acuerdo, números, temporada, colaboración). */
+function consejoEmpresa_(d, u) {
+  admin_(u); if (u.rol === 'comercial') comCheck_(u, 'cliente', d.id);
+  if (!iaOn_()) fail_('La inteligencia artificial no está activada.');
+  const r = empresaDatos_(d.id), c = r.c, crm = c.crm || {};
+  const notas = (crm.notas || []).slice(-8).map(n => String(n.at || '').slice(0, 10) + ' · ' + String(n.texto || '').slice(0, 300));
+  const ctx = { empresa: c.nombre, acuerdo: crm.acuerdo || 'sin acuerdo guardado', tarifaFlota: c.tarifa || {}, colaboracion: c.colab && c.colab.activo ? { pct: c.colab.pct, desde: c.colab.desde } : 'no es colaborador', facturadoSinIva: r.facturado, esteAnio: r.facturadoAnio, servicios: r.servicios, desde: r.primero, ultimo: r.ultimo, diasSinServicio: r.diasSinServicio, mediaAlMes: r.alMes, habitualCadaDias: r.habitual, previsionAnualSinIva: r.previsionAnio, vehiculosDistintos: r.nVehiculos, temporada: r.temporada, proximaAccion: crm.proxAccion || '', notasRecientes: notas };
+  const sys = 'Eres Aurora, asesora comercial de Efecto Mariposa Clean & Care (limpieza de autocaravanas, caravanas, campers y flotas en la Comunidad de Madrid). Te consulta ' + String(u.nombre || '').split(' ')[0] + ' sobre UNA empresa cliente recurrente. ' +
+    'Reglas de la casa: las empresas tienen precio fijo pactado y los extras no pactados se cobran aparte; no hay descuentos por volumen, solo se premia si traen clientes (colaboración con comisión). El precio pactado no se baja a cambio de nada; las subidas se plantean en la fecha de revisión y con argumentos (volumen, costes, calidad). ' +
+    'A las empresas NO se les recomienda "el próximo servicio": piden según su volumen. Se las cuida: llamada en temporada baja, detalle, revisar que todo va bien, proponer preparación de temporada (alta de mayo a septiembre), colaboración para que manden particulares. ' +
+    'Si te pregunta si subir o ajustar el precio, razona con sus números (servicios al mes, facturación, previsión) y da una recomendación concreta y prudente, con el riesgo de perder el cliente. Nunca inventes datos que no estén abajo. ' +
+    'Responde en español, cercano y al grano: máximo 8 líneas, con 2-4 viñetas de acciones concretas para las próximas semanas.\n=== DATOS ===\n' + JSON.stringify(ctx) + '\nHoy es ' + day_() + '.';
+  const q = clean_(d.pregunta, 800) || '¿Qué me recomiendas hacer ahora con esta empresa?';
+  const out = iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: q }] }], _rapido: true });
+  if (!out || out.code >= 300 || !out.text) fail_('Ahora no puedo contestar. ' + (props_().getProperty('IA_ERR') || ''));
+  return { texto: clean_(out.text, 3000) };
+}
+/* El equipo ve las notas de la empresa al abrir el servicio */
+const _equipoDe26 = equipoDe_;
+equipoDe_ = function (d, u) {
+  const r = _equipoDe26(d, u);
+  try { const x = read_(d.solicitud ? 'Solicitudes' : 'Servicios').find(y => y.id === (d.solicitud || d.servicio)); const cl = x && read_('Clientes').find(c => c.id === x.cliente); r.notasEquipo = cl && cl.crm && cl.crm.notasEquipo || ''; } catch (e) {}
+  return r;
+};
+/* Aurora del equipo también conoce esas notas */
+if (typeof equipoAi_ === 'function') {
+  const _eqAi26 = equipoAi_;
+  equipoAi_ = function (d, u) {
+    try {
+      const acc = Array.isArray(u.acceso) ? u.acceso : [], cls = read_('Clientes').filter(c => (u.rol === 'admin' || acc.indexOf(c.id) >= 0) && c.crm && c.crm.notasEquipo);
+      if (cls.length && Array.isArray(d.msgs) && d.msgs.length) {
+        const extra = 'Notas de empresa a tener en cuenta: ' + cls.slice(0, 15).map(c => c.nombre + ': ' + String(c.crm.notasEquipo).slice(0, 400)).join(' | ');
+        d = Object.assign({}, d, { msgs: d.msgs.slice(0, -1).concat([Object.assign({}, d.msgs[d.msgs.length - 1], { t: String(d.msgs[d.msgs.length - 1].t || '') + '\n\n(' + extra + ')' })]) });
+      }
+    } catch (e) {}
+    return _eqAi26(d, u);
+  };
+}
+Object.assign(PORTAL_ACTIONS, { fichaEmpresa: fichaEmpresa_, notasEquipoSave: notasEquipoSave_, consejoEmpresa: consejoEmpresa_, equipoDe: equipoDe_ });
+if (typeof PORTAL_ACTIONS.equipoAi === 'function' && typeof equipoAi_ === 'function') PORTAL_ACTIONS.equipoAi = equipoAi_;
+COM_ACCIONES.fichaEmpresa = 1; COM_ACCIONES.consejoEmpresa = 1;
+
+
+
+var EM_FIN = '4.26.0';

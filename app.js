@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.25.0';
+const VERSION = '4.26.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -5520,8 +5520,8 @@ VIEWS.ficha = function (r) {
   const m = v.mount;
   v.mount = el => {
     if (m) m(el);
-    const b = $('#faced', el); if (b) b.onclick = () => sheet('Acuerdo con ' + cl.nombre, '<label class="f" style="margin-top:0">Precio pactado</label><input class="in" id="ap" value="' + esc((a || {}).precio || '') + '" placeholder="80 € + IVA por limpieza de vehículo de flota">' +
-      '<label class="f">Qué incluye</label><textarea class="in" id="ai" rows="2" placeholder="Interior completo y exterior básico">' + esc((a || {}).incluye || '') + '</textarea>' +
+    const b = $('#faced', el); if (b) b.onclick = () => sheet('Acuerdo con ' + cl.nombre, '<label class="f" style="margin-top:0">Precio pactado</label><input class="in" id="ap" value="' + esc((a || {}).precio || '') + '" placeholder="Ej.: precio fijo por vehículo + IVA">' +
+      '<label class="f">Qué incluye</label><textarea class="in" id="ai" rows="2" placeholder="Ej.: interior completo y exterior básico">' + esc((a || {}).incluye || '') + '</textarea>' +
       '<label class="f">Qué se cobra aparte</label><textarea class="in" id="aa" rows="2" placeholder="Extras no pactados: ozono, tapicerías…">' + esc((a || {}).aparte || '') + '</textarea>' +
       '<label class="f">Condiciones (pago, plazos, volumen…)</label><textarea class="in" id="ac" rows="2">' + esc((a || {}).condiciones || '') + '</textarea>' +
       '<div class="two"><div><label class="f">Desde</label><input class="in" type="date" id="ad" value="' + esc((a || {}).desde || '') + '"></div><div><label class="f">Revisar el</label><input class="in" type="date" id="ar" value="' + esc((a || {}).revisar || '') + '"></div></div>' +
@@ -5541,7 +5541,7 @@ async function equipoLoad(el) {
   let E; try { E = await api('equipoDe', q, 60000); } catch (e) { box.remove(); return; }
   const draw = () => {
     box.innerHTML = '<div class="row between" style="gap:8px;flex-wrap:wrap"><span class="small">👔 Comercial: <b>' + esc(E.comercial) + '</b></span><span class="small">🧽 Limpia: <b>' + esc(E.limpia.length ? E.limpia.map(x => x.nombre).join(', ') : 'Dirección') + '</b></span></div>' +
-      (isDir() && E.equipo.length ? '<div class="chips" style="margin-top:8px">' + E.equipo.filter(x => x.rol !== 'comercial').map(x => '<button type="button" data-lw="' + esc(x.id) + '" class="' + (E.limpia.some(y => y.id === x.id) ? 'on' : '') + '">' + esc(E.equipo.filter(y => y.nombre.split(' ')[0] === x.nombre.split(' ')[0]).length > 1 ? x.nombre : x.nombre.split(' ')[0]) + '</button>').join('') + '</div><p class="tiny muted" style="margin:4px 0 0">Marca quién va a limpiar: le aparece en su agenda.</p>' : '');
+      (isDir() && E.equipo.length ? '<div class="chips" style="margin-top:8px">' + E.equipo.filter(x => x.rol !== 'comercial').map(x => '<button type="button" data-lw="' + esc(x.id) + '" class="' + (E.limpia.some(y => y.id === x.id) ? 'on' : '') + '">' + esc(E.equipo.filter(y => y.nombre.split(' ')[0] === x.nombre.split(' ')[0]).length > 1 ? x.nombre : x.nombre.split(' ')[0]) + '</button>').join('') + '</div><p class="tiny muted" style="margin:4px 0 0">Marca quién va a limpiar: le aparece en su agenda.</p>' : '') + (E.notasEquipo ? '<div class="eqnotas"><b>Ojo con esta empresa</b><p>' + esc(E.notasEquipo) + '</p></div>' : '');
     $$('[data-lw]', box).forEach(b => b.onclick = async () => { const ids = new Set(E.limpia.map(x => x.id)); if (ids.has(b.dataset.lw)) ids.delete(b.dataset.lw); else ids.add(b.dataset.lw); try { const r = await api('asignarLimpieza', Object.assign({ ids: Array.from(ids) }, q)); E.limpia = r.limpia.map((x, i) => ({ id: x, nombre: r.nombres[i] })); draw(); toast('Asignado'); } catch (e) { toast(e.message, true); } });
   };
   draw();
@@ -5580,6 +5580,60 @@ VIEWS.clientes = function (r) {
   };
   return v;
 };
+
+/* ================================================================== */
+/* v4.26 · Ficha de empresa: números, previsión, vehículos, notas      */
+/* para el equipo y consejo de Aurora                                  */
+/* ================================================================== */
+const SRV426 = () => verGE(srvVer(), [4, 26, 0].join('.'));
+const _ficha26 = VIEWS.ficha;
+VIEWS.ficha = function (r) {
+  const v = _ficha26(r);
+  if (!v || !v.html || !SRV426() || !S.crm) return v;
+  const cl = C.client(r.id); if (!cl || cl.tipo !== 'empresa') return v;
+  const ph = '<div id="femp"><div class="card"><p class="small muted" style="margin:0">Cargando números de la empresa…</p></div></div>';
+  if (v.html.indexOf('<div class="card acuerdo">') >= 0) v.html = v.html.replace('<div class="card acuerdo">', ph + '<div class="card acuerdo">');
+  else v.html = v.html.replace('<div class="nx2', ph + '<div class="nx2');
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    // A las empresas no se les recomienda «próximo servicio»: piden según su volumen
+    const cad = $('#fcad', el); if (cad) { const cd = cad.closest('.card'); if (cd) cd.hidden = true; }
+    empresaLoad(el, cl);
+  };
+  return v;
+};
+async function empresaLoad(el, cl) {
+  const box = $('#femp', el); if (!box) return;
+  let E; try { E = await api('fichaEmpresa', { id: cl.id }, 60000); } catch (e) { box.innerHTML = ''; return; }
+  const eur0 = n => C.eur(n).replace(/,00\s?€/, ' €');
+  const kpi = (t, v, s) => '<div class="ekpi"><span>' + t + '</span><b>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
+  const veh = E.vehiculos.slice(0, 8).map(x => '<div class="evh"><b>' + esc(x.matricula) + '</b><span>' + esc(x.vehiculo || '—') + '</span><small>' + x.veces + '× · ' + esc(C.d(x.ultimo)) + '</small></div>').join('');
+  box.innerHTML = '<div class="card emp"><div class="row between"><h2>📊 Cómo va esta empresa</h2><span class="chip ' + (E.temporada === 'alta' ? 'ok' : E.temporada === 'baja' ? 'warn' : '') + '">Temporada ' + E.temporada + '</span></div>' +
+    '<div class="ekpis">' + kpi('Facturado total', eur0(E.facturado), 'sin IVA · ' + E.facturas + ' facturas') + kpi('Este año', eur0(E.facturadoAnio), 'sin IVA') +
+    kpi('Servicios', String(E.servicios), E.primero ? 'desde ' + C.d(E.primero) : '') + kpi('Media', (String(E.alMes).replace('.', ',')) + ' /mes', '≈ ' + E.alAnio + ' al año') +
+    kpi('Previsión 12 meses', eur0(E.previsionAnio), 'a este ritmo, sin IVA') + kpi('Pendiente de cobro', eur0(E.pendiente || 0), 'con IVA') + kpi('Último servicio', E.ultimo ? C.d(E.ultimo) : '—', E.diasSinServicio != null ? 'hace ' + E.diasSinServicio + ' días' : '') + kpi('Suelen pedir', E.habitual ? (E.habitual <= 2 ? 'casi a diario' : 'cada ' + E.habitual + ' días') : '—', E.nVehiculos + ' vehículos distintos') + '</div>' +
+    (E.aviso ? '<div class="eaviso">' + esc(E.aviso) + '</div>' : '') +
+    '<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm soft grow" id="faur">✨ Pedir consejo a Aurora</button></div><div id="faurr"></div></div>' +
+    '<div class="card"><div class="row between"><h2>🧽 Para el equipo</h2>' + (isDir() ? '<button class="btn sm ghost" id="fneq">' + (E.notasEquipo ? 'Editar' : 'Añadir') + '</button>' : '') + '</div>' +
+    (E.notasEquipo ? '<p class="small" style="margin:6px 0 0;white-space:pre-wrap">' + esc(E.notasEquipo) + '</p>' : '<p class="small muted" style="margin:6px 0 0">Lo que el equipo debe tener en cuenta con esta empresa (cómo dejar los vehículos, a quién entregar llaves, qué no tocar…). Le sale al abrir cada servicio suyo.</p>') + '</div>' +
+    '<div class="card"><div class="row between"><h2>🚐 Vehículos que hemos limpiado</h2><span class="small muted">' + E.nVehiculos + '</span></div>' + (veh ? '<div class="evhs">' + veh + '</div>' + (E.nVehiculos > 8 ? '<button class="btn sm ghost wide" id="fvall" style="margin-top:8px">Ver los ' + E.nVehiculos + '</button>' : '') : '<p class="small muted" style="margin:6px 0 0">Se irán guardando solos con cada servicio.</p>') + '</div>';
+  const old = $('.kpis.k4', el); if (old) old.hidden = true;
+  const ac = $('.acuerdo', el), emp = $('.emp', box); if (ac && emp) emp.after(ac);
+  const b = $('#faur', box); if (b) b.onclick = () => sheet('Aurora · ' + cl.nombre, '<p class="small muted" style="margin-top:0">Conoce el acuerdo, los números y la temporada. Pregúntale lo que quieras o pulsa una idea.</p><div class="chips" id="aqs">' + ['¿Qué hago ahora con esta empresa?', '¿Podemos ajustar o subir el precio?', 'Idea de detalle para temporada baja', '¿Cómo le propongo que nos mande clientes?'].map(q => '<button type="button">' + q + '</button>').join('') + '</div><textarea class="in" id="aqt" rows="2" placeholder="O escribe tu pregunta…" style="margin-top:8px"></textarea><div class="actions"><button class="btn" id="aqok">Preguntar</button></div><div id="aqr"></div>', (sh) => {
+    const ask = async q => { const out = $('#aqr', sh); out.innerHTML = '<p class="small muted">Aurora está pensando…</p>'; try { const r = await api('consejoEmpresa', { id: cl.id, pregunta: q }, 90000); out.innerHTML = '<div class="eaur">' + mdLite(r.texto) + '</div>'; } catch (e) { out.innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; } };
+    $$('#aqs button', sh).forEach(x => x.onclick = () => ask(x.textContent));
+    $('#aqok', sh).onclick = () => { const q = $('#aqt', sh).value.trim(); if (!q) return toast('Escribe la pregunta.', true); ask(q); };
+  });
+  const ne = $('#fneq', box); if (ne) ne.onclick = () => sheet('Para el equipo · ' + cl.nombre, '<textarea class="in" id="net" rows="7" placeholder="Ej.: entregar llaves a Inma; los de alquiler llevan interior y exterior; no mover vehículos de exposición sin avisar…">' + esc(E.notasEquipo) + '</textarea><div class="actions"><button class="btn" id="nesv">Guardar</button></div>', (sh, close) => {
+    $('#nesv', sh).onclick = async () => { if (await command(async () => { await api('notasEquipoSave', { id: cl.id, texto: $('#net', sh).value }); }, 'Guardado')) { close(); empresaLoad(el, cl); } };
+  });
+  const va = $('#fvall', box); if (va) va.onclick = () => sheet('Vehículos · ' + cl.nombre, '<input class="in" id="vf" placeholder="Buscar matrícula…"><div class="evhs" id="vl" style="margin-top:8px"></div>', sh => {
+    const draw = () => { const f = $('#vf', sh).value.toUpperCase().replace(/\s+/g, ''); $('#vl', sh).innerHTML = E.vehiculos.filter(x => !f || x.matricula.indexOf(f) >= 0).map(x => '<div class="evh"><b>' + esc(x.matricula) + '</b><span>' + esc(x.vehiculo || '—') + '</span><small>' + x.veces + '× · ' + esc(C.d(x.ultimo)) + '</small></div>').join(''); };
+    $('#vf', sh).oninput = draw; draw();
+  });
+}
+function mdLite(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').map(l => /^\s*[-•]\s+/.test(l) ? '<li>' + l.replace(/^\s*[-•]\s+/, '') + '</li>' : l ? '<p>' + l + '</p>' : '').join('').replace(/(<li>.*?<\/li>)+/g, x => '<ul>' + x + '</ul>'); }
 
 start();
 
