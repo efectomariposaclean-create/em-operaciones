@@ -232,7 +232,7 @@ function crmSync_(d, u) {
     presupuestos: read_('Presupuestos').filter(p => String(p.fecha) >= from),
     contabilidad: read_('Contabilidad').filter(m => String(m.fecha).slice(0, 10) >= from),
     objetivos: objetivos_(),
-    emisor: emisor_(), ia: iaOn_(), claude: !!props_().getProperty('CLAUDE_KEY'), gemini: !!props_().getProperty('IA_KEY'), iaErr: props_().getProperty('IA_ERR') || '', asisNombre: asisNombre_(), asisExtra: props_().getProperty('ASIS_EXTRA') || '', iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
+    emisor: emisor_(), ia: iaOn_(), claude: !!props_().getProperty('CLAUDE_KEY'), gemini: !!props_().getProperty('IA_KEY'), equipoNormas: props_().getProperty('EQUIPO_NORMAS') || '', iaErr: props_().getProperty('IA_ERR') || '', asisNombre: asisNombre_(), asisExtra: props_().getProperty('ASIS_EXTRA') || '', iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
     fases: FASES, categorias: CAT_CONT, canales: CANALES, vehiculos: VEHICULOS,
     hoy: day_()
   };
@@ -861,6 +861,7 @@ function crmSettings_(d, u) {
     ['nombre', 'titular', 'nif', 'direccion', 'telefono', 'email', 'web', 'iban', 'pago', 'condiciones'].forEach(k => e[k] = clean_(d.emisor[k], 300));
     props_().setProperty('EMISOR', JSON.stringify(e));
   }
+  if (d.equipoNormas !== undefined) { const x = String(d.equipoNormas || '').replace(/\r/g, '').slice(0, 6000).trim(); if (x) props_().setProperty('EQUIPO_NORMAS', x); else props_().deleteProperty('EQUIPO_NORMAS'); }
   if (d.claudeKey !== undefined) { const k = String(d.claudeKey || '').trim(); if (k) props_().setProperty('CLAUDE_KEY', k); else props_().deleteProperty('CLAUDE_KEY'); }
   if (d.iaKey !== undefined) { const k = String(d.iaKey || '').trim(); if (k) props_().setProperty('IA_KEY', k); else props_().deleteProperty('IA_KEY'); }
   if (d.asisExtra !== undefined) { const x = String(d.asisExtra || '').replace(/\r/g, '').slice(0, 4000).trim(); if (x) props_().setProperty('ASIS_EXTRA', x); else props_().deleteProperty('ASIS_EXTRA'); }

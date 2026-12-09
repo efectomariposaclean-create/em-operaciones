@@ -572,3 +572,10 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .bdj{display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit}
 .ckpis.cli4{grid-template-columns:repeat(2,1fr)}@media(min-width:700px){.ckpis.cli4{grid-template-columns:repeat(3,1fr)}}@media(min-width:1100px){.ckpis.cli4{grid-template-columns:repeat(6,1fr)}}
 .ckpis.cli4 .ck{text-decoration:none;cursor:pointer;text-align:left}.ckpis.cli4 .ck.on{outline:2px solid var(--navy)}
+/* ===== v4.21 · Aurora con voz y fotos ===== */
+.dpi .dpb2{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--navy);cursor:pointer}
+.dpi .dpb2 svg{width:20px;height:20px}
+.dpi .dpb2.on{background:var(--bad);color:#fff;border-color:var(--bad);animation:asd 1s infinite}
+.dpfs{display:flex;gap:6px;padding:0 10px;background:#fff}.dpfs:empty{display:none}
+.dpf{position:relative;margin-top:8px}.dpf img{width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.dpf button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:var(--navy);color:#fff;font-size:13px;line-height:1;cursor:pointer}

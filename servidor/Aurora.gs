@@ -125,25 +125,70 @@ dirExtra_ = function (p) {
   return o;
 };
 
-/* ---------- Asistente para el equipo (sin datos de empresa ni precios) ---------- */
+/* ---------- Aurora para el equipo: dudas, fotos, voz, documentos, productos y acciones ---------- */
+const EQUIPO_DECIDE = [
+  'PUEDES DECIDIR TÚ (como lo haría Enrique): qué producto y técnica usar para cada mancha o material; el orden de trabajo; qué llevar a un servicio; apuntar gastos de almacén; avisar de que algo se acaba; abrir incidencias normales (suciedad extraordinaria, mancha persistente, zona inaccesible, falta material); entregarle sus propios documentos.',
+  'SIEMPRE A ENRIQUE (propón la acción «enrique» con un mensaje ya escrito): daños o roturas en el vehículo del cliente; quejas o enfados de un cliente; precios, descuentos, cambios de fecha o trabajos extra que el cliente pida; accidentes o seguridad; dudas sobre nómina o contrato que no estén en sus documentos; cualquier cosa con dinero.',
+  'MANCHAS Y PRODUCTOS: recomienda primero con los productos del ALMACÉN (por nombre, con su función y precauciones). Prueba siempre en una zona escondida, de menos a más agresivo, sin empapar tapicerías, sin mezclar químicos, ventilando, y con guantes. Si el producto adecuado está agotado, propón una alternativa del almacén y la acción «aviso» para reponerlo. Si no es seguro hacerlo, dilo y propón incidencia o avisar a Enrique.',
+  'QUÉ LLEVAR A UN SERVICIO: según el tipo (interior, intensiva, exterior, ozono, tapicería), lista corta de productos y máquinas del almacén, más lo básico (aspirador, microfibras, cubos, guantes, alargador, fotos con el móvil cargado).'
+].join('\n');
 function equipoAi_(d, u) {
   if (!u || u.rol === 'cliente') fail_('No disponible.');
   if (!iaOn_()) fail_('La inteligencia artificial no está activada. Pregunta a Enrique.');
-  let H = []; (Array.isArray(d.msgs) ? d.msgs : []).slice(-10).forEach(m => { const r = m.r === 'a' ? 'model' : 'user', t = clean_(m.t, 1200); if (!t) return; const l = H[H.length - 1]; if (l && l.r === r) l.t += '\n' + t; else H.push({ r: r, t: t }); });
+  let H = []; (Array.isArray(d.msgs) ? d.msgs : []).slice(-10).forEach(m => { const r = m.r === 'a' ? 'model' : 'user', t = clean_(m.t, 1500); if (!t) return; const l = H[H.length - 1]; if (l && l.r === r) l.t += '\n' + t; else H.push({ r: r, t: t }); });
   while (H.length && H[0].r !== 'user') H.shift();
   if (!H.length || H[H.length - 1].r !== 'user') fail_('Escribe tu pregunta.');
+  const q = H[H.length - 1].t;
   const acc = Array.isArray(u.acceso) ? u.acceso : [];
   const cls = read_('Clientes'), nom = id => (cls.find(c => c.id === id) || {}).nombre || '';
-  const svs = read_('Servicios').filter(s => !s.cerrado && (u.rol === 'admin' || acc.indexOf(s.cliente) >= 0)).slice(-20).map(s => ({ cliente: nom(s.cliente), matricula: s.matricula || s.chasis, vehiculo: s.vehiculo, tipo: s.tipo, estado: s.estado }));
+  const svs = read_('Servicios').filter(s => !s.cerrado && (u.rol === 'admin' || acc.indexOf(s.cliente) >= 0)).slice(-20).map(s => ({ id: s.id, cliente: nom(s.cliente), matricula: s.matricula || s.chasis, vehiculo: s.vehiculo, tipo: s.tipo, estado: s.estado }));
   let tareas = []; try { tareas = read_('Tareas').filter(t => t.para === u.id && t.estado !== 'Hecha').map(t => ({ titulo: t.titulo, fecha: t.fecha, detalle: t.detalle })); } catch (e) {}
-  const sys = 'Eres Aurora, la ayudante interna del equipo de Efecto Mariposa Clean & Care (limpieza de autocaravanas y vehículos). Hablas con ' + String(u.nombre || '').split(' ')[0] + ', del equipo. Español de España, cercano, claro y muy breve (máximo 6 frases o una lista corta). ' +
-    'Resuelves dudas de cómo se hace el trabajo y cómo se usa la app, con el manual de abajo. NUNCA das precios, facturación ni datos de la empresa: eso lo lleva Enrique. Si no lo sabes o es algo delicado (daño a un vehículo, queja de un cliente, accidente), di que avise a Enrique (614 065 526). ' +
-    'Devuelve SOLO JSON {"texto":"..."}.\n=== MANUAL ===\n' + EQUIPO_MANUAL + '\n=== SUS SERVICIOS ABIERTOS ===\n' + JSON.stringify(svs) + '\n=== SUS TAREAS ===\n' + JSON.stringify(tareas) + '\nHoy es ' + day_() + '.';
-  const r = iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: H.map(m => ({ role: m.r, parts: [{ text: m.t }] })), generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }, _rapido: true });
+  const cut = (x, n) => String(x || '').slice(0, n);
+  const alm = read_('Articulos').filter(a => a.estado !== 'Baja' && a.activo !== false).slice(0, 220).map(a => ({ id: a.id, n: cut(a.nombre, 60), marca: cut(a.marca, 30), tipo: a.tipo, para: cut(a.funcion, 120), donde: cut(a.ubicacion, 40), mide: a.medida === 'nivel' ? 'nivel' : 'unidades', queda: a.medida === 'nivel' ? (a.nivel || '') : (a.cantidad + ' ' + (a.unidad || '')), ojo: cut(a.precaucion, 120), estado: a.tipo === 'maquina' ? a.estado : undefined }));
+  let docs = [];
+  if (/n[oó]mina|contrato|carn[eé]|dni|document|papel|vida laboral|certificad/i.test(q)) { try { misDocs_({}, u).forEach(c => c.archivos.forEach(f => docs.push({ id: f.id, carpeta: c.nombre, nombre: f.nombre, fecha: f.fecha }))); } catch (e) {} }
+  const normas = props_().getProperty('EQUIPO_NORMAS') || '';
+  const sys = 'Eres Aurora, la ayudante del equipo de Efecto Mariposa Clean & Care (limpieza de autocaravanas y vehículos). Hablas con ' + String(u.nombre || '').split(' ')[0] + ', del equipo, como lo haría Enrique: cercana, práctica y segura. Responde en el idioma en que te escriban (normalmente español de España), muy breve: máximo 6 frases o una lista corta. ' +
+    'Si te mandan una foto, descríbela en una frase (mancha, material, daño) y di qué hacer. NUNCA das precios, facturación ni datos de la empresa o de otros compañeros. ' +
+    'Puedes PROPONER acciones; la persona las confirma con un botón: ' +
+    '{"tipo":"gasto","articulo":"id del ALMACÉN","cantidad":número (si «mide» es unidades) o "nivel":"lleno|medio|poco|agotado" = cómo queda el envase (si «mide» es nivel; si no lo sabes, no lo pongas y se le preguntará),"servicio":"id o vacío","nota":"..."} cuando diga que ha gastado algo; ' +
+    '{"tipo":"aviso","articulo":"id","nota":"se está acabando / hay que comprar / máquina estropeada"} ; ' +
+    '{"tipo":"incidencia","servicio":"id de SUS SERVICIOS","tipoInc":"' + TIPOS_INCIDENCIA.join('|') + '","texto":"..."} ; ' +
+    '{"tipo":"documento","id":"id de SUS DOCUMENTOS","nombre":"..."} cuando pida su nómina, contrato u otro documento suyo; ' +
+    '{"tipo":"enrique","texto":"mensaje de WhatsApp para Enrique, claro y corto, firmado con su nombre"} para lo que tiene que decidir Enrique. ' +
+    'Usa solo ids exactos de las listas. Si no encuentras el producto o el documento, dilo. ' +
+    'Devuelve SOLO JSON {"texto":"...","acciones":[]}.\n' +
+    (normas ? '=== NORMAS DE ENRIQUE PARA EL EQUIPO (mandan sobre todo) ===\n' + normas + '\n' : '') +
+    '=== CÓMO DECIDIR ===\n' + EQUIPO_DECIDE + '\n=== MANUAL ===\n' + EQUIPO_MANUAL +
+    '\n=== SUS SERVICIOS ABIERTOS ===\n' + JSON.stringify(svs) + '\n=== SUS TAREAS ===\n' + JSON.stringify(tareas) +
+    '\n=== ALMACÉN (productos, material y máquinas; sin precios) ===\n' + JSON.stringify(alm) +
+    (docs.length ? '\n=== SUS DOCUMENTOS ===\n' + JSON.stringify(docs) : (/n[oó]mina|contrato|carn[eé]|dni|document/i.test(q) ? '\n=== SUS DOCUMENTOS ===\n(no hay ninguno subido todavía: que se lo pida a Enrique)' : '')) +
+    '\nHoy es ' + day_() + '.';
+  const fotos = (Array.isArray(d.fotos) ? d.fotos : []).slice(0, 3).filter(f => /^data:image\/(jpeg|png|webp);base64,/.test(String(f)) && String(f).length < 3000000);
+  const contents = H.map((m, i) => { const parts = [{ text: m.t }]; if (i === H.length - 1) fotos.forEach(f => { const mm = String(f).match(/^data:(image\/\w+);base64,(.*)$/); parts.push({ inline_data: { mime_type: mm[1], data: mm[2] } }); }); return { role: m.r, parts: parts }; });
+  const r = iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }, _rapido: true });
   if (!r || r.code >= 300 || !r.text) fail_(r && r.code === 429 ? IA_LIMITE : 'Ahora no puedo contestar. ' + (props_().getProperty('IA_ERR') || ''));
-  const j = iaJson_(r.text);
-  return { texto: clean_((j && j.texto) || r.text, 3000) };
+  const j = iaJson_(r.text) || { texto: r.text, acciones: [] };
+  const ids = {}, mid = {}; alm.forEach(a => { ids[a.id] = a.n; mid[a.id] = a.mide; }); const sv = {}; svs.forEach(s => sv[s.id] = s.matricula || s.vehiculo); const dc = {}; docs.forEach(x => dc[x.id] = x.nombre);
+  const acciones = (Array.isArray(j.acciones) ? j.acciones : []).slice(0, 6).map(a => {
+    if (!a || typeof a !== 'object') return null;
+    if ((a.tipo === 'gasto' || a.tipo === 'aviso') && ids[a.articulo]) return { tipo: a.tipo, articulo: a.articulo, nombre: ids[a.articulo], medida: mid[a.articulo], cantidad: mid[a.articulo] !== 'nivel' && Number(a.cantidad) > 0 ? Number(a.cantidad) : undefined, nivel: mid[a.articulo] === 'nivel' && NIVELES.indexOf(a.nivel) >= 0 ? a.nivel : undefined, servicio: sv[a.servicio] ? a.servicio : '', nota: clean_(a.nota, 200) };
+    if (a.tipo === 'incidencia' && sv[a.servicio]) return { tipo: 'incidencia', servicio: a.servicio, vehiculo: sv[a.servicio], tipoInc: TIPOS_INCIDENCIA.indexOf(a.tipoInc) >= 0 ? a.tipoInc : 'Otra incidencia', texto: clean_(a.texto, 600) };
+    if (a.tipo === 'documento' && dc[a.id]) return { tipo: 'documento', id: a.id, nombre: dc[a.id] };
+    if (a.tipo === 'enrique' && a.texto) return { tipo: 'enrique', texto: clean_(a.texto, 800), telefono: String((emisor_() || {}).telefono || '614065526').replace(/\D/g, '') };
+    return null;
+  }).filter(Boolean);
+  return { texto: clean_(j.texto, 3000) || '…', acciones: acciones };
 }
-Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_ });
+/** Ejecuta una acción propuesta por Aurora, ya confirmada por la persona. */
+function equipoAccion_(d, u) {
+  if (!u || u.rol === 'cliente') fail_('Sin permiso.');
+  const a = d.a || {};
+  if (a.tipo === 'gasto') { const o = { id: a.articulo, tipo: 'consumo', servicio: a.servicio || '', nota: clean_(a.nota, 200) || 'Apuntado con Aurora' }; if (a.nivel) o.nivel = a.nivel; else o.cantidad = a.cantidad || 1; return invMove_(o, u); }
+  if (a.tipo === 'aviso') return invMove_({ id: a.articulo, tipo: 'aviso', nota: clean_(a.nota, 200) || 'Avisado con Aurora' }, u);
+  if (a.tipo === 'incidencia') return serviceOp_({ id: a.servicio, op: 'incident', d: { incidentId: 'ia' + uid_().slice(0, 10), type: TIPOS_INCIDENCIA.indexOf(a.tipoInc) >= 0 ? a.tipoInc : 'Otra incidencia', text: clean_(a.texto, 600), blocking: false, visible: true } }, u);
+  fail_('Acción no válida.');
+}
+Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_, equipoAccion: equipoAccion_ });
 
-var EM_FIN = '4.20.4';
+var EM_FIN = '4.21.0';

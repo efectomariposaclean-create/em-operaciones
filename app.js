@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.20.0';
+const VERSION = '4.21.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -4542,7 +4542,7 @@ function agDraw(x) {
 const DIRSUG = { contabilidad: ['¿Está bien la contabilidad de este mes?', '¿Qué gastos no tienen justificante?'], facturas: ['¿Qué facturas tengo sin cobrar?', '¿Cuánto llevo facturado este mes?'], panel: ['¿Cómo va el mes?', '¿Qué es lo más urgente hoy?'], equipo: ['¿Cómo va el equipo esta semana?', '¿Quién tiene tareas pendientes?'], marketing: ['¿Qué publico esta semana?', '¿De dónde me vienen los clientes?'], servicios: ['¿Qué servicios están en curso?', '¿Hay incidencias abiertas?'], almacen: ['¿Qué producto tengo que comprar?'], comercial: ['¿A quién llamo hoy?', '¿Qué presupuestos están sin respuesta?'], agenda: ['¿Qué tengo esta semana?'] };
 function dirFab() {
   if (!S.token || isClient() || (!isAdmin() && !(typeof SRV420 === 'function' && SRV420())) || !SRV415() || document.getElementById('dirfab')) return;
-  document.body.insertAdjacentHTML('beforeend', '<button id="dirfab" aria-label="Asistente de dirección">' + icon('spark') + '</button><div id="dirpan" hidden><div class="dph"><span class="ic">' + icon('spark') + '</span><div class="grow"><b>Aurora</b><small id="dpctx"></small></div><button class="ib" id="dpx" aria-label="Cerrar">' + icon('x') + '</button></div><div class="dpb" id="dpb"></div><div class="dpi"><input class="in" id="dpt" placeholder="Pregúntame o pídeme algo…" autocomplete="off" enterkeyhint="send"><button class="btn" id="dps" aria-label="Enviar">' + icon('send') + '</button></div></div>');
+  document.body.insertAdjacentHTML('beforeend', '<button id="dirfab" aria-label="Asistente de dirección">' + icon('spark') + '</button><div id="dirpan" hidden><div class="dph"><span class="ic">' + icon('spark') + '</span><div class="grow"><b>Aurora</b><small id="dpctx"></small></div><button class="ib" id="dpx" aria-label="Cerrar">' + icon('x') + '</button></div><div class="dpb" id="dpb"></div><div id="dpfs" class="dpfs"></div><div class="dpi"><button class="ib dpb2" id="dpmic" aria-label="Hablar" type="button">' + icon('mic') + '</button><label class="ib dpb2" id="dpcam" aria-label="Foto">' + icon('camera') + '<input type="file" accept="image/*" id="dpfile" hidden></label><input class="in" id="dpt" placeholder="Pregúntame o pídeme algo…" autocomplete="off" enterkeyhint="send"><button class="btn" id="dps" aria-label="Enviar">' + icon('send') + '</button></div></div>');
   const pan = $('#dirpan');
   $('#dirfab').onclick = () => { pan.hidden = !pan.hidden; if (!pan.hidden) { dirDraw(); setTimeout(() => $('#dpt').focus(), 50); } };
   $('#dpx').onclick = () => { pan.hidden = true; };
@@ -4570,7 +4570,8 @@ function dirDraw() {
 async function dirSend2(q) {
   const X = DIRX(); q = String(q || '').trim(); if (!q || X.busy) return;
   X.msgs.push({ r: 'u', t: q }); X.busy = true; dirDraw();
-  try { const r = await api(isAdmin() ? 'dirAi' : 'equipoAi', { msgs: X.msgs.map(m => ({ r: m.r, t: m.t })), pagina: route().name }, 120000); X.msgs.push({ r: 'a', t: r.texto, acc: r.acciones || [] }); }
+  const fotos = (S.dpFotos || []).slice(); S.dpFotos = []; dpFotosDraw();
+  try { const r = await api(isAdmin() ? 'dirAi' : 'equipoAi', { msgs: X.msgs.map(m => ({ r: m.r, t: m.t })), pagina: route().name, fotos: isAdmin() ? undefined : fotos }, 120000); X.msgs.push({ r: 'a', t: r.texto, acc: r.acciones || [] }); }
   catch (e) { X.msgs.push({ r: 'a', t: e.message, acc: [], err: true }); }
   X.busy = false; dirDraw();
   if (route().name === 'ia') render();
@@ -5173,6 +5174,71 @@ iaSheet = function () {
   const first = body.querySelector('p'); if (first) first.insertAdjacentHTML('afterend', box); else body.insertAdjacentHTML('afterbegin', box);
   $('#clok', sh).onclick = async () => { const k = $('#clk', sh).value.replace(/[\s"'`]/g, ''); if (!/^sk-ant-[\w\-]{20,}$/.test(k)) return toast('La clave de Claude empieza por sk-ant- y es larga. Cópiala entera.', true); if (await command(async () => { await api('crmSettings', { claudeKey: k }); await loadCrm(true); }, 'Clave de Claude guardada')) { $$('.scrim').forEach(x => x.remove()); iaSheet(); } };
   const off = $('#cloff', sh); if (off) off.onclick = async () => { if (await command(async () => { await api('crmSettings', { claudeKey: '' }); await loadCrm(true); }, 'Quitada: vuelve a Google')) { $$('.scrim').forEach(x => x.remove()); iaSheet(); } };
+};
+
+/* ================================================================== */
+/* v4.21 · Aurora para el equipo: hablar, mandar fotos y hacer cosas   */
+/* ================================================================== */
+const SRV421 = () => verGE(srvVer(), [4, 21, 0].join('.'));
+Object.assign(ICONS, {
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  camera: ICONS.camera || '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
+});
+function dpFotosDraw() { const b = $('#dpfs'); if (!b) return; const L = S.dpFotos || []; b.innerHTML = L.map((f, i) => '<span class="dpf"><img src="' + f + '" alt=""><button data-dpx="' + i + '" aria-label="Quitar">×</button></span>').join(''); $$('[data-dpx]', b).forEach(x => x.onclick = () => { S.dpFotos.splice(Number(x.dataset.dpx), 1); dpFotosDraw(); }); }
+function fotoReducida(file) {
+  return new Promise((ok, ko) => { const r = new FileReader(); r.onerror = ko; r.onload = () => { const im = new Image(); im.onerror = ko; im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.8)); }; im.src = r.result; }; r.readAsDataURL(file); });
+}
+let _dpRec = null;
+function dpExtras() {
+  const mic = $('#dpmic'), cam = $('#dpcam'), fi = $('#dpfile');
+  if (!mic || mic._ok) return; mic._ok = 1;
+  if (isAdmin() && cam) cam.hidden = true;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) mic.onclick = () => toast('Tu navegador no deja dictar aquí: usa el micrófono del teclado del móvil.', true);
+  else mic.onclick = () => {
+    if (_dpRec) { _dpRec.stop(); return; }
+    const rec = new SR(); _dpRec = rec; rec.lang = 'es-ES'; rec.interimResults = true; rec.continuous = false;
+    const t = $('#dpt'), base = t.value ? t.value + ' ' : '';
+    mic.classList.add('on');
+    rec.onresult = e => { let txt = ''; for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript; t.value = base + txt; };
+    rec.onerror = e => { if (e.error !== 'no-speech') toast('No te he oído bien (' + e.error + ').', true); };
+    rec.onend = () => { _dpRec = null; mic.classList.remove('on'); const v = t.value.trim(); if (v && v !== base.trim()) { t.value = ''; dirSend2(v); } };
+    rec.start();
+  };
+  if (fi) fi.onchange = async () => { const f = fi.files && fi.files[0]; fi.value = ''; if (!f) return; try { S.dpFotos = (S.dpFotos || []).concat([await fotoReducida(f)]).slice(-3); dpFotosDraw(); $('#dpt').placeholder = '¿Qué quieres saber de la foto?'; } catch (e) { toast('No he podido leer la foto.', true); } };
+}
+const _dirDraw21 = dirDraw;
+dirDraw = function () {
+  _dirDraw21(); dpExtras(); dpFotosDraw();
+  $$('[data-dxl]').forEach(x => x.onclick = async () => { const [k, n] = x.dataset.dxl.split('|'), [mi, ai] = k.split('.').map(Number), a = DIRX().msgs[mi].acc[ai]; a.nivel = n; x.disabled = true; if (await command(() => dirDo(a), 'Gasto apuntado')) { a._ok = true; } else a.nivel = ''; dirDraw(); });
+};
+const _dirSend21 = dirSend2;
+dirSend2 = async function (q) { if (!String(q || '').trim() && (S.dpFotos || []).length) q = '¿Qué ves en la foto y qué hago?'; return _dirSend21(q); };
+/* Acciones que Aurora propone al equipo (se confirman con un botón) */
+const _dac21 = dirActCard;
+dirActCard = function (a, i) {
+  const T = { gasto: ['📦', 'Apuntar gasto', () => esc(a.nombre) + ' · ' + (a.nivel ? 'queda ' + esc(a.nivel) : (a.cantidad || 1) + ' ud.')], aviso: ['🛒', 'Avisar para reponer', () => esc(a.nombre) + (a.nota ? ' · ' + esc(a.nota) : '')], incidencia: ['⚠️', 'Abrir incidencia', () => esc(a.tipoInc) + ' · ' + esc(a.vehiculo) + '<br>' + esc(a.texto)], documento: ['📄', 'Descargar', () => esc(a.nombre)], enrique: ['💬', 'Enviar a Enrique', () => '«' + esc(a.texto) + '»'] }[a.tipo];
+  if (!T) return _dac21(a, i);
+  const pideNivel = a.tipo === 'gasto' && a.medida === 'nivel' && !a.nivel && !a._ok && !a._no;
+  const st = a._ok ? '<span class="chip ok">Hecho</span>' : a._no ? '<span class="chip">Descartado</span>' : pideNivel ? '<p class="tiny muted" style="margin:6px 0 4px">¿Cómo ha quedado el envase?</p><div class="row" style="gap:6px;flex-wrap:wrap">' + ['lleno', 'medio', 'poco', 'agotado'].map(n => '<button class="btn sm ghost" data-dxl="' + i + '|' + n + '">' + n.charAt(0).toUpperCase() + n.slice(1) + '</button>').join('') + '<button class="btn sm ghost" data-dxn="' + i + '">No</button></div>' : '<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm green" data-dxa="' + i + '">' + T[1] + '</button><button class="btn sm ghost" data-dxn="' + i + '">No</button></div>';
+  return '<div class="dxa"><b>' + T[0] + ' ' + T[1] + '</b><p class="small" style="margin:4px 0 0">' + T[2]() + '</p>' + st + '</div>';
+};
+const _dirDo21 = dirDo;
+dirDo = async function (a) {
+  if (a.tipo === 'gasto' || a.tipo === 'aviso' || a.tipo === 'incidencia') { await api('equipoAccion', { a: a }); return; }
+  if (a.tipo === 'documento') { const x = await api('misDocGet', { id: a.id }, 90000); const l = document.createElement('a'); l.href = x.data; l.download = x.name; document.body.appendChild(l); l.click(); l.remove(); return; }
+  if (a.tipo === 'enrique') { window.open('https://wa.me/' + (String(a.telefono).length === 9 ? '34' : '') + a.telefono + '?text=' + encodeURIComponent(a.texto), '_blank'); return; }
+  return _dirDo21(a);
+};
+/* Normas para el equipo, en Inteligencia artificial */
+const _iaSheet21 = iaSheet;
+iaSheet = function () {
+  _iaSheet21();
+  if (!SRV421()) return;
+  const sh = $$('.sheet').pop(); if (!sh) return;
+  const mot = sh.querySelector('#clok'); const host = mot ? mot.closest('.card') : null; if (!host) return;
+  host.insertAdjacentHTML('afterend', '<div class="card" style="margin:0 0 12px"><b>👷 Normas de Aurora para el equipo</b><p class="tiny muted" style="margin:4px 0 6px">Lo que quieras que Aurora tenga siempre en cuenta con los empleados (mandan sobre lo demás). Una norma por línea.</p><textarea class="in" id="eqn" rows="5" placeholder="Ej.: El ozono siempre con las ventanas cerradas 30 minutos.">' + esc(S.crm.equipoNormas || '') + '</textarea><button class="btn sm wide" id="eqnok" style="margin-top:6px">Guardar normas del equipo</button></div>');
+  $('#eqnok', sh).onclick = async () => { await command(async () => { await api('crmSettings', { equipoNormas: $('#eqn', sh).value }); await loadCrm(true); }, 'Normas del equipo guardadas'); };
 };
 
 start();
