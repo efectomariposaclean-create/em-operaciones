@@ -146,4 +146,4 @@ function equipoAi_(d, u) {
 }
 Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_ });
 
-var EM_FIN = '4.20.2';
+var EM_FIN = '4.20.3';

@@ -867,7 +867,12 @@ function crmSettings_(d, u) {
   if (d.asisNombre !== undefined) { const nm = clean_(d.asisNombre, 20); if (nm) props_().setProperty('ASIS_NOMBRE', nm); else props_().deleteProperty('ASIS_NOMBRE'); }
   if (d.iaModelo !== undefined) { const m = String(d.iaModelo || '').trim().replace(/[^\w.\-]/g, ''); if (m) props_().setProperty('IA_MODELO', m); else props_().deleteProperty('IA_MODELO'); }
   let prueba;
-  if (d.iaTest) { const r = iaFetch_({ contents: [{ role: 'user', parts: [{ text: 'Responde solo con la palabra: funciona' }] }] }); prueba = r ? { ok: r.code < 300 && !!r.text, texto: r.text.slice(0, 80), modelo: r.model, error: props_().getProperty('IA_ERR') || '' } : { ok: false, error: 'No hay clave guardada.' }; }
+  if (d.iaTest && props_().getProperty('CLAUDE_KEY') && typeof claudeFetch_ === 'function') {
+    // v4.20.3: con clave de Claude se prueba SOLO Claude, para ver su error real y cuánto tarda
+    const t0 = Date.now(), r = claudeFetch_({ contents: [{ role: 'user', parts: [{ text: 'Responde solo con la palabra: funciona' }] }], _rapido: true }), seg = Math.round((Date.now() - t0) / 100) / 10;
+    const ok = !!(r && r.code < 300 && r.text);
+    prueba = { ok: ok, texto: ok ? r.text.slice(0, 80) : '', modelo: 'Claude ' + (r ? r.model : '') + ' · ' + String(seg).replace('.', ',') + ' s', error: ok ? '' : 'CLAUDE (' + (r ? r.code : '?') + ', ' + String(seg).replace('.', ',') + ' s): ' + (props_().getProperty('IA_ERR') || 'sin respuesta') };
+  } else if (d.iaTest) { const r = iaFetch_({ contents: [{ role: 'user', parts: [{ text: 'Responde solo con la palabra: funciona' }] }] }); prueba = r ? { ok: r.code < 300 && !!r.text, texto: r.text.slice(0, 80), modelo: r.model, error: props_().getProperty('IA_ERR') || '' } : { ok: false, error: 'No hay clave guardada.' }; }
   return { objetivos: objetivos_(), emisor: emisor_(), ia: iaOn_(), claude: !!props_().getProperty('CLAUDE_KEY'), prueba: prueba };
 }
 function profileSave_(d, u) {
