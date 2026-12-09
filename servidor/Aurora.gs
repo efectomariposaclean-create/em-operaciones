@@ -74,7 +74,7 @@ function claudeFetch_(body) {
   if (json) system += '\n\nIMPORTANTE: responde SOLO con un objeto JSON válido, sin ``` ni texto antes o después.';
   const messages = (body.contents || []).map(c => ({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(p => p.inline_data ? { type: /pdf/.test(p.inline_data.mime_type) ? 'document' : 'image', source: { type: 'base64', media_type: p.inline_data.mime_type, data: p.inline_data.data } } : { type: 'text', text: String(p.text || ' ') }) }));
   const model = props_().getProperty('CLAUDE_MODELO') || (body._rapido ? CLAUDE_RAPIDO : CLAUDE_MODELO);
-  const pay = { model: model, max_tokens: body._rapido ? 1200 : 3000, messages: messages, temperature: Math.min(1, Number((body.generationConfig || {}).temperature) || 0.3) };
+  const pay = { model: model, max_tokens: body._rapido ? 1200 : 3000, messages: messages };   // sin «temperature»: los modelos actuales de Claude no la aceptan
   if (system) pay.system = system;
   let r; try { r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(pay) }); }
   catch (e) { props_().setProperty('IA_ERR', Utilities.formatDate(new Date(), APP.zona, 'dd/MM HH:mm') + ' · Claude · sin conexión · ' + String(e).slice(0, 200)); return { code: 599, text: '', model: model }; }
@@ -146,4 +146,4 @@ function equipoAi_(d, u) {
 }
 Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_ });
 
-var EM_FIN = '4.20.3';
+var EM_FIN = '4.20.4';
