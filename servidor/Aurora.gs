@@ -95,11 +95,17 @@ function iaExplica_(code, msg) {
 }
 const _iaGemini = iaFetch_;
 iaFetch_ = function (body) {
-  let r = null;
-  if (props_().getProperty('CLAUDE_KEY')) { r = claudeFetch_(body); if (r && r.code < 300 && r.text) return r; }
+  let r = null, cErr = '';
+  if (props_().getProperty('CLAUDE_KEY')) {
+    r = claudeFetch_(body);
+    if (r && r.code < 300 && r.text) { props_().deleteProperty('IA_ERR_CLAUDE'); return r; }
+    cErr = props_().getProperty('IA_ERR') || ''; props_().setProperty('IA_ERR_CLAUDE', cErr);
+  }
   if (!props_().getProperty('IA_KEY')) return r;
   const b = Object.assign({}, body); delete b._rapido;
-  return _iaGemini(b) || r;
+  const g = _iaGemini(b);
+  if (cErr && (!g || g.code >= 300 || !g.text)) props_().setProperty('IA_ERR', 'CLAUDE: ' + cErr + '  ||  GOOGLE: ' + (props_().getProperty('IA_ERR') || ''));
+  return g || r;
 };
 
 /* ---------- Aurora: nombre y conocimiento ---------- */
@@ -140,4 +146,4 @@ function equipoAi_(d, u) {
 }
 Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_ });
 
-var EM_FIN = '4.20.1';
+var EM_FIN = '4.20.2';
