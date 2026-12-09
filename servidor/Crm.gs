@@ -4,7 +4,7 @@
  * Este archivo NO contiene datos de la empresa: los datos iniciales van en DatosCrm.gs (privado).
  */
 
-const FASES = ['Nuevo', 'Contactado', 'Presupuesto enviado', 'Negociando', 'Ganado', 'Perdido', 'Archivado'];
+const FASES = ['Nuevo', 'Contactado', 'Presupuesto enviado', 'Negociando', 'Ganado', 'Perdido', 'Dormido', 'Archivado'];
 const CAT_CONT = ['Combustible', 'Vehículo', 'Seguros', 'Seguridad Social', 'Productos', 'Material', 'Maquinaria', 'Herramientas', 'Software', 'Teléfono e internet', 'Publicidad', 'Alquiler', 'Personal', 'Gestoría', 'Formación', 'Comisiones bancarias', 'Peajes y parking', 'Otros'];
 const TIPO_CONT = ['Gasto', 'Impuesto', 'Excluido'];
 const CANALES = ['Llamada', 'WhatsApp', 'Correo', 'Visita', 'Reunión', 'Nota'];
@@ -251,16 +251,18 @@ function contactSave_(d, u) {
     const isNew = !c;
     if (isNew) c = { id: 'p-' + uid_().slice(0, 8), notas: [], revisar: false, cliente: '', evento: '', carpeta: '', creado: iso_(), origen: 'Manual', ref: '' };
     ['nombre', 'tipo', 'contacto', 'telefono', 'email', 'vehiculo', 'ubicacion', 'prioridad', 'proxAccion', 'origen', 'responsable'].forEach(k => { if (d[k] !== undefined) c[k] = clean_(d[k], 200); });
+    if (d.cif !== undefined) c.cif = upper_(d.cif, 20);
+    if (d.reactivar) { comReactivar_(c, 'Reactivado a mano.', clean_(d.proxAccion, 200) || 'Retomar contacto', u); d.fase = undefined; d.proxFecha = undefined; }
+    if (d.fase === 'Dormido' && !dayOk_(d.proxFecha) && !dayOk_(c.proxFecha)) fail_('Pon la fecha en la que volvemos a intentarlo.');
+    if (d.fase === 'Perdido' && c.fase !== 'Perdido' && COM_MOTIVOS.indexOf(d.motivo) < 0 && !/^Otro/.test(String(d.motivo || ''))) fail_('Elige el motivo: ' + COM_MOTIVOS.join(', ') + ' u otro.');
     if (isNew && !c.responsable) c.responsable = u.id;
     if (!clean_(c.nombre)) fail_('Indica el nombre.');
     if (d.fase === 'Perdido' && c.fase !== 'Perdido') {
       const motivo = clean_(d.motivo, 200);
       if (!motivo) fail_('Indica el motivo por el que no contrata.');
       c.notas = (c.notas || []).concat([note_(u, 'Perdido · motivo: ' + motivo, 'Nota')]);
-      // Dijeron que no: volvemos a intentarlo en 4 meses (o la fecha que se elija).
-      c.proxFecha = dayOk_(d.volver) || shift_(day_(), 120);
-      c.proxAccion = 'Volver a intentarlo (dijeron que no: ' + motivo + ')';
-      d.proxFecha = c.proxFecha; d.proxAccion = undefined;
+      // v4.17: Perdido sale de las listas activas (no vuelve solo); se puede reactivar con un botón.
+      c.proxFecha = ''; c.proxAccion = ''; d.proxFecha = undefined; d.proxAccion = undefined;
     }
     if (d.fase !== undefined) c.fase = FASES.indexOf(d.fase) >= 0 ? d.fase : 'Nuevo';
     if (!c.fase) c.fase = 'Nuevo';
@@ -269,6 +271,7 @@ function contactSave_(d, u) {
     if (d.revisar !== undefined) c.revisar = !!d.revisar;
     if (d.nota) c.notas = (c.notas || []).concat([note_(u, d.nota, d.canal)]);
     if (['Perdido', 'Archivado', 'Ganado'].indexOf(c.fase) >= 0) { c.proxFecha = d.proxFecha ? c.proxFecha : ''; }
+    if (c.fase === 'Dormido' && !c.proxAccion) c.proxAccion = 'Reactivar: volver a intentarlo';
     c.actualizado = iso_();
     c.evento = calFollow_(c.evento, c.proxFecha, c.proxAccion, c.nombre, c.telefono);
     if (isNew) insert_('Contactos', c); else update_('Contactos', c);

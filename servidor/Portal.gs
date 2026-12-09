@@ -194,7 +194,7 @@ function pRegister_(d) {
       const cs = read_('Contactos');
       let c = cs.find(x => !x.cliente && ((tel && norm_(x.telefono) === norm_(tel)) || (x.email && String(x.email).toLowerCase() === mail)));
       const nota = note_(null, 'Ha creado su cuenta en el área de clientes.' + (d.ofertas ? ' Acepta recibir ofertas.' : '') + '\n' + o.texto, 'Nota');
-      if (c) { c.notas = (c.notas || []).concat([nota]); c.actualizado = iso_(); update_('Contactos', c); }
+      if (c) { const inact = ['Archivado', 'Dormido', 'Perdido'].indexOf(c.fase) >= 0; comReactivar_(c, nota.texto, inact ? 'Ha vuelto: se ha registrado en el área' : '', null); update_('Contactos', c); }
       else {
         c = { id: 'p-' + uid_().slice(0, 8), nombre: nombre, tipo: 'Particular', contacto: '', telefono: tel, email: mail, vehiculo: '', ubicacion: '', fase: 'Nuevo', prioridad: 'B', proxAccion: 'Bienvenida: ofrecer presupuesto', proxFecha: shift_(day_(), 1), origen: o.etiqueta, colaborador: o.colabId, importe: '', notas: [nota], revisar: false, cliente: '', evento: '', carpeta: '', creado: iso_(), actualizado: iso_(), ref: 'cuenta' };
         insert_('Contactos', c);
@@ -341,8 +341,8 @@ function pRequest_(d) {
       let c = cs.find(x => !x.cliente && ((norm_(tel) && norm_(x.telefono) === norm_(tel)) || (x.email && String(x.email).toLowerCase() === email)));
       const nota = note_(null, 'Solicitud ' + numero + ' desde la app.\n' + detalle, 'Nota');
       if (c) {
-        c.notas = (c.notas || []).concat([nota]);
-        if (['Perdido', 'Archivado', 'Ganado'].indexOf(c.fase) >= 0 || !c.fase) c.fase = 'Nuevo';
+        comReactivar_(c, nota.texto, '', null);
+        if (c.fase === 'Ganado' || !c.fase) c.fase = 'Nuevo';
         c.importe = r2_(bruto_(p.lineas) / 1.21); c.proxAccion = 'Revisar solicitud ' + numero; c.proxFecha = day_(); c.revisar = false; c.actualizado = iso_();
         c.evento = calFollow_(c.evento, c.proxFecha, c.proxAccion, c.nombre, c.telefono);
         update_('Contactos', c);
@@ -1921,8 +1921,8 @@ function regaloCrm_(nombre, tel, email, ref, imp, detalle, o, ofertas) {
   if (cl) { cl.crm = cl.crm || {}; cl.crm.notas = (cl.crm.notas || []).concat([nota]); cl.crm.proxFecha = day_(); cl.crm.proxAccion = 'Cobrar tarjeta regalo ' + ref; update_('Clientes', cl); return; }
   let c = read_('Contactos').find(x => !x.cliente && ((norm_(tel) && norm_(x.telefono) === norm_(tel)) || (x.email && String(x.email).toLowerCase() === email)));
   if (c) {
-    c.notas = (c.notas || []).concat([nota]); c.proxAccion = 'Cobrar tarjeta regalo ' + ref; c.proxFecha = day_(); c.actualizado = iso_();
-    if (['Perdido', 'Archivado'].indexOf(c.fase) >= 0 || !c.fase) c.fase = 'Nuevo';
+    comReactivar_(c, nota.texto, 'Cobrar tarjeta regalo ' + ref, null);
+    if (!c.fase) c.fase = 'Nuevo';
     update_('Contactos', c);
   } else {
     c = { id: 'p-' + uid_().slice(0, 8), nombre: nombre, tipo: 'Particular', contacto: '', telefono: tel, email: email, vehiculo: '', ubicacion: '', fase: 'Nuevo', prioridad: 'A', proxAccion: 'Cobrar tarjeta regalo ' + ref, proxFecha: day_(), origen: o.etiqueta, colaborador: o.colabId, importe: r2_(imp / 1.21), notas: [nota], revisar: false, cliente: '', evento: '', carpeta: '', creado: iso_(), actualizado: iso_(), ref: 'regalo:' + ref };

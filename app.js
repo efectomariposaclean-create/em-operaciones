@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.16.0';
+const VERSION = '4.17.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -4786,6 +4786,209 @@ render = function (fromSync) {
 };
 window.addEventListener('error', e => { if (ROOT && !ROOT.innerHTML.trim() && S.token) render(); });
 window.addEventListener('unhandledrejection', e => { if (ROOT && !ROOT.innerHTML.trim() && S.token) render(); });
+
+/* ================================================================== */
+/* v4.17 · Una sola ficha: Comercial = trabajo diario (prospectos y    */
+/* clientes juntos), Clientes = buscador y archivo, fases con Dormido  */
+/* ================================================================== */
+const SRV417 = () => verGE(srvVer(), [4, 17, 0].join('.'));
+const COM_MOT = ['Precio', 'Ya tiene proveedor', 'No es el momento', 'No contesta', 'Otro'];
+FASE_TXT.Dormido = 'Dormido'; FASE_TXT.Negociando = 'Reunión'; FASE_TXT['Presupuesto enviado'] = 'Presupuesto enviado';
+const ACTIVAS = ['Nuevo', 'Contactado', 'Negociando', 'Presupuesto enviado'];
+/* Activos = los que se trabajan en Comercial (más los dormidos cuya fecha ha llegado) */
+C.activos = () => ((S.crm && S.crm.contactos) || []).filter(c => !c.cliente && (ACTIVAS.indexOf(c.fase || 'Nuevo') >= 0 || (c.fase === 'Dormido' && c.proxFecha && C.days(c.proxFecha) <= 0)));
+motivoPerdido = async function () {
+  const m = await promptSheet('¿Por qué no contrata?', 'Motivo obligatorio. Pasa a «Perdido» y sale de Comercial; se puede reactivar con un botón.', { chips: COM_MOT, ok: 'Marcar perdido' });
+  if (m === null) return null;
+  const t = String(m).trim(); if (!t) { toast('Indica el motivo.', true); return null; }
+  return COM_MOT.indexOf(t) >= 0 ? t : 'Otro: ' + t;
+};
+/* Etapas: Nuevo → Contactado → Reunión / Presupuesto → Cliente */
+const ETAPC2 = [['Nuevo', 'Nuevo'], ['Contactado', 'Contactado'], ['Negociando', 'Reunión / Presupuesto'], ['Ganado', 'Cliente']];
+etapaBar = function (f) {
+  if (['Perdido', 'Dormido', 'Archivado'].indexOf(f) >= 0) return '<div class="etb off ' + f.toLowerCase() + '"><span>' + esc(faseTxt(f)) + '</span><button class="btn sm" id="creact">' + icon('refresh', 's') + 'Reactivar</button></div><p class="tiny muted" style="margin:4px 2px 0">No está en Comercial. Si vuelve a escribir o pide presupuesto, vuelve solo con aviso. <button class="link tiny" id="cfx">Cambiar etapa</button></p>';
+  const k = f === 'Presupuesto enviado' ? 2 : Math.max(0, ETAPC2.findIndex(e => e[0] === f));
+  return '<div class="etb">' + ETAPC2.map((e, i) => '<div class="ets' + (i < k ? ' done' : i === k ? ' on' : '') + '"><i></i><span>' + e[1] + '</span></div>').join('') + '</div><p class="tiny muted" style="margin:4px 2px 0">La etapa cambia sola con lo que registras. <button class="link tiny" id="cfx">Cambiarla a mano</button></p>';
+};
+faseSheet = function (c) {
+  sheet('Etapa de ' + c.nombre, '<p class="small muted" style="margin-top:0">Normalmente cambia sola. Úsalo solo si algo no cuadra.</p><div class="list">' + ['Nuevo', 'Contactado', 'Negociando', 'Presupuesto enviado', 'Dormido', 'Perdido', 'Archivado'].map(f => '<button class="li" data-ff="' + f + '" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;padding:12px 0;display:flex;gap:8px"><b class="grow">' + esc(faseTxt(f)) + '</b>' + (c.fase === f ? '<span class="chip ok">Ahora</span>' : '') + '</button>').join('') + '</div>', (sh, close) => {
+    $$('[data-ff]', sh).forEach(b => b.onclick = async () => {
+      const f = b.dataset.ff, body = { id: c.id, fase: f };
+      if (f === 'Perdido') { const m = await motivoPerdido(); if (m === null) return; body.motivo = m; }
+      if (f === 'Dormido') { const d = await promptSheet('¿Cuándo lo reactivamos?', 'Fecha obligatoria (AAAA-MM-DD)', { placeholder: shiftDay(madridDay(), 90), ok: 'Dormir hasta esa fecha', chips: [shiftDay(madridDay(), 30), shiftDay(madridDay(), 90), shiftDay(madridDay(), 180)] }); if (d === null) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d).trim())) return toast('Pon la fecha así: 2027-03-01', true); body.proxFecha = String(d).trim(); body.proxAccion = 'Reactivar: volver a intentarlo'; }
+      if (f === 'Archivado') body.proxFecha = '';
+      if (await command(async () => { await api('contactSave', body); await loadCrm(true); }, 'Etapa cambiada')) { close(); render(); }
+    });
+  });
+};
+
+/* ---------- Registro rápido: «no» con sus tres salidas ---------- */
+const regNoes = c => (c._cli ? [['dormido', '⏸️', 'Ahora no, más adelante']] : (['Negociando', 'Presupuesto enviado'].indexOf(c.fase) >= 0 ? [['perdido', '🙅', 'No contrata']] : []).concat([['dormido', '⏸️', 'No es el momento'], ['archivar', '🗂️', 'No encaja']]));
+const REG_BASE = {}; ['Llamada', 'WhatsApp', 'Visita'].forEach(k => { REG_BASE[k] = REG_RES[k].filter(x => x[0] !== 'no'); REG_RES[k] = REG_BASE[k]; });
+REG_RES.Correo = REG_RES.WhatsApp;
+const _regSheet16 = registroSheet;
+registroSheet = function (c, canal0, res0) {
+  if (!SRV417()) return _regSheet16(c, canal0, res0);
+  ['Llamada', 'WhatsApp', 'Visita'].forEach(k => { REG_RES[k] = REG_BASE[k].concat(regNoes(c)); }); REG_RES.Correo = REG_RES.WhatsApp;
+  _regSheet16(c, canal0, res0);
+  const sh = $$('.sheet').pop(); if (!sh) return;
+  const x = $('#rgx', sh), ok = $('#rgok', sh);
+  // pinta el cuadro de cada «no» cuando se elige
+  const obs = new MutationObserver(() => {
+    const on = $('#rgr .on', sh), r = on && on.dataset.rr;
+    if (!r || (x.dataset.k === r && $('[data-mine]', x))) return;
+    if (['perdido', 'dormido', 'archivar'].indexOf(r) < 0) { x.dataset.k = ''; return; }
+    x.dataset.k = r;
+    if (r === 'perdido') x.innerHTML = '<div class="rgbox" data-mine><b>¿Por qué no contrata?</b> <span class="tiny muted">obligatorio</span><div class="chips" style="margin-top:6px">' + COM_MOT.map(m => '<button type="button" data-mo="' + m + '">' + m + '</button>').join('') + '</div><input class="in" id="rmot" placeholder="Cuéntalo (si es «Otro»)" style="margin-top:6px" hidden><p class="tiny muted" style="margin:8px 0 0">Pasa a «Perdido» y sale de Comercial. Se puede reactivar con un botón.</p></div>';
+    if (r === 'dormido') x.innerHTML = '<div class="rgbox" data-mine><b>¿Cuándo lo reactivamos?</b> <span class="tiny muted">obligatorio</span><div class="chips" style="margin-top:6px">' + [['1 mes', 30], ['3 meses', 90], ['6 meses', 180], ['Primavera', 'p']].map(z => '<button type="button" data-dz="' + z[1] + '">' + z[0] + '</button>').join('') + '</div><input class="in" type="date" id="rnd" style="margin-top:6px"><input class="in" id="rna" value="' + (c._cli ? 'Volver a ofrecer servicio' : 'Reactivar: volver a intentarlo') + '" style="margin-top:6px"><p class="tiny muted" style="margin:8px 0 0">' + (c._cli ? 'Queda el seguimiento para esa fecha.' : 'Pasa a «Dormido» y vuelve solo a Comercial ese día.') + '</p></div>';
+    if (r === 'archivar') x.innerHTML = '<div class="rgbox" data-mine><b>Descartar</b><div class="chips" style="margin-top:6px">' + ['Fuera de zona', 'No es nuestro cliente', 'Duplicado', 'Lo hacen ellos'].map(m => '<button type="button" data-mo="' + m + '">' + m + '</button>').join('') + '</div><p class="tiny muted" style="margin:8px 0 0">Sale de las listas pero se conserva en Clientes › Archivados. Se puede reactivar.</p></div>';
+    $$('[data-mo]', x).forEach(b => b.onclick = () => { $$('[data-mo]', x).forEach(y => y.classList.toggle('on', y === b)); const ri = $('#rmot', x); if (ri) ri.hidden = b.dataset.mo !== 'Otro'; });
+    $$('[data-dz]', x).forEach(b => b.onclick = () => { const v = b.dataset.dz, hoy = madridDay(); $('#rnd', x).value = v === 'p' ? (Number(hoy.slice(5, 7)) >= 3 ? (Number(hoy.slice(0, 4)) + 1) : hoy.slice(0, 4)) + '-03-01' : shiftDay(hoy, Number(v)); $$('[data-dz]', x).forEach(y => y.classList.toggle('on', y === b)); });
+  });
+  obs.observe($('#rgr', sh), { subtree: true, attributes: true, childList: true });
+  // guardar los tres «no» (y cualquier registro de un cliente) con su propia llamada
+  const prev = ok.onclick;
+  ok.onclick = async () => {
+    const on = $('#rgr .on', sh), r = on && on.dataset.rr;
+    if (!c._cli && ['perdido', 'dormido', 'archivar'].indexOf(r) < 0) return prev();
+    const d = { canal: $('#rgc .on', sh).dataset.rc, resultado: r, texto: $('#rgt', sh).value };
+    if (c._cli) d.cliente = c._cli; else d.id = c.id;
+    if (r === 'perdido') { const m = $('[data-mo].on', x); if (!m) return toast('Elige el motivo.', true); d.motivo = m.dataset.mo === 'Otro' ? 'Otro: ' + ($('#rmot', x).value || 'sin detallar') : m.dataset.mo; }
+    else if (r === 'archivar') { const m = $('[data-mo].on', x); d.motivo = m ? m.dataset.mo : ''; }
+    else if (r === 'dormido') { d.proxFecha = $('#rnd', x).value; d.proxAccion = $('#rna', x).value; if (!d.proxFecha) return toast('Pon la fecha en la que lo reactivamos.', true); }
+    else if (r === 'reunion') { d.reunion = { fecha: $('#rmd', sh).value, hora: $('#rmh', sh).value, lugar: $('#rml', sh).value }; if (!d.reunion.fecha) return toast('Pon el día de la reunión.', true); }
+    else { const a = $('#rna', sh), f = $('#rnd', sh); if (a && f) { if (!a.value.trim() || !f.value) return toast('Pon el siguiente paso y su fecha.', true); d.proxAccion = a.value; d.proxFecha = f.value; } }
+    if (await command(async () => { await api('comRegistro', d); await loadCrm(true); }, r === 'perdido' ? 'Marcado como perdido' : r === 'dormido' ? 'Dormido hasta ' + C.d(d.proxFecha) : r === 'archivar' ? 'Archivado' : 'Guardado')) {
+      $$('.scrim').forEach(s => s.remove()); document.body.style.overflow = ''; render();
+      if (r === 'presupuesto' && c._cli) setTimeout(() => quoteSheet(null, { cliente: c._cli, nombre: c.nombre }), 250);
+    }
+  };
+  if (c._cli) { const n = $('#rgn', sh); if (n) n.onclick = async () => { const t = $('#rgt', sh).value.trim(); if (!t) return toast('Escribe la nota.', true); if (await command(async () => { await api('comRegistro', { cliente: c._cli, canal: 'Nota', resultado: 'nota', texto: t }); await loadCrm(true); }, 'Nota guardada')) { $$('.scrim').forEach(s => s.remove()); document.body.style.overflow = ''; render(); } }; }
+};
+
+/* ---------- Comercial: trabajo diario, prospectos y clientes juntos ---------- */
+function cliItem(cl) {
+  const k = cl.crm || {};
+  return { id: 'cl:' + cl.id, _cli: cl.id, nombre: cl.nombre, tipo: 'Cliente', _tipo: cl.tipo === 'empresa' ? 'Empresa' : 'Particular', contacto: cl.contacto, telefono: cl.telefono, email: cl.email, vehiculo: '', proxAccion: k.proxAccion, proxFecha: dayOf(k.proxFecha), notas: k.notas || [], fase: 'Contactado', ubicacion: cl.direccion };
+}
+function comItem(id) { if (String(id).indexOf('cl:') === 0) { const cl = C.client(id.slice(3)); return cl ? cliItem(cl) : null; } return C.contact(id); }
+function comCard2(c) {
+  let h = comCard(c);
+  if (c._cli) h = h.split('#/contacto/' + c.id).join('#/ficha/' + c._cli).replace('<span class="cc">Cliente</span>', '<span class="cc ok">Cliente · ' + esc(c._tipo) + '</span>');
+  if (c.reactivado && Date.now() - Date.parse(c.reactivado) < 7 * 864e5) h = h.replace('<div class="cchips">', '<div class="cchips"><span class="cc w">🔁 Ha vuelto</span>');
+  if (c.fase === 'Dormido') h = h.replace('<div class="cchips">', '<div class="cchips"><span class="cc">Dormido · toca reactivar</span>');
+  return h;
+}
+const _comVista16 = comVista;
+comVista = function () {
+  if (!SRV417()) return _comVista16();
+  const seg = S.ui.comSeg || '', resp = S.ui.comResp || '';
+  const pros = C.activos().filter(c => !c.revisar);
+  const clis = resp ? [] : S.crm.clientes.filter(c => c.activo !== false && c.crm && c.crm.proxFecha && (!seg || (seg === 'par' ? c.tipo !== 'empresa' : c.tipo === 'empresa'))).map(cliItem);
+  const all = pros.concat(clis);
+  const porFecha = (a, b) => String(a.proxFecha || '9999').localeCompare(String(b.proxFecha || '9999')) || prioScore(b) - prioScore(a);
+  all.sort(porFecha);
+  const G = [['late', 'Retrasados', x => x.proxFecha && C.days(x.proxFecha) < 0, 'bad'], ['hoy', 'Hoy', x => x.proxFecha && C.days(x.proxFecha) === 0, ''], ['man', 'Mañana', x => x.proxFecha && C.days(x.proxFecha) === 1, ''], ['sem', 'Próximos 7 días', x => { const n = x.proxFecha && C.days(x.proxFecha); return n >= 2 && n <= 7; }, ''], ['mas', 'Más adelante', x => x.proxFecha && C.days(x.proxFecha) > 7, ''], ['sin', 'Sin próxima acción', x => !x.proxFecha, 'warn']];
+  const enJuego = pros.filter(c => c.fase === 'Presupuesto enviado' || c.fase === 'Negociando').reduce((n, c) => n + C.num(c.importe), 0);
+  const lunes = comLunes(), ano = C.hoy().slice(0, 4), obj = (((S.crm.objetivos || {})[ano] || {}).contactosSemana) || 20;
+  const hechos = S.crm.contactos.reduce((n, c) => n + (c.notas || []).filter(x => CANAL_C.indexOf(x.canal) >= 0 && String(x.at).slice(0, 10) >= lunes).length, 0) + S.crm.clientes.reduce((n, c) => n + ((c.crm && c.crm.notas) || []).filter(x => CANAL_C.indexOf(x.canal) >= 0 && String(x.at).slice(0, 10) >= lunes).length, 0);
+  const vuelto = pros.filter(c => c.reactivado && Date.now() - Date.parse(c.reactivado) < 7 * 864e5);
+  const late = all.filter(G[0][2]).length, hoyN = all.filter(G[1][2]).length;
+  return '<div class="ckpis"><div class="ck"><b>' + hoyN + '</b><small>Para hoy</small></div><div class="ck bad"><b>' + late + '</b><small>Retrasados</small></div><div class="ck gold"><b>' + C.eur0(enJuego) + '</b><small>En juego</small></div>' +
+    '<button class="ck ok" id="cobj"><b>' + hechos + '/' + obj + '</b><small>Contactos semana</small><div class="progress" style="margin-top:4px"><i style="width:' + Math.min(100, Math.round(100 * hechos / obj)) + '%"></i></div></button></div>' +
+    (vuelto.length ? '<div class="banner warn" style="display:block;margin-top:10px"><b>🔁 Han vuelto ' + vuelto.length + '</b> · estaban en pausa y han escrito, pedido presupuesto o se han registrado: ' + vuelto.map(c => '<a href="#/contacto/' + esc(c.id) + '">' + esc(c.nombre) + '</a>').join(', ') + '</div>' : '') +
+    '<p class="tiny muted" style="margin:10px 2px 0">' + pros.length + ' prospectos activos y ' + clis.length + ' clientes con seguimiento, por orden de próxima acción. Lo cerrado y archivado está en Clientes.</p>' +
+    '<div class="clist">' + G.map(g => { const L = all.filter(g[2]); if (!L.length) return ''; const lim = S.ui['cvm_' + g[0]] ? 400 : (g[0] === 'mas' || g[0] === 'sin' ? 8 : 25); return '<div class="clbl ' + g[3] + '">' + g[1] + ' · ' + L.length + '</div>' + L.slice(0, lim).map(comCard2).join('') + (L.length > lim ? '<button class="btn sm ghost wide" data-cvm="' + g[0] + '">Ver los ' + L.length + '</button>' : ''); }).join('') + (all.length ? '' : '<p class="small muted" style="padding:8px 2px">Nada pendiente. 👌</p>') + '</div>';
+};
+const _com17 = VIEWS.comercial;
+VIEWS.comercial = function (r) {
+  const v = _com17(r);
+  if (!SRV417() || !v || !v.html) return v;
+  v.html = v.html.replace(/<button data-ct="cerrados"[^>]*>[^<]*<\/button>/, '').replace(/>Vista</, '>Trabajo<').replace(/>Todos (\d+)</, '>Por etapa $1<');
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    $$('[data-reg]', el).forEach(b => b.onclick = e => { e.preventDefault(); const c = comItem(b.dataset.reg); if (c) registroSheet(c); });
+    $$('.ccard .cab[href]', el).forEach(a => a.addEventListener('click', () => { const h = a.closest('.ccard').querySelector('.cch').getAttribute('href'); const id = /ficha\//.test(h) ? 'cl:' + h.split('/').pop() : h.split('/').pop(); const c = comItem(id), k = /wa\.me/.test(a.href) ? 'WhatsApp' : /^mailto/.test(a.href) ? 'Correo' : 'Llamada'; $$('.scrim').forEach(s => s.remove()); if (c) setTimeout(() => registroSheet(c, k, k === 'Llamada' ? '' : 'enviado'), 700); }));
+  };
+  return v;
+};
+/* Ficha: reactivar con un botón */
+const _contacto17 = VIEWS.contacto;
+VIEWS.contacto = function (r) {
+  const v = _contacto17(r); const m = v.mount;
+  v.mount = el => { if (m) m(el); const b = $('#creact', el); if (b) b.onclick = async () => { const c = C.contact(r.id); if (await command(async () => { await api('contactSave', { id: c.id, reactivar: true }); await loadCrm(true); }, 'Vuelve a Comercial para hoy')) render(); }; };
+  return v;
+};
+/* Ficha de cliente: registrar con la misma pantalla rápida y su relación */
+const _ficha17 = VIEWS.ficha;
+VIEWS.ficha = function (r) {
+  const v = _ficha17(r);
+  if (!SRV417() || !v || !v.html || !S.crm) return v;
+  const cl = C.client(r.id); if (!cl) return v;
+  const ops = (D.services ? D.services() : []).some(s => s.cliente === cl.id) || !!cl.ultimo || (S.crm.facturas || []).some(f => f.cliente === cl.id && f.estado !== 'Anulada');
+  const rel = [ops ? 'Cliente' : 'Prospecto', cl.colab && cl.colab.activo ? 'Colaborador' : ''].filter(Boolean);
+  v.html = v.html.replace('<h1 style="font-size:18px">' + esc(cl.nombre) + '</h1>', '<h1 style="font-size:18px">' + esc(cl.nombre) + '</h1><div class="row" style="gap:6px;margin:4px 0 2px">' + rel.map(x => '<span class="chip ' + (x === 'Cliente' ? 'ok' : x === 'Colaborador' ? 'info' : 'warn') + '">' + x + '</span>').join('') + '</div>');
+  const m = v.mount;
+  v.mount = el => { if (m) m(el); const b = $('#fnote', el); if (b) { b.innerHTML = icon('check', 's') + 'Registrar'; b.onclick = () => registroSheet(cliItem(cl)); } };
+  return v;
+};
+
+/* ---------- Clientes: buscador y archivo de todas las fichas ---------- */
+const _cli17 = VIEWS.clientes;
+VIEWS.clientes = function (r) {
+  if (!SRV417() || !S.crm) return _cli17(r);
+  const U = S.ui, rel = U.cRel || 'todos', tipo = U.cTipo || '', frio = !!U.cFrio, q = norm(U.clQ || '');
+  const ano = C.hoy().slice(0, 4);
+  const srv = new Set((D.services ? D.services() : []).map(s => s.cliente));
+  const fac = new Set((S.crm.facturas || []).filter(f => f.estado !== 'Anulada').map(f => f.cliente));
+  const lastOf = (notas, extra) => [extra].concat((notas || []).map(n => n.at)).filter(Boolean).map(x => String(x).slice(0, 10)).sort().pop() || '';
+  const rows = S.crm.clientes.filter(c => c.activo !== false).map(c => {
+    const esCli = srv.has(c.id) || !!c.ultimo || fac.has(c.id), col = !!(c.colab && c.colab.activo);
+    return { k: 'c', id: c.id, nombre: c.nombre, tipo: c.tipo === 'empresa' ? 'emp' : 'par', rel: col ? (esCli ? ['clientes', 'colab'] : ['colab']) : [esCli ? 'clientes' : 'pros'], last: lastOf((c.crm || {}).notas, c.ultimo), tel: c.telefono, email: c.email, sub: [esCli ? 'Cliente' : 'Prospecto', col && 'Colaborador', c.ultimo && 'último servicio ' + C.dShort(c.ultimo)].filter(Boolean).join(' · '), chip: c.crm && c.crm.proxFecha ? whenChip(c.crm.proxFecha) : '' };
+  }).concat(S.crm.contactos.filter(c => !c.cliente).map(c => {
+    const arch = c.fase === 'Archivado' || c.fase === 'Perdido';
+    return { k: 'p', id: c.id, nombre: c.nombre, tipo: c.tipo === 'Particular' ? 'par' : 'emp', rel: [arch ? 'arch' : 'pros'], last: lastOf(c.notas, String(c.creado || '').slice(0, 10)), tel: c.telefono, email: c.email, sub: ['Prospecto', c.vehiculo, c.ubicacion].filter(Boolean).join(' · '), chip: faseChip(c.fase || 'Nuevo') };
+  }));
+  const hace12 = shiftDay(C.hoy(), -365);
+  const match = x => (!q || norm([x.nombre, x.tel, x.email].join(' ')).indexOf(q) >= 0);
+  const okRel = x => rel === 'todos' ? true : x.rel.indexOf(rel) >= 0;
+  const okTipo = x => !tipo || x.tipo === tipo;
+  const okFrio = x => !frio || (x.last && x.last < hace12) || (!x.last);
+  const base = rows.filter(match);
+  const cnt = k => base.filter(x => (k === 'todos' || x.rel.indexOf(k) >= 0) && okTipo(x) && okFrio(x)).length;
+  const L = base.filter(x => okRel(x) && okTipo(x) && okFrio(x)).sort((a, b) => q ? a.nombre.localeCompare(b.nombre, 'es') : String(b.last).localeCompare(String(a.last)) || a.nombre.localeCompare(b.nombre, 'es'));
+  const lim = U.cLim || 80;
+  const pendE = ((S.dpx && S.dpx.cuentas) || []).filter(c => c.enlazar);
+  const wa = t => String(t || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const html = '<div class="row" style="gap:8px"><div class="search grow"><input class="in" id="clq" type="search" placeholder="Buscar por nombre, teléfono o correo" value="' + esc(U.clQ || '') + '"></div><button class="btn green" id="clnew2">' + icon('plus') + '<span class="hide-s">Nueva ficha</span></button></div>' +
+    '<div class="fpills cseg">' + [['todos', 'Todos'], ['clientes', 'Clientes'], ['pros', 'Prospectos'], ['colab', 'Colaboradores'], ['arch', 'Archivados']].map(t => '<button data-crel="' + t[0] + '" class="' + (rel === t[0] ? 'on' : '') + '">' + t[1] + ' · ' + cnt(t[0]) + '</button>').join('') + '</div>' +
+    '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><div class="chips">' + [['', 'Empresas y particulares'], ['emp', '🏢 Empresas'], ['par', '👤 Particulares']].map(t => '<button data-ctp="' + t[0] + '" class="' + (tipo === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div><button class="chipt' + (frio ? ' on' : '') + '" id="cfrio">❄️ Sin contacto en más de 12 meses</button></div>' +
+    (frio ? '<div class="note small" style="margin-top:8px">Para campañas de recuperación: abre cada ficha y regístralo, o escríbeles por WhatsApp desde aquí.</div>' : '') +
+    (pendE.length ? '<div class="banner warn" style="display:block;margin-top:10px"><b>' + pendE.length + ' empresa' + (pendE.length > 1 ? 's' : '') + ' nueva' + (pendE.length > 1 ? 's' : '') + ' en el área</b> · enlázalas para que vean su flota.' + pendE.map(a => '<div class="row" style="gap:8px;margin-top:8px"><div class="grow"><b>' + esc(a.empresaNombre || a.nombre) + '</b><div class="small">' + esc([a.cif, a.nombre, a.telefono].filter(Boolean).join(' · ')) + '</div></div><button class="btn sm" data-enl="' + esc(a.id) + '">Enlazar</button></div>').join('') + '</div>' : '') +
+    '<div class="card list" style="padding:2px 14px;margin-top:10px">' + (L.length ? L.slice(0, lim).map(x => '<div class="li cfr"><a class="grow" href="#/' + (x.k === 'c' ? 'ficha/' : 'contacto/') + esc(x.id) + '" style="min-width:0;text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><span class="cav sm">' + esc(initials(x.nombre)) + '</span><div style="min-width:0"><b class="ellipsis" style="display:block">' + esc(x.nombre) + '</b><div class="small muted ellipsis">' + esc((x.tipo === 'emp' ? 'Empresa' : 'Particular') + ' · ' + x.sub + (x.last ? ' · último contacto ' + C.dShort(x.last) + (x.last.slice(0, 4) !== ano ? ' ' + x.last.slice(0, 4) : '') : '')) + '</div></div></a>' + (frio && x.tel ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa(x.tel) + '?text=' + encodeURIComponent('Hola, soy Enrique de Efecto Mariposa 🦋 Hace tiempo que no hablamos: arrancamos temporada y tenemos huecos. ¿Te preparo algo para tu vehículo?') + '">' + icon('whatsapp', 's') + '</a>' : x.chip) + '</div>').join('') + (L.length > lim ? '<button class="btn sm ghost wide" id="cmore" style="margin:8px 0">Ver ' + Math.min(L.length - lim, 200) + ' más</button>' : '') : '<p class="small muted" style="padding:12px 0">Nada con esos filtros.</p>') + '</div>' +
+    '<p class="tiny muted" style="margin-top:8px">Una sola ficha por persona o empresa: si alguien vuelve a escribir, pide presupuesto o se registra, se suma a su ficha. Es <b>cliente</b> en cuanto tiene un servicio o una factura.</p>';
+  return { title: 'Clientes', html: html, mount: el => {
+    const qi = $('#clq', el); qi.oninput = () => { S.ui.clQ = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { render(); const n = $('#clq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+    $$('[data-crel]', el).forEach(b => b.onclick = () => { U.cRel = b.dataset.crel; U.cLim = 0; render(); });
+    $$('[data-ctp]', el).forEach(b => b.onclick = () => { U.cTipo = b.dataset.ctp; render(); });
+    $('#cfrio', el).onclick = () => { U.cFrio = !frio; render(); };
+    const mo = $('#cmore', el); if (mo) mo.onclick = () => { U.cLim = lim + 200; render(); };
+    $$('[data-enl]', el).forEach(b => b.onclick = () => enlazarSheet(pendE.find(a => a.id === b.dataset.enl)));
+    $('#clnew2', el).onclick = () => sheet('Nueva ficha', '<p class="small muted" style="margin-top:0">Si ya existe (mismo teléfono, correo, CIF o nombre), se abre la que hay en vez de duplicarla.</p><div style="display:flex;flex-direction:column;gap:8px"><button class="btn green wide" id="nfp">' + icon('target', 's') + 'Contacto comercial (aún no ha contratado)</button><button class="btn ghost wide" id="nfc">' + icon('building', 's') + 'Cliente con datos fiscales (ya trabaja con nosotros)</button></div>', (sh, close) => { $('#nfp', sh).onclick = () => { close(); contactSheet(null); }; $('#nfc', sh).onclick = () => { close(); editClient(null); }; });
+    if (!S.dpx) api('dirPanel', {}, 90000).then(x => { S.dpx = x; if (x.cuentas.some(c => c.enlazar) && route().name === 'clientes') render(); }).catch(() => {});
+  } };
+};
+/* Alta: si ya existía, se abre esa ficha (con aviso) */
+const _api17 = api;
+api = async function (action, data, t) {
+  const r = await _api17(action, data, t);
+  if (action === 'contactSave' && r && data && !data.id) {
+    if (r._cliente) { toast('Ya es cliente: lo he anotado en su ficha'); setTimeout(() => go('ficha/' + r._cliente), 300); }
+    else if (r._existia) toast('Ya existía esa ficha: la abro' + (r.reactivado ? ' y la he reactivado' : ''));
+  }
+  return r;
+};
 
 start();
 

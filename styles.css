@@ -556,3 +556,10 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .rgbox{margin-top:10px;background:#f6f9fa;border:1px solid var(--line);border-radius:12px;padding:12px}
 .cseg{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin-top:10px}.cseg button{white-space:nowrap}
 .bootw{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;color:var(--muted)}.bootw img{height:54px}
+/* ===== v4.17 · una sola ficha ===== */
+.chipt{border:1px solid var(--line-2);background:#fff;border-radius:20px;padding:7px 13px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.chipt.on{background:#e7f1f8;border-color:#7fa7c4;color:var(--info)}
+.cav.sm{width:34px;height:34px;font-size:12px;flex:none}
+.cfr{display:flex;align-items:center;gap:8px}
+.etb.off.dormido{background:var(--info-bg);color:var(--info)}.etb.off.archivado{background:var(--idle-bg);color:var(--idle)}
+.cc.ok{background:var(--ok-bg);color:var(--ok)}
