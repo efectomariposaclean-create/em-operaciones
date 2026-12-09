@@ -90,4 +90,157 @@ function resumenDia_(d, u) {
 }
 Object.assign(PORTAL_ACTIONS, { buscarEmpresas: buscarEmpresas_, resumenDia: resumenDia_ });
 
-var EM_FIN = '4.23.0';
+
+/* ================================================================== */
+/* v4.24 · Rol COMERCIAL: cartera propia, coordinación con limpieza,   */
+/* objetivos, comisiones y Aurora comercial                            */
+/* ================================================================== */
+/** Acciones de trabajo comercial que un comercial puede usar (siempre filtradas a su cartera). */
+const COM_ACCIONES = { crmSync: 1, contactSave: 1, contactNote: 1, contactConvert: 1, clientCrm: 1, noteEdit: 1, quoteSave: 1, quoteState: 1, docFile: 1, comRegistro: 1, cliCadencia: 1 };
+function comDe_(c, kind) { return kind === 'cliente' ? ((c && c.crm) || {}).responsable || '' : (c && c.responsable) || ''; }
+function comCheck_(u, kind, id) {
+  if (!u || u.rol !== 'comercial' || !id) return;
+  const c = read_(kind === 'cliente' ? 'Clientes' : 'Contactos').find(x => x.id === id);
+  if (!c) return;
+  if (comDe_(c, kind) !== u.id) fail_('Esta ficha la lleva otra persona. Pídesela a Enrique si la necesitas.');
+}
+(function () {
+  const W = (map, name, chk) => { const f = map[name]; if (!f) return; map[name] = function (d, u, req) { if (u && u.rol === 'comercial') chk(d || {}, u); return f(d, u, req); }; };
+  const C = typeof CRM_ACTIONS !== 'undefined' ? CRM_ACTIONS : {};
+  W(C, 'contactSave', (d, u) => { if (d.id) comCheck_(u, 'contacto', d.id); d.responsable = u.id; });
+  W(C, 'contactNote', (d, u) => comCheck_(u, 'contacto', d.id));
+  W(C, 'contactConvert', (d, u) => comCheck_(u, 'contacto', d.id));
+  W(C, 'clientCrm', (d, u) => { comCheck_(u, 'cliente', d.id); delete d.tarifa; delete d.ritmo; });
+  W(C, 'noteEdit', (d, u) => comCheck_(u, d.kind === 'cliente' ? 'cliente' : 'contacto', d.id));
+  W(C, 'quoteSave', (d, u) => { if (d.cliente) comCheck_(u, 'cliente', d.cliente); if (d.contacto) comCheck_(u, 'contacto', d.contacto); if (d.id) { const q = read_('Presupuestos').find(x => x.id === d.id); if (q) { if (q.cliente) comCheck_(u, 'cliente', q.cliente); if (q.contacto) comCheck_(u, 'contacto', q.contacto); } } });
+  W(C, 'quoteState', (d, u) => { const q = read_('Presupuestos').find(x => x.id === d.id); if (q) { if (q.cliente) comCheck_(u, 'cliente', q.cliente); if (q.contacto) comCheck_(u, 'contacto', q.contacto); } });
+  W(PORTAL_ACTIONS, 'comRegistro', (d, u) => { if (d.cliente) comCheck_(u, 'cliente', d.cliente); else comCheck_(u, 'contacto', d.id); });
+  W(PORTAL_ACTIONS, 'cliCadencia', (d, u) => comCheck_(u, 'cliente', d.id));
+  // Sincronización: el comercial solo recibe su cartera, sin contabilidad ni datos bancarios
+  const sync0 = C.crmSync;
+  if (sync0) C.crmSync = function (d, u, req) {
+    const r = sync0(d, u, req);
+    if (!u || u.rol !== 'comercial') return r;
+    const mios = new Set(r.clientes.filter(c => (c.crm || {}).responsable === u.id).map(c => c.id));
+    r.contactos = r.contactos.filter(c => c.responsable === u.id || (c.cliente && mios.has(c.cliente)));
+    const misCon = new Set(r.contactos.map(c => c.id));
+    r.clientes = r.clientes.filter(c => mios.has(c.id));
+    r.facturas = r.facturas.filter(f => mios.has(f.cliente));
+    r.presupuestos = r.presupuestos.filter(q => mios.has(q.cliente) || misCon.has(q.contacto));
+    r.contabilidad = [];
+    r.emisor = Object.assign({}, r.emisor, { iban: '', nif: r.emisor.nif });
+    r.comercial = true;
+    return r;
+  };
+  // Al marcar «Confirmar cita» como hecha, la reserva queda confirmada para el limpiador
+  const ts0 = PORTAL_ACTIONS.tareaSave;
+  if (ts0) PORTAL_ACTIONS.tareaSave = function (d, u, req) {
+    const r = ts0(d, u, req);
+    try {
+      const t0 = d && d.t; if (t0 && t0.id && t0.estado === 'Hecha') {
+        const t = read_('Tareas').find(x => x.id === t0.id);
+        if (t && /^sol:/.test(t.servicio || '')) { const s = read_('Solicitudes').find(x => x.id === t.servicio.slice(4)); if (s && s.reserva) { s.reserva.confirmada = iso_(); s.reserva.confirmadaPor = u.nombre; update_('Solicitudes', s); } }
+      }
+    } catch (e) { console.error(e); }
+    return r;
+  };
+})();
+/** Dirección: asignar fichas (clientes o prospectos) a una persona. */
+function asignarCartera_(d, u) {
+  admin_(u); if (u.rol !== 'admin') fail_('Solo dirección.');
+  const quien = clean_(d.responsable, 60), ids = (Array.isArray(d.ids) ? d.ids : [d.id]).filter(Boolean).slice(0, 500);
+  if (quien && !read_('Usuarios').some(x => x.id === quien)) fail_('Persona no encontrada.');
+  return locked_(() => {
+    let n = 0;
+    if (d.kind === 'cliente') read_('Clientes').filter(c => ids.indexOf(c.id) >= 0).forEach(c => { c.crm = c.crm || {}; c.crm.responsable = quien; update_('Clientes', c); n++; });
+    else read_('Contactos').filter(c => ids.indexOf(c.id) >= 0).forEach(c => { c.responsable = quien; update_('Contactos', c); n++; });
+    return { n: n };
+  });
+}
+/** Quién debe hacer la tarea comercial de un cliente: su comercial o, si no hay, dirección. */
+function quienCom_(cl, users) {
+  const r = (cl && cl.crm || {}).responsable, x = users.find(y => y.id === r && y.activo !== false && !y.baja);
+  if (x) return x;
+  return users.find(y => y.rol === 'admin' && y.eqRol === 'Dueño' && !y.baja) || users.find(y => y.rol === 'admin' && !y.baja);
+}
+/** Cada día: «Confirmar cita de mañana» y «¿Qué tal ha ido?» para el comercial de cada cliente. */
+function tareasCoordinacion_() {
+  const hoy = day_(), man = shift_(hoy, 1), ayer = shift_(hoy, -1);
+  const users = read_('Usuarios'), cls = read_('Clientes'), T = read_('Tareas');
+  const crear = (para, titulo, detalle, servicio, cliente) => {
+    if (!para || T.some(t => t.para === para.id && t.titulo === titulo && t.fecha === hoy)) return;
+    const t = { id: uid_(), para: para.id, titulo: titulo, detalle: detalle, fecha: hoy, servicio: servicio || '', cliente: cliente || '', tipo: 'Llamada', estado: 'Pendiente', creado: iso_(), por: 'Sistema', hecha: '' };
+    insert_('Tareas', t); T.push(t);
+  };
+  read_('Solicitudes').filter(s => s.reserva && s.reserva.dia === man && !s.reserva.confirmada && s.estado !== 'Cancelada').forEach(s => {
+    const cl = cls.find(c => c.id === s.cliente) || {};
+    crear(quienCom_(cl, users), 'Confirmar cita de mañana · ' + (cl.nombre || s.nombre), [typeof hTxt_ === 'function' ? 'Hora: ' + hTxt_(Number(s.reserva.hora)) : '', cl.direccion ? 'Dirección: ' + cl.direccion : 'Pide la dirección exacta', s.vehiculo ? 'Vehículo: ' + s.vehiculo : '', s.resumen ? 'Trabajo: ' + s.resumen : '', 'Llama, confirma hora, dirección y acceso (agua/luz, aparcamiento) y márcala como hecha: al limpiador le saldrá «Confirmada».'].filter(Boolean).join('\n'), 'sol:' + s.id, s.cliente);
+  });
+  read_('Servicios').filter(s => s.cerrado && day_(s.cerrado) === ayer).forEach(s => {
+    const cl = cls.find(c => c.id === s.cliente) || {};
+    if (cl.tipo === 'empresa' && /k2|albatros/i.test(cl.nombre || '')) return;
+    crear(quienCom_(cl, users), '¿Qué tal ha ido? · ' + (cl.nombre || ''), 'Llamada de posventa: ' + [s.matricula, s.vehiculo, s.tipo].filter(Boolean).join(' · ') + '. Pregunta si está contento, pide reseña si lo está y ofrece el próximo mantenimiento.', '', s.cliente);
+  });
+}
+/* Se engancha a las tareas diarias que ya existen */
+const _tCom0 = typeof tareasComercial_ === 'function' ? tareasComercial_ : null;
+tareasComercial_ = function () { if (_tCom0) _tCom0(); try { tareasCoordinacion_(); } catch (e) { console.error(e); } };
+
+/** Objetivos semanales y % de comisión de un comercial (los pone dirección). */
+function comObjetivos_(uid) { try { return Object.assign({ llamadas: 40, reuniones: 3, presupuestos: 5, cierres: 2, pct: 0 }, JSON.parse(props_().getProperty('COMOBJ_' + uid) || '{}')); } catch (e) { return { llamadas: 40, reuniones: 3, presupuestos: 5, cierres: 2, pct: 0 }; } }
+function comObjetivosSave_(d, u) {
+  admin_(u); if (u.rol !== 'admin') fail_('Solo dirección.');
+  const o = {}; ['llamadas', 'reuniones', 'presupuestos', 'cierres'].forEach(k => o[k] = Math.max(0, Math.min(999, Math.round(Number(d[k]) || 0))));
+  o.pct = Math.max(0, Math.min(50, Number(String(d.pct || 0).replace(',', '.')) || 0));
+  props_().setProperty('COMOBJ_' + clean_(d.id, 60), JSON.stringify(o));
+  return misNumeros_({ id: d.id }, u);
+}
+/** Números del comercial: lo hecho esta semana frente a sus objetivos, y su comisión. */
+function misNumeros_(d, u) {
+  if (!u || u.rol === 'cliente') fail_('Sin permiso.');
+  const uid = u.rol === 'admin' && d.id ? clean_(d.id, 60) : u.id;
+  const who = read_('Usuarios').find(x => x.id === uid) || u;
+  const hoy = day_(), dow = (new Date(hoy + 'T12:00:00Z').getUTCDay() + 6) % 7, lunes = shift_(hoy, -dow), mes = hoy.slice(0, 7), ano = hoy.slice(0, 4);
+  const cls = read_('Clientes').filter(c => (c.crm || {}).responsable === uid), ids = new Set(cls.map(c => c.id));
+  const cons = read_('Contactos').filter(c => c.responsable === uid);
+  const notas = cons.reduce((L, c) => L.concat(c.notas || []), []).concat(cls.reduce((L, c) => L.concat((c.crm || {}).notas || []), [])).filter(n => n.by === who.nombre && String(n.at).slice(0, 10) >= lunes);
+  const hecho = {
+    llamadas: notas.filter(n => n.canal === 'Llamada').length,
+    reuniones: notas.filter(n => n.resultado === 'reunion').length,
+    presupuestos: read_('Presupuestos').filter(q => String(q.fecha) >= lunes && (ids.has(q.cliente) || cons.some(c => c.id === q.contacto))).length,
+    cierres: cons.filter(c => c.fase === 'Ganado' && String(c.actualizado).slice(0, 10) >= lunes).length
+  };
+  const obj = comObjetivos_(uid);
+  const F = read_('Facturas').filter(f => ids.has(f.cliente) && f.estado !== 'Anulada');
+  const base = (L) => Math.round(L.reduce((t, f) => t + (Number(f.imponible) || 0), 0) * 100) / 100;
+  const fm = F.filter(f => String(f.fecha).slice(0, 7) === mes), fa = F.filter(f => String(f.fecha).slice(0, 4) === ano);
+  const cobr = L => L.filter(f => /cobrad|pagad/i.test(f.estado || ''));
+  return { nombre: who.nombre, desde: lunes, objetivos: obj, hecho: hecho, cartera: { clientes: cls.length, prospectos: cons.filter(c => !c.cliente && ['Perdido', 'Archivado'].indexOf(c.fase) < 0).length }, comision: { pct: obj.pct, mesBase: base(fm), mesCobrado: base(cobr(fm)), anoBase: base(fa), anoCobrado: base(cobr(fa)), mes: Math.round(base(cobr(fm)) * obj.pct) / 100, ano: Math.round(base(cobr(fa)) * obj.pct) / 100 } };
+}
+/** Aurora comercial: ayuda a preparar llamadas y objeciones con SU cartera; prioriza llamar. */
+function comAi_(d, u) {
+  if (!u || (u.rol !== 'comercial' && u.rol !== 'admin')) fail_('Sin permiso.');
+  if (!iaOn_()) fail_('La inteligencia artificial no está activada.');
+  let H = []; (Array.isArray(d.msgs) ? d.msgs : []).slice(-12).forEach(m => { const r = m.r === 'a' ? 'model' : 'user', t = clean_(m.t, 1500); if (!t) return; const l = H[H.length - 1]; if (l && l.r === r) l.t += '\n' + t; else H.push({ r: r, t: t }); });
+  while (H.length && H[0].r !== 'user') H.shift();
+  if (!H.length || H[H.length - 1].r !== 'user') fail_('Escribe tu pregunta.');
+  const cut = (x, n) => String(x || '').slice(0, n);
+  const cons = read_('Contactos').filter(c => c.responsable === u.id && !c.cliente && ['Perdido', 'Archivado'].indexOf(c.fase) < 0).slice(0, 120).map(c => ({ kind: 'contacto', id: c.id, n: c.nombre, tipo: c.tipo, tel: c.telefono, fase: c.fase, prox: c.proxAccion, fecha: c.proxFecha, ult: (c.notas || []).slice(-2).map(x => cut(x.at, 10) + ' ' + x.canal + ': ' + cut(x.texto, 140)) }));
+  const cls = read_('Clientes').filter(c => (c.crm || {}).responsable === u.id).slice(0, 120).map(c => ({ kind: 'cliente', id: c.id, n: c.nombre, tipo: c.tipo, tel: c.telefono, prox: (c.crm || {}).proxAccion, fecha: (c.crm || {}).proxFecha, ult: ((c.crm || {}).notas || []).slice(-2).map(x => cut(x.at, 10) + ' ' + x.canal + ': ' + cut(x.texto, 140)) }));
+  const num = misNumeros_({}, u);
+  const sys = 'Eres Aurora, la jefa de ventas de Efecto Mariposa Clean & Care (limpieza de autocaravanas, campers, caravanas, coches, furgonetas y flotas en la Comunidad de Madrid). Ayudas a ' + String(u.nombre || '').split(' ')[0] + ', comercial, con SU cartera. Español de España, directa y breve (máx. 6 frases o lista corta). ' +
+    'Cómo trabajamos: la LLAMADA es la herramienta principal para seguimiento, confirmaciones y posventa; el correo solo para clientes nuevos, empresas, presentaciones y ofertas; WhatsApp para recordatorios cortos. Si te pide redactar muchos correos de seguimiento, recuérdale que llame. ' +
+    'No le hagas todo el trabajo: dale el enfoque, 2-3 frases clave para la llamada y la respuesta a la objeción, y que hable él. Prioriza: citas de mañana por confirmar, presupuestos sin respuesta, seguimientos vencidos, empresas con flota. ' +
+    'Primero se vende limpieza o mantenimiento; la colaboración después. Nunca inventes precios ni descuentos: los presupuestos se hacen en la app. Lo que no sea de su cartera o sea un conflicto, a Enrique. ' +
+    'Puedes PROPONER acciones (las confirma con un botón): {"tipo":"proxima","kind":"contacto|cliente","id":"...","nombre":"...","accion":"...","fecha":"AAAA-MM-DD"} · {"tipo":"nota","kind":"contacto|cliente","id":"...","nombre":"...","texto":"...","canal":"Llamada|WhatsApp|Email|Visita|Nota"} · {"tipo":"whatsapp","telefono":"...","nombre":"...","texto":"..."}. Usa solo ids exactos. ' +
+    'Devuelve SOLO JSON {"texto":"...","acciones":[]}.\n=== SUS NÚMEROS ESTA SEMANA ===\n' + JSON.stringify({ objetivos: num.objetivos, hecho: num.hecho }) + '\n=== SU CARTERA ===\n' + JSON.stringify(cons.concat(cls)) + '\nHoy es ' + day_() + '.';
+  const r = iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: H.map(m => ({ role: m.r, parts: [{ text: m.t }] })), generationConfig: { responseMimeType: 'application/json' }, _rapido: true });
+  if (!r || r.code >= 300 || !r.text) fail_('Ahora no puedo contestar. ' + (props_().getProperty('IA_ERR') || ''));
+  const j = iaJson_(r.text) || { texto: r.text, acciones: [] };
+  const okIds = new Set(cons.map(c => c.id).concat(cls.map(c => c.id)));
+  const acciones = (Array.isArray(j.acciones) ? j.acciones : []).filter(a => a && (a.tipo === 'whatsapp' || ((a.tipo === 'nota' || a.tipo === 'proxima') && okIds.has(a.id)))).slice(0, 6).map(a => { const o = { tipo: a.tipo }; ['kind', 'id', 'nombre', 'texto', 'canal', 'accion', 'telefono'].forEach(k => { if (a[k] !== undefined) o[k] = clean_(a[k], 1000); }); if (a.fecha) o.fecha = dayOk_(a.fecha); return o; });
+  return { texto: clean_(j.texto, 3000) || '…', acciones: acciones };
+}
+Object.assign(PORTAL_ACTIONS, { asignarCartera: asignarCartera_, comObjetivosSave: comObjetivosSave_, misNumeros: misNumeros_, comAi: comAi_ });
+
+var EM_FIN = '4.24.0';

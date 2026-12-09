@@ -10,7 +10,7 @@
 
 const APP = {
   nombre: 'Efecto Mariposa · Operaciones',
-  version: '4.23.0',
+  version: '4.24.0',
   appUrl: 'https://efectomariposaclean-create.github.io/em-operaciones/',
   diasEnlace: 30,          // días que el enlace del particular sigue activo tras la entrega
   zona: 'Europe/Madrid',
@@ -23,7 +23,7 @@ const APP = {
   clienteUrl: ''          // vacío = la página cliente.html de la app; cuando tengas el dominio: 'https://clientes.efectomariposaclean.es/cliente.html'
 };
 
-const ROLES = ['admin', 'trabajador', 'subcontrata', 'cliente'];
+const ROLES = ['admin', 'trabajador', 'subcontrata', 'cliente', 'comercial'];
 const VEHICULOS = ['Autocaravana', 'Camper', 'Caravana', 'Coche', 'Furgoneta', 'Cabeza tractora', 'Camión', 'Autobús', 'Otro'];
 const PARTICULARES = 'PARTICULARES';
 const TIPOS_GENERAL = ['Interior completo', 'Interior profundo', 'Exterior', 'Integral completo', 'Integral profundo'];
@@ -135,6 +135,7 @@ function doPost(e) {
   try {
     const fn = ACTIONS[req.action] || (typeof CRM_ACTIONS !== 'undefined' ? CRM_ACTIONS[req.action] : null) || (typeof PORTAL_ACTIONS !== 'undefined' ? PORTAL_ACTIONS[req.action] : null);
     if (!fn) throw Error('Acción desconocida.');
+    _accion = String(req.action || '');
     if (versions_().SCHEMA_V !== SCHEMA_V) migrate_();
     const open = req.action === 'login' || req.action === 'public' || req.action === 'publicPhoto' || (typeof PORTAL_OPEN !== 'undefined' && !!PORTAL_OPEN[req.action]);
     const user = open ? null : session_(req.token);
@@ -236,7 +237,9 @@ function upper_(x, n) { return clean_(x, n).toUpperCase(); }
 function norm_(v) { return String(v || '').replace(/[^A-Z0-9]/gi, '').toUpperCase(); }
 function safeId_(x) { const v = clean_(x, 60); return /^[A-Za-z0-9_-]{6,60}$/.test(v) ? v : uid_(); }
 function fail_(m) { throw Error(m); }
-function admin_(u) { if (u.rol !== 'admin') fail_('Solo dirección.'); }
+var _accion = '';
+/** v4.24: un comercial pasa como dirección SOLO en las acciones de su trabajo (y siempre limitado a su cartera). */
+function admin_(u) { if (u && u.rol === 'comercial' && typeof COM_ACCIONES !== 'undefined' && COM_ACCIONES[_accion]) return; if (!u || u.rol !== 'admin') fail_('Solo dirección.'); }
 function locked_(fn) {
   const l = LockService.getScriptLock();
   if (!l.tryLock(20000)) fail_('El servidor está ocupado. Reintentando…');

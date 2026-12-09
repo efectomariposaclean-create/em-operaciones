@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.23.0';
+const VERSION = '4.24.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -139,7 +139,10 @@ const S = {
 };
 const device = LS.get('device', '') || (function () { const d = uid(); LS.set('device', d); return d; })();
 const me = () => S.data && S.data.me;
-const isAdmin = () => me() && me().rol === 'admin';
+var COM_RUTAS = new Set(['comercial', 'contacto', 'clientes', 'ficha']);
+const isCom = () => !!(me() && me().rol === 'comercial');
+const isAdmin = () => !!(me() && (me().rol === 'admin' || (me().rol === 'comercial' && COM_RUTAS.has(route().name))));
+const isDir = () => !!(me() && me().rol === 'admin');
 /* v4.11.0 · Las funciones nuevas solo se muestran cuando el servidor ya está actualizado. */
 const verGE = (v, w) => { const a = String(v || '0').split('.').map(Number), b = String(w).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return true; };
 const SRV_MIN = [4, 8, 0].join('.');   // no usar el número de versión literal: lo cambiaría la subida de versión
@@ -477,9 +480,9 @@ function logout(msg) {
 function shell() {
   const r = route(), m = me();
   if (typeof menu15 === 'function') menu15();
-  const side = isClient() ? SIDE_CLIENT : (isAdmin() ? SIDE_ADMIN : SIDE_WORKER);
+  const side = isClient() ? SIDE_CLIENT : isCom() ? SIDE_COM : (isAdmin() ? SIDE_ADMIN : SIDE_WORKER);
   const inc = isClient() ? D.incidents().filter(i => !i.resuelta).length : openIncidents().length;
-  const tabs = isClient() ? TABS_CLIENT : isAdmin() ? TABS_ADMIN : [['inicio', 'home', 'Inicio'], ['servicios', 'rv', 'Servicios'], ['almacen', 'box', 'Almacén'], ['jornada', 'clock', 'Jornada'], ['mas', 'grid', 'Más']];
+  const tabs = isClient() ? TABS_CLIENT : isCom() ? TABS_COM : isAdmin() ? TABS_ADMIN : [['inicio', 'home', 'Inicio'], ['servicios', 'rv', 'Servicios'], ['almacen', 'box', 'Almacén'], ['jornada', 'clock', 'Jornada'], ['mas', 'grid', 'Más']];
   const active = name => {
     const map = isClient() ? { servicio: 'inicio', historico: 'buscar' } : { servicio: 'servicios', nuevo: 'servicios', historico: 'buscar', contacto: 'comercial', ficha: 'clientes', repaso: 'almacen', solicitud: 'solicitudes' };
     return (map[r.name] || r.name) === name;
@@ -1533,7 +1536,7 @@ async function shareTracking(s) {
 }
 
 /* ---------- Equipo ---------- */
-const ROLE_NAMES = { admin: 'Dirección', trabajador: 'Trabajador', subcontrata: 'Subcontrata', cliente: 'Cliente' };
+const ROLE_NAMES = { admin: 'Dirección', trabajador: 'Limpieza', subcontrata: 'Subcontrata', cliente: 'Cliente', comercial: 'Comercial' };
 VIEWS.equipo = function () {
   if (!isAdmin()) return VIEWS.inicio();
   const all = S.data.users.slice().sort((a, b) => (b.activo - a.activo) || a.nombre.localeCompare(b.nombre, 'es'));
@@ -1558,7 +1561,7 @@ function editUser(u) {
   const opts = D.clients().filter(c => c.tipo === 'empresa').map(c => [c.id, c.nombre]).concat([['PARTICULARES', 'Particulares']]);
   const isDir = u && u.id === 'direccion';
   sheet(u ? 'Editar persona' : 'Nueva persona', '<label class="f" style="margin-top:0">Nombre y apellidos</label><input class="in" id="un" value="' + esc(st.nombre) + '">' +
-    (isDir ? '' : '<label class="f">Rol</label><div class="seg" id="ur">' + ['trabajador', 'subcontrata', 'cliente', 'admin'].map(r => '<button type="button" data-r="' + r + '" class="' + (st.rol === r ? 'on' : '') + '">' + ROLE_NAMES[r] + '</button>').join('') + '</div>') +
+    (isDir ? '' : '<label class="f">Rol</label><div class="seg" id="ur">' + ['trabajador', 'comercial', 'subcontrata', 'cliente', 'admin'].map(r => '<button type="button" data-r="' + r + '" class="' + (st.rol === r ? 'on' : '') + '">' + ROLE_NAMES[r] + '</button>').join('') + '</div>') +
     '<div id="uemp" ' + (st.rol === 'subcontrata' ? '' : 'hidden') + '><label class="f">Empresa subcontratada</label><input class="in" id="ue" value="' + esc(st.empresa) + '"></div>' +
     '<div id="uacc" ' + (st.rol === 'admin' ? 'hidden' : '') + '><label class="f" id="ual">' + (st.rol === 'cliente' ? 'Empresa a la que pertenece' : 'Clientes a los que tiene acceso') + '</label><div class="chips" id="ua">' + opts.map(o => '<button type="button" data-a="' + esc(o[0]) + '" class="' + (st.acceso.indexOf(o[0]) >= 0 ? 'on' : '') + '">' + esc(o[1]) + '</button>').join('') + '</div></div>' +
     '<div id="uhw" ' + (st.rol === 'cliente' ? 'hidden' : '') + '><label class="f">Horas semanales de contrato</label><input class="in" id="uh" type="number" min="0" max="60" value="' + esc(st.horas || 0) + '"></div>' +
@@ -4317,7 +4320,7 @@ function menu15() {
 }
 menu15();
 VIEWS.mas = function () {
-  const L = isAdmin() ? SIDE_ADMIN : SIDE_WORKER, m = me(), skip = ['inicio', 'servicios', 'almacen', 'jornada'];
+  const L = isCom() ? SIDE_COM : isAdmin() ? SIDE_ADMIN : SIDE_WORKER, m = me(), skip = ['inicio', 'servicios', 'almacen', 'jornada'];
   let html = '<div class="card row" style="gap:12px"><span class="av lg" style="width:44px;height:44px;font-size:15px">' + esc(initials(m.nombre)) + '</span><div class="grow"><b>' + esc(m.nombre) + '</b><div class="small muted">' + (isAdmin() ? 'Dirección' : 'Equipo') + '</div></div><button class="btn sm ghost" id="myd">Mis datos</button></div>';
   let grp = null, items = [];
   const flush = () => { if (items.length) html += (grp ? '<h3 class="mgh">' + esc(grp) + '</h3>' : '') + '<div class="card list menu" style="margin-top:6px;padding:4px 14px">' + items.map(x => '<a class="li" href="#/' + x[0] + '" style="text-decoration:none;color:inherit"><span class="ic">' + icon(x[1]) + '</span><b class="grow" style="font-weight:600">' + esc(x[2]) + '</b>' + icon('chev', 's') + '</a>').join('') + '</div>'; items = []; };
@@ -4553,7 +4556,7 @@ function dirDraw() {
   const X = DIRX(), b = $('#dpb'); if (!b) return;
   const pg = route().name, md2 = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
   $('#dpctx').textContent = 'Estás en: ' + (pg === 'inicio' ? 'Inicio' : pg.charAt(0).toUpperCase() + pg.slice(1));
-  const sug = !isAdmin() ? ['¿Qué tengo hoy?', '¿Cómo empiezo un servicio?', '¿Cómo apunto una incidencia?', '¿Cómo ficho?'] : (DIRSUG[pg] || ['¿Qué plan tenemos hoy?', '¿A quién llamo esta semana?', '¿Dónde aprieto esta semana?']);
+  const sug = isCom() ? ['¿A quién llamo hoy?', '¿Qué citas tengo que confirmar?', '¿Cómo voy con mis objetivos?', 'Prepárame una llamada a una empresa'] : !isAdmin() ? ['¿Qué tengo hoy?', '¿Cómo empiezo un servicio?', '¿Cómo apunto una incidencia?', '¿Cómo ficho?'] : (DIRSUG[pg] || ['¿Qué plan tenemos hoy?', '¿A quién llamo esta semana?', '¿Dónde aprieto esta semana?']);
   b.innerHTML = (X.msgs.length ? '' : (isAdmin() ? '<p class="small muted">Soy Aurora. Te preparo el plan del día y te ayudo con lo que estás viendo: contabilidad, cobros, equipo, servicios o marketing. Lo que te proponga hacer lo confirmas tú.</p>' : '<p class="small muted">Soy Aurora. Pregúntame cómo se hace cualquier cosa del trabajo o de la app. Para precios o algo delicado, Enrique.</p>')) +
     X.msgs.slice(-20).map((m, mi0) => { const mi = X.msgs.length - Math.min(20, X.msgs.length) + mi0; return '<div class="axm ' + (m.r === 'u' ? 'yo' : 'ia') + '">' + md2(m.t) + '</div>' + (m.acc && m.acc.length ? m.acc.map((a, ai) => dirActCard(a, mi + '.' + ai)).join('') : ''); }).join('') +
     (X.busy ? '<div class="axm ia"><span class="asdots"><i></i><i></i><i></i></span></div>' : '') +
@@ -4571,7 +4574,7 @@ async function dirSend2(q) {
   const X = DIRX(); q = String(q || '').trim(); if (!q || X.busy) return;
   X.msgs.push({ r: 'u', t: q }); X.busy = true; dirDraw();
   const fotos = (S.dpFotos || []).slice(); S.dpFotos = []; dpFotosDraw();
-  try { const r = await api(isAdmin() ? 'dirAi' : 'equipoAi', { msgs: X.msgs.map(m => ({ r: m.r, t: m.t })), pagina: route().name, fotos: isAdmin() ? undefined : fotos }, 120000); X.msgs.push({ r: 'a', t: r.texto, acc: r.acciones || [] }); }
+  try { const r = await api(isCom() ? 'comAi' : isAdmin() ? 'dirAi' : 'equipoAi', { msgs: X.msgs.map(m => ({ r: m.r, t: m.t })), pagina: route().name, fotos: isAdmin() || isCom() ? undefined : fotos }, 120000); X.msgs.push({ r: 'a', t: r.texto, acc: r.acciones || [] }); }
   catch (e) { X.msgs.push({ r: 'a', t: e.message, acc: [], err: true }); }
   X.busy = false; dirDraw();
   if (route().name === 'ia') render();
@@ -4608,7 +4611,7 @@ const FASE_TXT = { Nuevo: 'Sin contactar', Contactado: 'En conversación', Negoc
 const faseTxt = f => FASE_TXT[f] || f || 'Sin contactar';
 faseChip = function (f) { return '<span class="chip ' + ({ Nuevo: 'info', Contactado: '', 'Presupuesto enviado': 'warn', Negociando: 'warn', Ganado: 'ok', Perdido: 'bad', Archivado: '' }[f] || '') + '">' + esc(faseTxt(f)) + '</span>'; };
 const quien = id => { const u = ((S.data && S.data.users) || []).find(x => x.id === id); return u ? u.nombre.split(' ')[0] : ''; };
-const comerciales = () => ((S.data && S.data.users) || []).filter(u => !u.baja && u.rol !== 'cliente' && (u.rol === 'admin' || u.eqRol === 'Comercial' || u.eqRol === 'Socio' || u.eqRol === 'Dueño'));
+const comerciales = () => ((S.data && S.data.users) || []).filter(u => !u.baja && u.rol !== 'cliente' && (u.rol === 'admin' || u.rol === 'comercial' || u.eqRol === 'Comercial' || u.eqRol === 'Socio' || u.eqRol === 'Dueño'));
 
 /* ---------- Registro rápido: canal → qué pasó → siguiente paso ---------- */
 const REG_RES = {
@@ -4976,7 +4979,7 @@ VIEWS.clientes = function (r) {
     $('#cfrio', el).onclick = () => { U.cFrio = !frio; render(); };
     const mo = $('#cmore', el); if (mo) mo.onclick = () => { U.cLim = lim + 200; render(); };
     $$('[data-enl]', el).forEach(b => b.onclick = () => enlazarSheet(pendE.find(a => a.id === b.dataset.enl)));
-    $('#clnew2', el).onclick = () => sheet('Nueva ficha', '<p class="small muted" style="margin-top:0">Si ya existe (mismo teléfono, correo, CIF o nombre), se abre la que hay en vez de duplicarla.</p><div style="display:flex;flex-direction:column;gap:8px"><button class="btn green wide" id="nfp">' + icon('target', 's') + 'Contacto comercial (aún no ha contratado)</button><button class="btn ghost wide" id="nfc">' + icon('building', 's') + 'Cliente con datos fiscales (ya trabaja con nosotros)</button></div>', (sh, close) => { $('#nfp', sh).onclick = () => { close(); contactSheet(null); }; $('#nfc', sh).onclick = () => { close(); editClient(null); }; });
+    $('#clnew2', el).onclick = () => sheet('Nueva ficha', '<p class="small muted" style="margin-top:0">Si ya existe (mismo teléfono, correo, CIF o nombre), se abre la que hay en vez de duplicarla.</p><div style="display:flex;flex-direction:column;gap:8px"><button class="btn green wide" id="nfp">' + icon('target', 's') + 'Contacto comercial (aún no ha contratado)</button>' + (isDir() ? '<button class="btn ghost wide" id="nfc">' + icon('building', 's') + 'Cliente con datos fiscales (ya trabaja con nosotros)</button>' : '') + '</div>', (sh, close) => { $('#nfp', sh).onclick = () => { close(); contactSheet(null); }; const nfc = $('#nfc', sh); if (nfc) nfc.onclick = () => { close(); editClient(null); }; });
     if (!S.dpx) api('dirPanel', {}, 90000).then(x => { S.dpx = x; if (x.cuentas.some(c => c.enlazar) && route().name === 'clientes') render(); }).catch(() => {});
   } };
 };
@@ -5069,7 +5072,7 @@ const _cli18 = VIEWS.clientes;
 VIEWS.clientes = function (r) {
   const v = _cli18(r); if (!SRV418() || !v || !v.html) return v;
   const pend = (S.crm.clientes || []).filter(c => c.activo !== false && !(c.crm && c.crm.migrado)).length;
-  if (pend) v.html += '<div class="card" style="margin-top:12px"><div class="row between"><div><b>Carpetas antiguas</b><p class="tiny muted" style="margin:2px 0 0">' + pend + ' clientes sin revisar. Copia sus archivos de las carpetas antiguas de Drive a su carpeta nueva.</p></div><button class="btn sm" id="cmig">' + icon('folder', 's') + 'Migrar todos</button></div></div>';
+  if (pend && isDir()) v.html += '<div class="card" style="margin-top:12px"><div class="row between"><div><b>Carpetas antiguas</b><p class="tiny muted" style="margin:2px 0 0">' + pend + ' clientes sin revisar. Copia sus archivos de las carpetas antiguas de Drive a su carpeta nueva.</p></div><button class="btn sm" id="cmig">' + icon('folder', 's') + 'Migrar todos</button></div></div>';
   const m = v.mount;
   v.mount = el => { m(el); const b = $('#cmig', el); if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Copiando… (puede tardar unos minutos)'; try { const x = await api('cliMigrar', { todos: true }, 330000); toast(x.clientes + ' clientes revisados · ' + x.copiados + ' archivos copiados' + (x.pendientes ? ' · quedan ' + x.pendientes + ': pulsa otra vez' : '')); await loadCrm(true); render(); } catch (e) { toast(e.message, true); b.disabled = false; } }; };
   return v;
@@ -5192,7 +5195,7 @@ let _dpRec = null;
 function dpExtras() {
   const mic = $('#dpmic'), cam = $('#dpcam'), fi = $('#dpfile');
   if (!mic || mic._ok) return; mic._ok = 1;
-  if (isAdmin() && cam) cam.hidden = true;
+  if ((isAdmin() || isCom()) && cam) cam.hidden = true;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) mic.onclick = () => toast('Tu navegador no deja dictar aquí: usa el micrófono del teclado del móvil.', true);
   else mic.onclick = () => {
@@ -5309,7 +5312,7 @@ function buscarSheet() {
 const _com23 = VIEWS.comercial;
 VIEWS.comercial = function (r) {
   const v = _com23(r);
-  if (!v || !v.html || !isAdmin() || !SRV423()) return v;
+  if (!v || !v.html || !isDir() || !SRV423()) return v;
   const btn = '<button class="btn ghost wide bqbtn" id="bqopen">🔎 Buscar empresas nuevas con Aurora</button>';
   if (S.ui.comTab === 'revisar') v.html = v.html.replace('<p class="small muted" style="margin:0 2px 8px">Solo lo nuevo', btn + '<p class="small muted" style="margin:8px 2px 8px">Solo lo nuevo');
   else v.html = v.html.replace('<div class="seg" style="margin:10px 0">', btn + '<div class="seg" style="margin:10px 0">');
@@ -5351,6 +5354,72 @@ function resDiaHtml(R) {
   return '<div class="card resd"><div class="row between"><h2>☀️ Resumen desde ' + esc(fDate(R.desde, true)) + '</h2><button class="btn sm ghost" id="resok">Entendido</button></div>' + (L.length ? '<ul class="resl">' + L.join('') + '</ul>' : '<p class="small muted" style="margin:6px 0 0">Sin movimiento desde la última vez. Buen momento para captar: pulsa «¿Qué plan tenemos hoy?» o busca empresas nuevas en Comercial.</p>') + hoy + '<div class="row" style="gap:8px;margin-top:10px"><a class="btn sm" href="#/comercial/hoy">Ir a Comercial</a>' + (R.hoy.porRevisar ? '<a class="btn sm ghost" href="#/comercial/revisar">Por revisar</a>' : '') + '</div></div>';
 }
 function resDiaBind(el) { const b = $('#resok', el); if (b) b.onclick = () => { LS.set('resDia', madridDay()); S.resDia = null; api('resumenDia', { visto: true }).catch(() => {}); const x = $('#resdia'); if (x) x.innerHTML = ''; }; }
+
+/* ================================================================== */
+/* v4.24 · Rol COMERCIAL: su menú, su Inicio, objetivos y comisiones;  */
+/* dirección asigna la cartera desde cada ficha                        */
+/* ================================================================== */
+const SRV424 = () => verGE(srvVer(), [4, 24, 0].join('.'));
+const SIDE_COM = [['inicio', 'home', 'Inicio'], ['comercial', 'target', 'Comercial'], ['clientes', 'building', 'Mis clientes'], ['miagenda', 'calendar', 'Mi agenda'], 'Mi trabajo', ['miscom', 'chart', 'Objetivos y comisiones'], ['jornada', 'clock', 'Mi jornada'], ['misdocs', 'idcard', 'Mis documentos'], 'Cuenta', ['ajustes', 'sliders', 'Ajustes']];
+const TABS_COM = [['inicio', 'home', 'Inicio'], ['comercial', 'target', 'Comercial'], ['clientes', 'building', 'Clientes'], ['miagenda', 'calendar', 'Agenda'], ['mas', 'grid', 'Más']];
+function barra(h, o) { const p = o ? Math.min(100, Math.round(100 * h / o)) : 0; return '<div class="cobar"><i style="width:' + p + '%" class="' + (p >= 100 ? 'ok' : '') + '"></i></div>'; }
+function numerosHtml(N, grande) {
+  const K = [['llamadas', '📞 Llamadas'], ['reuniones', '🤝 Reuniones'], ['presupuestos', '📄 Presupuestos'], ['cierres', '✅ Cierres']];
+  const c = N.comision;
+  return '<div class="card"><div class="row between"><h2>🎯 Objetivos de la semana</h2><span class="tiny muted">desde el ' + esc(C.d(N.desde)) + '</span></div>' + K.map(k => '<div class="coob"><span>' + k[1] + '</span><b>' + N.hecho[k[0]] + ' / ' + N.objetivos[k[0]] + '</b></div>' + barra(N.hecho[k[0]], N.objetivos[k[0]])).join('') + '</div>' +
+    '<div class="card"><h2>💶 Mis comisiones</h2>' + (c.pct ? '<div class="dpn"><div><b>' + C.eur0(c.mes) + '</b><span>este mes (' + String(c.pct).replace('.', ',') + ' % de ' + C.eur0(c.mesCobrado) + ' cobrado)</span></div><div><b>' + C.eur0(c.ano) + '</b><span>este año</span></div></div>' + (grande ? '<p class="tiny muted" style="margin:8px 0 0">Facturado a tu cartera este mes: ' + C.eur0(c.mesBase) + ' (cobrado ' + C.eur0(c.mesCobrado) + '). La comisión se calcula sobre lo cobrado, sin IVA.</p>' : '') : '<p class="small muted" style="margin:4px 0 0">Tu porcentaje aún no está definido. Facturado a tu cartera este mes: <b>' + C.eur0(c.mesBase) + '</b>.</p>') + '</div>' +
+    '<p class="tiny muted">Tu cartera: ' + N.cartera.clientes + ' clientes y ' + N.cartera.prospectos + ' prospectos activos.</p>';
+}
+VIEWS.miscom = function () {
+  if (!S.misN) { api('misNumeros', {}, 60000).then(x => { S.misN = x; if (route().name === 'miscom') render(); }).catch(e => toast(e.message, true)); return { title: 'Objetivos y comisiones', html: '<div class="card empty">Cargando…</div>' }; }
+  return { title: 'Objetivos y comisiones', back: true, html: numerosHtml(S.misN, true), mount: () => { S.misN = null; } };
+};
+/* Inicio del comercial */
+const _ini24 = VIEWS.inicio;
+VIEWS.inicio = function (r) {
+  if (!isCom()) return _ini24(r);
+  const m = me(), h = new Date().getHours(), sal = h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
+  const html = '<h1 style="margin:4px 2px 2px">' + sal + ', ' + esc(String(m.nombre).split(' ')[0]) + '</h1><p class="small muted" style="margin:0 2px 10px">Primero las llamadas: citas por confirmar, presupuestos sin respuesta y seguimientos de hoy.</p>' +
+    '<div id="mytk">' + (S.tk ? tkHtml(S.tk) : '') + '</div>' +
+    '<div class="row" style="gap:8px;margin:10px 0"><a class="btn green grow" href="#/comercial/hoy">' + icon('target', 's') + 'Comercial de hoy</a><a class="btn ghost grow" href="#/miagenda">' + icon('calendar', 's') + 'Mi agenda</a></div>' +
+    '<div id="comnum">' + (S.misN ? numerosHtml(S.misN) : '<div class="card empty">Cargando tus números…</div>') + '</div>';
+  return { title: 'Inicio', html: html, mount: () => { tkLoad(); api('misNumeros', {}, 60000).then(x => { S.misN = x; const b = $('#comnum'); if (b) b.innerHTML = numerosHtml(x); }).catch(() => {}); } };
+};
+/* Ficha de la persona (dirección): objetivos y % de un comercial */
+const _persona24 = VIEWS.persona;
+VIEWS.persona = function (r) {
+  const v = _persona24(r);
+  const u = (S.data.users || []).find(x => x.id === r.id);
+  if (!v || !v.html || !u || u.rol !== 'comercial' || !isDir() || !SRV424()) return v;
+  const N = S.pnum && S.pnum.id === u.id ? S.pnum.n : null;
+  const o = N ? N.objetivos : { llamadas: 40, reuniones: 3, presupuestos: 5, cierres: 2, pct: 0 };
+  const box = '<div class="card"><h2>🎯 Objetivos semanales y comisión</h2><div class="two">' + [['llamadas', 'Llamadas'], ['reuniones', 'Reuniones empresas'], ['presupuestos', 'Presupuestos'], ['cierres', 'Cierres']].map(k => '<div><label class="f" style="margin-top:6px">' + k[1] + '</label><input class="in num" type="number" min="0" id="co_' + k[0] + '" value="' + o[k[0]] + '"></div>').join('') + '</div><label class="f">% de comisión sobre lo cobrado de su cartera (sin IVA)</label><input class="in num" id="co_pct" inputmode="decimal" value="' + String(o.pct || '').replace('.', ',') + '" placeholder="Por decidir"><button class="btn sm wide" id="cosv" style="margin-top:8px">Guardar objetivos</button>' + (N ? '<div style="margin-top:12px">' + numerosHtml(N) + '</div>' : '') + '</div>';
+  v.html = v.html.replace('<div class="card"><div class="row between"><h2>' + icon('tasks2', 's') + ' Tareas</h2>', box + '<div class="card"><div class="row between"><h2>' + icon('tasks2', 's') + ' Tareas</h2>');
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    if (!N) api('misNumeros', { id: u.id }, 60000).then(x => { S.pnum = { id: u.id, n: x }; render(); }).catch(() => {});
+    const b = $('#cosv', el); if (b) b.onclick = async () => { const d = { id: u.id, pct: $('#co_pct', el).value }; ['llamadas', 'reuniones', 'presupuestos', 'cierres'].forEach(k => d[k] = $('#co_' + k, el).value); let x; if (await command(async () => { x = await api('comObjetivosSave', d); }, 'Objetivos guardados')) { S.pnum = { id: u.id, n: x }; render(); } };
+  };
+  return v;
+};
+/* Ficha de cliente (dirección): quién lo lleva */
+const _ficha24 = VIEWS.ficha;
+VIEWS.ficha = function (r) {
+  const v = _ficha24(r);
+  if (!v || !v.html || !isDir() || !SRV424() || !S.crm) return v;
+  const cl = C.client(r.id); if (!cl) return v;
+  const L = comerciales(); if (L.length < 2) return v;
+  const cur = (cl.crm || {}).responsable || '';
+  const box = '<div class="card cartera"><div class="row" style="gap:10px"><b style="white-space:nowrap">Lo lleva</b><select class="in" id="fresp"><option value="">Dirección (sin asignar)</option>' + L.map(x => '<option value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(x.nombre) + (x.rol === 'comercial' ? ' · comercial' : '') + '</option>').join('') + '</select></div><p class="tiny muted" style="margin:6px 0 0">Su comercial lo ve y lo gestiona (llamadas, confirmar citas, posventa). Tú lo ves todo.</p></div>';
+  v.html = v.html.replace('<div class="nx2', box + '<div class="nx2');
+  const m = v.mount;
+  v.mount = el => { if (m) m(el); const s = $('#fresp', el); if (s) s.onchange = async () => { if (await command(async () => { await api('asignarCartera', { kind: 'cliente', ids: [cl.id], responsable: s.value }); await loadCrm(true); }, 'Asignado')) render(); }; };
+  return v;
+};
+/* Agenda del limpiador: citas confirmadas en verde */
+const _mag24 = VIEWS.miagenda;
+VIEWS.miagenda = function (r) { const v = _mag24(r); if (v && v.html) v.html = v.html.replace(/✓ Confirmada/g, '<b style="color:var(--ok)">✓ Confirmada</b>').replace(/⏳ Sin confirmar todavía/g, '<b style="color:var(--warn)">⏳ Sin confirmar</b>'); return v; };
 
 start();
 
