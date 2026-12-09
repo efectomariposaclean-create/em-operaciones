@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.21.0';
+const VERSION = '4.22.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -484,7 +484,7 @@ function shell() {
     const map = isClient() ? { servicio: 'inicio', historico: 'buscar' } : { servicio: 'servicios', nuevo: 'servicios', historico: 'buscar', contacto: 'comercial', ficha: 'clientes', repaso: 'almacen', solicitud: 'solicitudes' };
     return (map[r.name] || r.name) === name;
   };
-  const activeTab = name => active(name) || (name === 'mas' && ['incidencias', 'horario', 'buscar', 'albaranes', 'equipo', 'clientes', 'ajustes', 'sistema', 'historico', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing', 'persona', 'misdocs'].indexOf(r.name) >= 0);
+  const activeTab = name => active(name) || (name === 'mas' && ['incidencias', 'horario', 'buscar', 'albaranes', 'equipo', 'clientes', 'ajustes', 'sistema', 'historico', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing', 'persona', 'misdocs', 'miagenda'].indexOf(r.name) >= 0);
   return '<div class="app">' +
     '<aside class="side"><div class="brand"><img src="icons/logo-header.png" alt=""><div><b>Efecto Mariposa</b><small>Operaciones</small></div></div>' +
     side.map(x => Array.isArray(x) ? '<a href="#/' + x[0] + '" class="' + (active(x[0]) ? 'on' : '') + '">' + icon(x[1]) + x[2] + ((x[0] === 'incidencias' || x[0] === 'avisos') && inc ? '<span class="badge">' + inc + '</span>' : '') + '</a>' : '<div class="grp">' + x + '</div>').join('') +
@@ -510,7 +510,7 @@ function render(fromSync) {
   const ae = document.activeElement;
   if (fromSync && ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName) && ae.closest('main') && lastRendered === location.hash) { updateStatus(); return; }
   if (fromSync && $('.scrim')) { updateStatus(); return; }
-  if (fromSync && ['nuevo', 'ajustes', 'cuenta', 'horario', 'albaranes', 'almacen', 'buscar', 'equipo', 'clientes', 'sistema', 'jornada', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing', 'persona', 'misdocs'].indexOf(r.name) >= 0 && lastRendered === location.hash) { updateStatus(); return; }
+  if (fromSync && ['nuevo', 'ajustes', 'cuenta', 'horario', 'albaranes', 'almacen', 'buscar', 'equipo', 'clientes', 'sistema', 'jornada', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing', 'persona', 'misdocs', 'miagenda'].indexOf(r.name) >= 0 && lastRendered === location.hash) { updateStatus(); return; }
   const y = lastRendered === location.hash ? window.scrollY : 0;
   ROOT.innerHTML = shell();
   const view = isClient() ? (CVIEWS[r.name] || CVIEWS.inicio) : (VIEWS[r.name] || VIEWS.inicio);
@@ -5239,6 +5239,44 @@ iaSheet = function () {
   const mot = sh.querySelector('#clok'); const host = mot ? mot.closest('.card') : null; if (!host) return;
   host.insertAdjacentHTML('afterend', '<div class="card" style="margin:0 0 12px"><b>👷 Normas de Aurora para el equipo</b><p class="tiny muted" style="margin:4px 0 6px">Lo que quieras que Aurora tenga siempre en cuenta con los empleados (mandan sobre lo demás). Una norma por línea.</p><textarea class="in" id="eqn" rows="5" placeholder="Ej.: El ozono siempre con las ventanas cerradas 30 minutos.">' + esc(S.crm.equipoNormas || '') + '</textarea><button class="btn sm wide" id="eqnok" style="margin-top:6px">Guardar normas del equipo</button></div>');
   $('#eqnok', sh).onclick = async () => { await command(async () => { await api('crmSettings', { equipoNormas: $('#eqn', sh).value }); await loadCrm(true); }, 'Normas del equipo guardadas'); };
+};
+
+/* ================================================================== */
+/* v4.22 · Mi agenda (empleado de servicios) y «Enviar acceso»         */
+/* ================================================================== */
+const SRV422 = () => verGE(srvVer(), [4, 22, 0].join('.'));
+let _menu22 = false;
+function menu22() { if (_menu22 || !SRV422()) return; _menu22 = true; const i = SIDE_WORKER.findIndex(x => Array.isArray(x) && x[0] === 'inicio'); SIDE_WORKER.splice(i + 1, 0, ['miagenda', 'calendar', 'Mi agenda']); }
+const _render22 = render;
+render = function (f) { menu22(); return _render22(f); };
+VIEWS.miagenda = function () {
+  const A = S.miAg;
+  if (!A) { api('miAgenda', {}, 60000).then(x => { S.miAg = x; if (route().name === 'miagenda') render(); }).catch(e => toast(e.message, true)); return { title: 'Mi agenda', html: '<div class="card empty">Cargando tu agenda…</div>' }; }
+  const hoy = A.hoy, man = shiftDay(hoy, 1), dn = d => d === hoy ? 'Hoy' : d === man ? 'Mañana' : new Date(d + 'T12:00:00Z').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const late = A.items.filter(x => x.dia && x.dia < hoy), fut = A.items.filter(x => x.dia && x.dia >= hoy), sin = A.items.filter(x => !x.dia);
+  const dias = Array.from(new Set(fut.map(x => x.dia)));
+  const ic = { tarea: '📝', servicio: '🚐', abierto: '🧽' };
+  const row = x => '<div class="li mag"><span class="magi">' + ic[x.tipo] + '</span><div class="grow" style="min-width:0"><b style="display:block">' + (x.hora ? '<span class="magh">' + esc(x.hora) + '</span> ' : '') + esc(x.titulo) + '</b>' + (x.detalle ? '<div class="small muted">' + esc(x.detalle) + '</div>' : '') + '</div>' + (x.tipo === 'tarea' ? '<button class="btn sm ghost" data-agh="' + esc(x.id) + '">✓ Hecha</button>' : '') + (x.servicio ? '<a class="btn sm ghost" href="#/servicio/' + esc(x.servicio) + '">Abrir</a>' : '') + '</div>';
+  const blk = (t, L, cls) => '<h3 class="mgh' + (cls ? ' ' + cls : '') + '">' + t + ' · ' + L.length + '</h3><div class="card list" style="padding:2px 14px">' + L.map(row).join('') + '</div>';
+  const html = (A.items.length ? '' : '<div class="card empty">No tienes nada programado. 👌</div>') +
+    (late.length ? blk('Atrasado', late, 'bad') : '') + dias.map(d => blk(dn(d), fut.filter(x => x.dia === d))).join('') + (sin.length ? blk('Sin día fijo', sin) : '') +
+    '<p class="tiny muted" style="margin-top:10px">Aquí ves tus limpiezas reservadas, las tareas y notas que te pone Enrique y tus servicios abiertos. Si tienes dudas, pregunta a Aurora (botón verde).</p>';
+  return { title: 'Mi agenda', html: html, mount: el => {
+    $$('[data-agh]', el).forEach(b => b.onclick = async () => { b.disabled = true; try { await api('tareaSave', { t: { id: b.dataset.agh, estado: 'Hecha' } }); S.miAg = null; toast('¡Hecha!'); render(); } catch (e) { toast(e.message, true); b.disabled = false; } });
+  } };
+};
+/* Enviar acceso al empleado (WhatsApp o correo, con el enlace de la app) */
+const _persona22 = VIEWS.persona;
+VIEWS.persona = function (r) {
+  const v = _persona22(r);
+  if (!v || !v.html || !S.pf || S.pf.id !== r.id) return v;
+  const F = S.pf, u = S.data.users.find(x => x.id === r.id) || {}, url = location.origin + location.pathname;
+  const txt = 'Hola ' + String(u.nombre || '').split(' ')[0] + ', ya tienes tu acceso a la app de Efecto Mariposa 🦋\n\n1) Entra aquí: ' + url + '\n2) Tu PIN: te lo paso aparte (no lo compartas).\n3) En el móvil, ábrela en Chrome o Safari y pulsa «Añadir a pantalla de inicio» para tenerla como una app.\n\nDentro tienes tu agenda, tus servicios, el almacén, tu jornada y tus documentos. Y para cualquier duda, Aurora (el botón verde): le puedes hablar o mandarle una foto.\n\nEnrique';
+  const wa = String(F.telefono || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const box = '<div class="card"><h2>📲 Enviar acceso</h2><p class="small muted" style="margin:4px 0 8px">Le llega el enlace de la app y cómo instalarla. El PIN mándaselo aparte.</p><div class="row" style="gap:8px;flex-wrap:wrap">' + (wa ? '<a class="btn green" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) + '">' + icon('whatsapp', 's') + 'WhatsApp</a>' : '') + (F.email ? '<a class="btn ghost" href="mailto:' + esc(F.email) + '?subject=' + encodeURIComponent('Tu acceso a la app de Efecto Mariposa') + '&body=' + encodeURIComponent(txt) + '">' + icon('mail', 's') + 'Correo</a>' : '') + '<button class="btn ghost" id="pcopy">' + icon('copy', 's') + 'Copiar enlace</button></div></div>';
+  v.html = v.html.replace('<div class="card"><h2>' + icon('phone', 's') + ' Contacto</h2>', box + '<div class="card"><h2>' + icon('phone', 's') + ' Contacto</h2>');
+  const m = v.mount; v.mount = el => { if (m) m(el); const c = $('#pcopy', el); if (c) c.onclick = () => { try { navigator.clipboard.writeText(url); toast('Enlace copiado'); } catch (e) { toast(url); } }; };
+  return v;
 };
 
 start();

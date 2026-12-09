@@ -141,15 +141,19 @@ function equipoAi_(d, u) {
   const q = H[H.length - 1].t;
   const acc = Array.isArray(u.acceso) ? u.acceso : [];
   const cls = read_('Clientes'), nom = id => (cls.find(c => c.id === id) || {}).nombre || '';
-  const svs = read_('Servicios').filter(s => !s.cerrado && (u.rol === 'admin' || acc.indexOf(s.cliente) >= 0)).slice(-20).map(s => ({ id: s.id, cliente: nom(s.cliente), matricula: s.matricula || s.chasis, vehiculo: s.vehiculo, tipo: s.tipo, estado: s.estado }));
+  const svs = read_('Servicios').filter(s => !s.cerrado && (u.rol === 'admin' || acc.indexOf(s.cliente) >= 0)).slice(-20).map(s => ({ id: s.id, cliente: nom(s.cliente), matricula: s.matricula || s.chasis, vehiculo: s.vehiculo, tipo: s.tipo, estado: s.estado, suciedad: s.suciedad || '', alcance: s.alcance || '', exterior: !!s.exterior, extras: Array.isArray(s.extras) ? s.extras.join(', ') : String(s.extras || ''), zonas: (Array.isArray(s.grupos) ? s.grupos : []).map(g => g.name).join(', '), notas: (Array.isArray(s.notas) ? s.notas : []).slice(-3).map(n => n.text).join(' | ') }));
+  let reservas = []; try { reservas = read_('Solicitudes').filter(x => x.reserva && x.reserva.dia && x.reserva.dia >= day_() && x.cliente && (u.rol === 'admin' || acc.indexOf(x.cliente) >= 0)).slice(0, 15).map(x => ({ dia: x.reserva.dia, hora: x.reserva.hora, cliente: nom(x.cliente) || x.nombre, vehiculo: x.vehiculo, trabajo: x.resumen })); } catch (e) {}
   let tareas = []; try { tareas = read_('Tareas').filter(t => t.para === u.id && t.estado !== 'Hecha').map(t => ({ titulo: t.titulo, fecha: t.fecha, detalle: t.detalle })); } catch (e) {}
   const cut = (x, n) => String(x || '').slice(0, n);
-  const alm = read_('Articulos').filter(a => a.estado !== 'Baja' && a.activo !== false).slice(0, 220).map(a => ({ id: a.id, n: cut(a.nombre, 60), marca: cut(a.marca, 30), tipo: a.tipo, para: cut(a.funcion, 120), donde: cut(a.ubicacion, 40), mide: a.medida === 'nivel' ? 'nivel' : 'unidades', queda: a.medida === 'nivel' ? (a.nivel || '') : (a.cantidad + ' ' + (a.unidad || '')), ojo: cut(a.precaucion, 120), estado: a.tipo === 'maquina' ? a.estado : undefined }));
+  const alm = read_('Articulos').filter(a => a.estado !== 'Baja' && a.activo !== false).slice(0, 220).map(a => ({ id: a.id, n: cut(a.nombre, 60), marca: cut(a.marca, 30), tipo: a.tipo, para: cut(a.funcion, 120), hay: a.medida === 'nivel' ? (a.nivel && a.nivel !== 'agotado' ? 'sí' : (a.nivel ? 'no' : 'sí')) : (Number(a.cantidad) > 0 || Number(a.reserva) > 0 ? 'sí' : 'no'), mide: a.medida === 'nivel' ? 'nivel' : 'unidades', queda: a.medida === 'nivel' ? (a.nivel || '') : (a.cantidad + ' ' + (a.unidad || '')), ojo: cut(a.precaucion, 120), estado: a.tipo === 'maquina' ? a.estado : undefined }));
   let docs = [];
   if (/n[oó]mina|contrato|carn[eé]|dni|document|papel|vida laboral|certificad/i.test(q)) { try { misDocs_({}, u).forEach(c => c.archivos.forEach(f => docs.push({ id: f.id, carpeta: c.nombre, nombre: f.nombre, fecha: f.fecha }))); } catch (e) {} }
   const normas = props_().getProperty('EQUIPO_NORMAS') || '';
   const sys = 'Eres Aurora, la ayudante del equipo de Efecto Mariposa Clean & Care (limpieza de autocaravanas y vehículos). Hablas con ' + String(u.nombre || '').split(' ')[0] + ', del equipo, como lo haría Enrique: cercana, práctica y segura. Responde en el idioma en que te escriban (normalmente español de España), muy breve: máximo 6 frases o una lista corta. ' +
-    'Si te mandan una foto, descríbela en una frase (mancha, material, daño) y di qué hacer. NUNCA das precios, facturación ni datos de la empresa o de otros compañeros. ' +
+    'SÉ RESOLUTIVA: siempre das una solución concreta con lo que hay, nunca te quedas en «no tenemos». Formato corto: 1) «Usa:» el producto que SÍ hay (campo hay=sí) más adecuado y cómo aplicarlo (dilución si la sabes, herramienta); si el ideal está agotado, dilo en media frase y da la alternativa que sí hay + acción «aviso» para reponerlo. 2) «Pasos:» 3-6 pasos cortos numerados (p. ej. aspirar, aplicar, dejar actuar, frotar, extraer/aclarar, secar). 3) «Ojo:» una precaución si hace falta. Recomienda solo 1 producto principal (y como mucho 1-2 herramientas), no listas largas. ' +
+'NUNCA escribas ids, códigos, referencias ni ubicaciones raras (nada de «a-...», «M005» ni paréntesis con códigos): solo el nombre normal del producto o máquina. Los ids solo van dentro de «acciones». ' +
+'QUÉ LLEVAR A UN SERVICIO: mira en SUS SERVICIOS lo contratado (tipo, suciedad, alcance, exterior, extras, zonas) y di qué productos y máquinas preparar, en una lista corta. Si te falta información para acertar (qué servicio es, si está muy sucio, si lleva exterior, ozono o tapicería), haz UNA pregunta concreta antes de responder. Habla como un compañero con experiencia, de tú, natural. ' +
+'Si te mandan una foto, descríbela en una frase (mancha, material, daño) y di qué hacer. NUNCA das precios, facturación ni datos de la empresa o de otros compañeros. ' +
     'Puedes PROPONER acciones; la persona las confirma con un botón: ' +
     '{"tipo":"gasto","articulo":"id del ALMACÉN","cantidad":número (si «mide» es unidades) o "nivel":"lleno|medio|poco|agotado" = cómo queda el envase (si «mide» es nivel; si no lo sabes, no lo pongas y se le preguntará),"servicio":"id o vacío","nota":"..."} cuando diga que ha gastado algo; ' +
     '{"tipo":"aviso","articulo":"id","nota":"se está acabando / hay que comprar / máquina estropeada"} ; ' +
@@ -160,7 +164,7 @@ function equipoAi_(d, u) {
     'Devuelve SOLO JSON {"texto":"...","acciones":[]}.\n' +
     (normas ? '=== NORMAS DE ENRIQUE PARA EL EQUIPO (mandan sobre todo) ===\n' + normas + '\n' : '') +
     '=== CÓMO DECIDIR ===\n' + EQUIPO_DECIDE + '\n=== MANUAL ===\n' + EQUIPO_MANUAL +
-    '\n=== SUS SERVICIOS ABIERTOS ===\n' + JSON.stringify(svs) + '\n=== SUS TAREAS ===\n' + JSON.stringify(tareas) +
+    '\n=== SUS SERVICIOS ABIERTOS (lo contratado) ===\n' + JSON.stringify(svs) + '\n=== PRÓXIMAS RESERVAS DE SUS CLIENTES ===\n' + JSON.stringify(reservas) + '\n=== SUS TAREAS ===\n' + JSON.stringify(tareas) +
     '\n=== ALMACÉN (productos, material y máquinas; sin precios) ===\n' + JSON.stringify(alm) +
     (docs.length ? '\n=== SUS DOCUMENTOS ===\n' + JSON.stringify(docs) : (/n[oó]mina|contrato|carn[eé]|dni|document/i.test(q) ? '\n=== SUS DOCUMENTOS ===\n(no hay ninguno subido todavía: que se lo pida a Enrique)' : '')) +
     '\nHoy es ' + day_() + '.';
@@ -189,6 +193,18 @@ function equipoAccion_(d, u) {
   if (a.tipo === 'incidencia') return serviceOp_({ id: a.servicio, op: 'incident', d: { incidentId: 'ia' + uid_().slice(0, 10), type: TIPOS_INCIDENCIA.indexOf(a.tipoInc) >= 0 ? a.tipoInc : 'Otra incidencia', text: clean_(a.texto, 600), blocking: false, visible: true } }, u);
   fail_('Acción no válida.');
 }
-Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_, equipoAccion: equipoAccion_ });
+/** Agenda del empleado: sus tareas con fecha, reservas de sus clientes y servicios abiertos (sin precios). */
+function miAgenda_(d, u) {
+  if (!u || u.rol === 'cliente') fail_('Sin permiso.');
+  const acc = Array.isArray(u.acceso) ? u.acceso : [], todo = u.rol === 'admin';
+  const cls = read_('Clientes'), nom = id => (cls.find(c => c.id === id) || {}).nombre || '';
+  const hoy = day_(), hasta = shift_(hoy, 30), L = [];
+  try { read_('Tareas').filter(t => t.para === u.id && t.estado !== 'Hecha').forEach(t => L.push({ dia: t.fecha || '', hora: '', tipo: 'tarea', titulo: t.titulo, detalle: t.detalle || '', id: t.id, servicio: t.servicio || '' })); } catch (e) {}
+  try { read_('Solicitudes').filter(x => x.reserva && x.reserva.dia && x.reserva.dia >= hoy && x.reserva.dia <= hasta && x.cliente && (todo || acc.indexOf(x.cliente) >= 0)).forEach(x => L.push({ dia: x.reserva.dia, hora: typeof hTxt_ === 'function' ? hTxt_(Number(x.reserva.hora)) : String(x.reserva.hora || ''), horas: x.reserva.horas || '', tipo: 'servicio', titulo: (nom(x.cliente) || x.nombre) + (x.vehiculo ? ' · ' + x.vehiculo : ''), detalle: x.resumen || '', servicio: x.servicio || '' })); } catch (e) {}
+  read_('Servicios').filter(s => !s.cerrado && (todo || acc.indexOf(s.cliente) >= 0)).forEach(s => { if (!L.some(x => x.servicio === s.id)) L.push({ dia: '', hora: '', tipo: 'abierto', titulo: nom(s.cliente) + ' · ' + [s.matricula || s.chasis, s.vehiculo].filter(Boolean).join(' '), detalle: s.tipo, servicio: s.id }); });
+  L.sort((a, b) => String(a.dia || '9999').localeCompare(String(b.dia || '9999')) || String(a.hora).localeCompare(String(b.hora)));
+  return { hoy: hoy, items: L };
+}
+Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_, equipoAccion: equipoAccion_, miAgenda: miAgenda_ });
 
-var EM_FIN = '4.21.0';
+var EM_FIN = '4.22.0';

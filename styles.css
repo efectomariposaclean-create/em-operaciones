@@ -579,3 +579,7 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .dpfs{display:flex;gap:6px;padding:0 10px;background:#fff}.dpfs:empty{display:none}
 .dpf{position:relative;margin-top:8px}.dpf img{width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 .dpf button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:var(--navy);color:#fff;font-size:13px;line-height:1;cursor:pointer}
+/* ===== v4.22 · Mi agenda ===== */
+.mag{display:flex;gap:10px;align-items:center}.magi{font-size:20px;flex:none}
+.magh{display:inline-block;background:var(--navy);color:#fff;border-radius:6px;padding:1px 6px;font-size:12px;margin-right:4px}
+.mgh.bad{color:var(--bad)}
