@@ -72,7 +72,7 @@ function claudeFetch_(body) {
   const json = body.generationConfig && body.generationConfig.responseMimeType === 'application/json';
   let system = ((body.systemInstruction && body.systemInstruction.parts) || []).map(p => p.text || '').join('\n');
   if (json) system += '\n\nIMPORTANTE: responde SOLO con un objeto JSON válido, sin ``` ni texto antes o después.';
-  const messages = (body.contents || []).map(c => ({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(p => p.inline_data ? { type: 'image', source: { type: 'base64', media_type: p.inline_data.mime_type, data: p.inline_data.data } } : { type: 'text', text: String(p.text || ' ') }) }));
+  const messages = (body.contents || []).map(c => ({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(p => p.inline_data ? { type: /pdf/.test(p.inline_data.mime_type) ? 'document' : 'image', source: { type: 'base64', media_type: p.inline_data.mime_type, data: p.inline_data.data } } : { type: 'text', text: String(p.text || ' ') }) }));
   const model = props_().getProperty('CLAUDE_MODELO') || (body._rapido ? CLAUDE_RAPIDO : CLAUDE_MODELO);
   const pay = { model: model, max_tokens: body._rapido ? 1200 : 3000, messages: messages, temperature: Math.min(1, Number((body.generationConfig || {}).temperature) || 0.3) };
   if (system) pay.system = system;
@@ -140,4 +140,4 @@ function equipoAi_(d, u) {
 }
 Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_ });
 
-var EM_FIN = '4.20.0';
+var EM_FIN = '4.20.1';
