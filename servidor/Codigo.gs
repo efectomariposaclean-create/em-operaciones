@@ -10,7 +10,7 @@
 
 const APP = {
   nombre: 'Efecto Mariposa · Operaciones',
-  version: '4.15.0',
+  version: '4.16.0',
   appUrl: 'https://efectomariposaclean-create.github.io/em-operaciones/',
   diasEnlace: 30,          // días que el enlace del particular sigue activo tras la entrega
   zona: 'Europe/Madrid',
@@ -54,7 +54,7 @@ const SCHEMA = {
   Movimientos:['id', 'fecha', 'articulo', 'tipo', 'cantidad', 'nivel', 'importe', 'categoria', 'concepto', 'servicio', 'usuario', 'nota'],
   Cargas:     ['id', 'nombre', 'base', 'segun', 'no', 'orden'],
   Ubicaciones:['id', 'ubicacion', 'seccion', 'material', 'regla'],
-  Contactos:  ['id', 'nombre', 'tipo', 'contacto', 'telefono', 'email', 'vehiculo', 'ubicacion', 'fase', 'prioridad', 'proxAccion', 'proxFecha', 'origen', 'importe', 'notas', 'revisar', 'cliente', 'evento', 'carpeta', 'creado', 'actualizado', 'ref', 'colaborador'],
+  Contactos:  ['id', 'nombre', 'tipo', 'contacto', 'telefono', 'email', 'vehiculo', 'ubicacion', 'fase', 'prioridad', 'proxAccion', 'proxFecha', 'origen', 'importe', 'notas', 'revisar', 'cliente', 'evento', 'carpeta', 'creado', 'actualizado', 'ref', 'colaborador', 'responsable', 'reunion'],
   Facturas:   ['id', 'numero', 'fecha', 'cliente', 'datos', 'lineas', 'imponible', 'ivaPct', 'iva', 'retPct', 'ret', 'total', 'estado', 'cobros', 'vence', 'archivo', 'notas', 'servicios', 'origen', 'por', 'creado', 'anticipo'],
   Presupuestos:['id', 'numero', 'fecha', 'contacto', 'cliente', 'datos', 'lineas', 'imponible', 'ivaPct', 'iva', 'total', 'validez', 'estado', 'archivo', 'notas', 'por', 'creado'],
   Cuentas:    ['id', 'email', 'nombre', 'telefono', 'hash', 'sal', 'tipo', 'cliente', 'contacto', 'rol', 'ofertas', 'bienvenida', 'tokenV', 'activo', 'creado', 'ultimo', 'procedencia', 'ayuda', 'usuario', 'colab', 'colabSol', 'ref', 'invitadoPor', 'avatar', 'empresaNombre', 'cif', 'enlazar'],
@@ -67,7 +67,7 @@ const SCHEMA = {
 };
 const NOCACHE = { Articulos: 1, Movimientos: 1, Cargas: 1, Ubicaciones: 1 };
 const JSON_COLS = { tipos: 1, acceso: 1, extras: 1, grupos: 1, notas: 1, fases: 1, maquina: 1, recibo: 1, archivado: 1, resuelta: 1, descansos: 1, geo: 1, auditoria: 1, servicios: 1, antes: 1, despues: 1, avisos: 1, conformidad: 1, base: 1, segun: 1, no: 1, crm: 1, tarifa: 1, lineas: 1, cobros: 1, datos: 1, anticipo: 1, sel: 1, descuento: 1, fotos: 1, chat: 1, respuestas: 1, movs: 1, vale: 1, comp: 1, colab: 1, bono: 1, colabSol: 1, reserva: 1, senal: 1, perm: 1 };
-const SCHEMA_V = '22';
+const SCHEMA_V = '23';
 const ARCHIVABLES = ['Servicios', 'Tiempos', 'Incidencias', 'Fotos', 'Jornadas', 'Cambios', 'Actividad'];
 
 /* ------------------------------------------------------------------ */
@@ -214,6 +214,7 @@ function migrate_() {
     if (!props_().getProperty('INV_SEEDED') && sheet_('Articulos').getLastRow() < 2) seedInventario_();
     if (typeof crmMigrate_ === 'function') crmMigrate_();
     if (typeof portalMigrate_ === 'function') portalMigrate_();
+    if (typeof comMigrate_ === 'function') comMigrate_();
     props_().setProperty('SCHEMA_V', SCHEMA_V);
     if (_ver) _ver.SCHEMA_V = SCHEMA_V;
   } finally { l.releaseLock(); }
@@ -255,10 +256,25 @@ function parseRow_(cols, r) {
   cols.forEach((c, i) => {
     let v = r[i];
     if (JSON_COLS[c]) { try { v = v === '' ? null : JSON.parse(v); } catch (e) { v = null; } }
-    else if (v instanceof Date) v = v.toISOString();
+    else if (v instanceof Date) v = dateCell_(v);
     o[c] = v;
   });
   return o;
+}
+/** v4.16 · Una celda que Sheets convirtió en fecha (p. ej. «2026-11-27») vuelve como día AAAA-MM-DD, no como hora UTC del día anterior. */
+let _tz = null;
+function dateCell_(v) {
+  if (!_tz) { try { _tz = ss_().getSpreadsheetTimeZone() || APP.zona; } catch (e) { _tz = APP.zona; } }
+  return Utilities.formatDate(v, _tz, 'HH:mm:ss') === '00:00:00' ? Utilities.formatDate(v, _tz, 'yyyy-MM-dd') : v.toISOString();
+}
+/** Día AAAA-MM-DD en hora de Madrid a partir de cualquier forma guardada (día, ISO, Date). */
+function dayN_(v) {
+  if (!v) return '';
+  if (v instanceof Date) return dateCell_(v);
+  const t = String(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const ms = Date.parse(t);
+  return isNaN(ms) ? '' : day_(ms);
 }
 function rowOf_(cols, o) {
   return cols.map(c => {

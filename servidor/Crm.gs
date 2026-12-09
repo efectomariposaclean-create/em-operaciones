@@ -100,7 +100,7 @@ function eur_(n) {
   const v = money_(n), neg = v < 0, p = Math.abs(v).toFixed(2).split('.');
   return (neg ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1] + ' €';
 }
-function dayOk_(x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String(x) : ''; }
+function dayOk_(x) { const t = String(x || ''); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : /^\d{4}-\d{2}-\d{2}T/.test(t) || x instanceof Date ? dayN_(x) : ''; }
 function jprop_(k, def) { try { return JSON.parse(props_().getProperty(k) || '') || def; } catch (e) { return def; } }
 function emisor_() { return jprop_('EMISOR', { nombre: 'Efecto Mariposa Clean & Care', titular: '', nif: '', direccion: '', telefono: '', email: '', web: '', iban: '', pago: 'Transferencia bancaria', condiciones: '' }); }
 function objetivos_() {
@@ -250,7 +250,8 @@ function contactSave_(d, u) {
     if (d.id && !c) fail_('Prospecto no encontrado.');
     const isNew = !c;
     if (isNew) c = { id: 'p-' + uid_().slice(0, 8), notas: [], revisar: false, cliente: '', evento: '', carpeta: '', creado: iso_(), origen: 'Manual', ref: '' };
-    ['nombre', 'tipo', 'contacto', 'telefono', 'email', 'vehiculo', 'ubicacion', 'prioridad', 'proxAccion', 'origen'].forEach(k => { if (d[k] !== undefined) c[k] = clean_(d[k], 200); });
+    ['nombre', 'tipo', 'contacto', 'telefono', 'email', 'vehiculo', 'ubicacion', 'prioridad', 'proxAccion', 'origen', 'responsable'].forEach(k => { if (d[k] !== undefined) c[k] = clean_(d[k], 200); });
+    if (isNew && !c.responsable) c.responsable = u.id;
     if (!clean_(c.nombre)) fail_('Indica el nombre.');
     if (d.fase === 'Perdido' && c.fase !== 'Perdido') {
       const motivo = clean_(d.motivo, 200);

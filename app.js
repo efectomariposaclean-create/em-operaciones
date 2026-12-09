@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.15.0';
+const VERSION = '4.16.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -2364,7 +2364,7 @@ async function loadCrm(force) {
   if (S.crm && !force && Date.now() - (S.crmAt || 0) < 20000) return;
   crmLoading = (async () => {
     try {
-      S.crm = await api('crmSync', {}, 60000); S.crmAt = Date.now(); LS.set('crm', S.crm);
+      S.crm = await api('crmSync', {}, 60000); if (typeof crmNorm === 'function') crmNorm(S.crm); S.crmAt = Date.now(); LS.set('crm', S.crm);
       const ae = document.activeElement;
       if (CRM_VIEWS.indexOf(route().name) >= 0 && !$('.scrim') && !(ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) render();
     } catch (e) { if (!e.auth && !S.crm) toast(e.net ? 'Sin conexión.' : e.message, true); }
@@ -2724,10 +2724,11 @@ function contactSheet(c) {
     '<label class="f">Correo</label><input class="in" id="pe" type="email" value="' + esc(st.email) + '">' +
     '<div class="two"><div><label class="f">Vehículos</label><input class="in" id="pv" value="' + esc(st.vehiculo) + '" placeholder="Flota de campers"></div><div><label class="f">Zona</label><input class="in" id="pz" value="' + esc(st.ubicacion) + '"></div></div>' +
     '<label class="f">Origen</label><input class="in" id="po" value="' + esc(st.origen) + '" placeholder="Web, recomendación, feria…">' +
+    (typeof comerciales === 'function' && comerciales().length ? '<label class="f">Lo lleva</label><select class="in" id="presp">' + comerciales().map(u => '<option value="' + esc(u.id) + '"' + (u.id === ((c && c.responsable) || me().id) ? ' selected' : '') + '>' + esc(u.nombre) + '</option>').join('') + '</select>' : '') +
     (c ? '' : '<label class="f">Primera acción</label><input class="in" id="pa" placeholder="Llamar para presentarnos"><label class="f">Fecha</label><input type="date" class="in" id="pd" value="' + shiftDay(madridDay(), 1) + '">') +
     '<div class="actions"><button class="btn" id="psv">Guardar</button></div>', (el, close) => {
     $('#psv', el).onclick = async () => {
-      const body = { id: c ? c.id : '', nombre: $('#pn', el).value, tipo: $('#pt', el).value, prioridad: $('#pp', el).value, contacto: $('#pc', el).value, telefono: $('#ptel', el).value, email: $('#pe', el).value, vehiculo: $('#pv', el).value, ubicacion: $('#pz', el).value, origen: $('#po', el).value };
+      const body = { id: c ? c.id : '', nombre: $('#pn', el).value, tipo: $('#pt', el).value, prioridad: $('#pp', el).value, contacto: $('#pc', el).value, telefono: $('#ptel', el).value, email: $('#pe', el).value, vehiculo: $('#pv', el).value, ubicacion: $('#pz', el).value, origen: $('#po', el).value }; if ($('#presp', el)) body.responsable = $('#presp', el).value;
       if (!c) { body.proxAccion = $('#pa', el).value; body.proxFecha = $('#pd', el).value; body.fase = 'Nuevo'; }
       if (!body.nombre.trim()) return toast('Indica el nombre.', true);
       let r;
@@ -4581,6 +4582,210 @@ dirActCard = function (a, i) { if (a.tipo !== 'norma') return _dac0(a, i); const
 dirSend = async function (q) { return dirSend2(q); };
 window.addEventListener('hashchange', () => { setTimeout(() => { dirFab(); const p = $('#dirpan'); if (p && !p.hidden) dirDraw(); }, 60); });
 setTimeout(dirFab, 1500);
+
+/* ================================================================== */
+/* v4.16 · Comercial fluido: registrar en dos toques, fase automática, */
+/* reuniones con hora, empresas/particulares, quién lleva cada uno,    */
+/* fechas siempre AAAA-MM-DD, sin pantallas en blanco                  */
+/* ================================================================== */
+const SRV416 = () => verGE(srvVer(), [4, 16, 0].join('.'));
+/** Día AAAA-MM-DD en hora de Madrid a partir de un día o de una fecha ISO antigua («2026-11-26T23:00:00.000Z» → 2026-11-27). */
+function dayOf(v) { if (!v) return ''; const t = String(v); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : /^\d{4}-\d{2}-\d{2}T/.test(t) ? madridDay(t) : t.slice(0, 10); }
+C.d = v => v ? dayOf(v).split('-').reverse().join('/') : '—';
+C.dShort = v => { if (!v) return ''; const d = new Date(dayOf(v) + 'T12:00:00Z'); return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', ''); };
+/* días entre hoy y esa fecha, comparando solo días (00:00 de Madrid), sin la hora actual */
+C.days = v => v ? Math.round((Date.parse(dayOf(v) + 'T00:00:00Z') - Date.parse(madridDay() + 'T00:00:00Z')) / 864e5) : null;
+function crmNorm(x) {
+  if (!x) return x;
+  (x.contactos || []).forEach(c => { if (c.proxFecha) c.proxFecha = dayOf(c.proxFecha); });
+  (x.clientes || []).forEach(c => { if (c.crm && c.crm.proxFecha) c.crm.proxFecha = dayOf(c.crm.proxFecha); });
+  return x;
+}
+crmNorm(S.crm);
+
+const FASE_TXT = { Nuevo: 'Sin contactar', Contactado: 'En conversación', Negociando: 'Reunión', 'Presupuesto enviado': 'Presupuesto enviado', Ganado: 'Cliente', Perdido: 'Dijo que no', Archivado: 'Archivado' };
+const faseTxt = f => FASE_TXT[f] || f || 'Sin contactar';
+faseChip = function (f) { return '<span class="chip ' + ({ Nuevo: 'info', Contactado: '', 'Presupuesto enviado': 'warn', Negociando: 'warn', Ganado: 'ok', Perdido: 'bad', Archivado: '' }[f] || '') + '">' + esc(faseTxt(f)) + '</span>'; };
+const quien = id => { const u = ((S.data && S.data.users) || []).find(x => x.id === id); return u ? u.nombre.split(' ')[0] : ''; };
+const comerciales = () => ((S.data && S.data.users) || []).filter(u => !u.baja && u.rol !== 'cliente' && (u.rol === 'admin' || u.eqRol === 'Comercial' || u.eqRol === 'Socio' || u.eqRol === 'Dueño'));
+
+/* ---------- Registro rápido: canal → qué pasó → siguiente paso ---------- */
+const REG_RES = {
+  Llamada: [['nocontesta', '📵', 'No contesta'], ['hablamos', '💬', 'Hablamos'], ['reunion', '🤝', 'Quedamos reunión'], ['presupuesto', '📄', 'Pide presupuesto'], ['no', '🙅', 'No le interesa']],
+  WhatsApp: [['enviado', '📤', 'Enviado, sin respuesta'], ['hablamos', '💬', 'Ha contestado'], ['reunion', '🤝', 'Quedamos reunión'], ['presupuesto', '📄', 'Pide presupuesto'], ['no', '🙅', 'No le interesa']],
+  Visita: [['hablamos', '💬', 'Hablamos'], ['reunion', '🤝', 'Quedamos otra reunión'], ['presupuesto', '📄', 'Pide presupuesto'], ['no', '🙅', 'No le interesa'], ['nocontesta', '🚪', 'No estaba']]
+};
+REG_RES.Correo = REG_RES.WhatsApp;
+const REG_NEXT = { nocontesta: ['Probar por WhatsApp', 2], enviado: ['Llamar si no contesta', 3], hablamos: ['Proponer reunión o enviar presupuesto', 2], presupuesto: ['Preparar y enviar el presupuesto', 1], nota: ['', 0] };
+function registroSheet(c, canal0, res0) {
+  let canal = canal0 || 'Llamada', res = res0 || '', dd = null;
+  const body = '<div class="rgc" id="rgc">' + [['Llamada', 'phone'], ['WhatsApp', 'whatsapp'], ['Correo', 'mail'], ['Visita', 'pin']].map(x => '<button type="button" data-rc="' + x[0] + '">' + icon(x[1]) + '<span>' + x[0] + '</span></button>').join('') + '</div>' +
+    '<label class="f">¿Qué ha pasado?</label><div class="rgr" id="rgr"></div><div id="rgx"></div>' +
+    '<label class="f">Comentario (opcional)</label><textarea class="in" id="rgt" rows="2" placeholder="Habla con Luis, tienen 6 campers en Pinto…"></textarea>' +
+    '<div class="actions"><button class="btn ghost" id="rgn">Solo nota</button><button class="btn green" id="rgok" disabled>Guardar</button></div>';
+  sheet('¿Qué has hecho? · ' + c.nombre, body, (sh, close) => {
+    const drawC = () => $$('[data-rc]', sh).forEach(b => b.classList.toggle('on', b.dataset.rc === canal));
+    const drawR = () => {
+      $('#rgr', sh).innerHTML = REG_RES[canal].map(x => '<button type="button" data-rr="' + x[0] + '" class="' + (res === x[0] ? 'on' : '') + '"><i>' + x[1] + '</i>' + x[2] + '</button>').join('');
+      $$('[data-rr]', sh).forEach(b => b.onclick = () => { res = b.dataset.rr; dd = null; drawR(); drawX(); });
+      $('#rgok', sh).disabled = !res;
+    };
+    const chipsD = (list, sel) => '<div class="chips" style="margin-top:6px">' + list.map(x => '<button type="button" data-rd="' + x[1] + '" class="' + (sel === x[1] ? 'on' : '') + '">' + x[0] + '</button>').join('') + '</div>';
+    const drawX = () => {
+      const x = $('#rgx', sh);
+      if (!res) { x.innerHTML = ''; return; }
+      if (res === 'reunion') {
+        x.innerHTML = '<div class="rgbox"><b>Reunión</b><p class="tiny muted" style="margin:2px 0 6px">Va al calendario con su hora; la fase pasa sola a «Reunión».</p><div class="two"><div><label class="f" style="margin-top:0">Día</label><input class="in" type="date" id="rmd" value="' + shiftDay(madridDay(), 2) + '"></div><div><label class="f" style="margin-top:0">Hora</label><input class="in" type="time" id="rmh" value="10:00"></div></div><label class="f">Dónde</label><input class="in" id="rml" value="' + esc(c.ubicacion || '') + '" placeholder="Su nave, oficina, videollamada…"></div>';
+        return;
+      }
+      if (res === 'no') {
+        x.innerHTML = '<div class="rgbox"><b>¿Por qué?</b><div class="chips" id="rmo" style="margin-top:6px">' + ['Ya tienen proveedor', 'Precio', 'No lo necesitan ahora', 'Fuera de zona', 'Lo hacen ellos'].map(m => '<button type="button" data-mo="' + esc(m) + '">' + esc(m) + '</button>').join('') + '</div><p class="tiny muted" style="margin:8px 0 0">Pasa a «Dijo que no» y volvemos a intentarlo en 4 meses.</p></div>';
+        $$('[data-mo]', x).forEach(b => b.onclick = () => { $$('[data-mo]', x).forEach(y => y.classList.toggle('on', y === b)); });
+        return;
+      }
+      const n = REG_NEXT[res] || ['', 2];
+      if (dd == null) dd = n[1] || 2;
+      x.innerHTML = '<div class="rgbox"><b>Siguiente paso</b><input class="in" id="rna" value="' + esc(n[0]) + '" style="margin-top:6px">' + chipsD([['Mañana', 1], ['En 2 días', 2], ['En 3 días', 3], ['1 semana', 7], ['2 semanas', 14]], dd) + '<input class="in" type="date" id="rnd" value="' + shiftDay(madridDay(), dd) + '" style="margin-top:6px"></div>';
+      $$('[data-rd]', x).forEach(b => b.onclick = () => { dd = Number(b.dataset.rd); $('#rnd', x).value = shiftDay(madridDay(), dd); $$('[data-rd]', x).forEach(y => y.classList.toggle('on', y === b)); });
+    };
+    $$('[data-rc]', sh).forEach(b => b.onclick = () => { canal = b.dataset.rc; if (res && !REG_RES[canal].some(x => x[0] === res)) res = ''; drawC(); drawR(); drawX(); });
+    drawC(); drawR(); drawX();
+    const send = async (r) => {
+      const d = { id: c.id, canal: canal, resultado: r, texto: $('#rgt', sh).value };
+      if (r === 'reunion') { d.reunion = { fecha: $('#rmd', sh).value, hora: $('#rmh', sh).value, lugar: $('#rml', sh).value }; if (!d.reunion.fecha) return toast('Pon el día de la reunión.', true); }
+      else if (r === 'no') { const m = $('#rmo .on', sh); d.motivo = m ? m.dataset.mo : ''; }
+      else if (r !== 'nota' || $('#rnd', sh)) { const a = $('#rna', sh), f = $('#rnd', sh); if (a && f) { if (!a.value.trim() || !f.value) return toast('Pon el siguiente paso y su fecha.', true); d.proxAccion = a.value; d.proxFecha = f.value; } }
+      if (r === 'nota' && !d.texto.trim()) return toast('Escribe la nota.', true);
+      let out;
+      if (await command(async () => { out = await api('comRegistro', d); await loadCrm(true); }, r === 'reunion' ? 'Reunión en el calendario' : r === 'no' ? 'Anotado: vuelve en 4 meses' : 'Guardado')) {
+        close(); render();
+        if (r === 'presupuesto') setTimeout(() => quoteSheet(null, { contacto: c.id, nombre: c.nombre }), 250);
+      }
+    };
+    $('#rgok', sh).onclick = () => res && send(res);
+    $('#rgn', sh).onclick = () => send('nota');
+  });
+}
+
+/* ---------- Ficha del contacto ---------- */
+const ETAPC = [['Nuevo', 'Sin contactar'], ['Contactado', 'En conversación'], ['Negociando', 'Reunión'], ['Presupuesto enviado', 'Presupuesto'], ['Ganado', 'Cliente']];
+function etapaBar(f) {
+  if (f === 'Perdido' || f === 'Archivado') return '<div class="etb off"><span>' + esc(faseTxt(f)) + '</span><button class="link small" id="cfx">Cambiar</button></div>';
+  const k = Math.max(0, ETAPC.findIndex(e => e[0] === f));
+  return '<div class="etb">' + ETAPC.map((e, i) => '<div class="ets' + (i < k ? ' done' : i === k ? ' on' : '') + '"><i></i><span>' + e[1] + '</span></div>').join('') + '</div><p class="tiny muted" style="margin:4px 2px 0">La etapa cambia sola con lo que registras. <button class="link tiny" id="cfx">Cambiarla a mano</button></p>';
+}
+const _contacto0 = VIEWS.contacto;
+VIEWS.contacto = function (r) {
+  if (!SRV416()) return _contacto0(r);
+  if (!isAdmin()) return VIEWS.inicio();
+  if (!S.crm) return crmWait('Contacto');
+  const c = C.contact(r.id);
+  if (!c) return { title: 'Contacto', back: true, html: empty('target', 'No encontrado', 'Puede que se haya convertido en cliente.') };
+  if (c.cliente) { setTimeout(() => location.replace('#/ficha/' + c.cliente)); return { title: 'Cliente', back: true, html: '' }; }
+  const quotes = (S.crm.presupuestos || []).filter(p => p.contacto === c.id);
+  if (!S.sols) loadSols();
+  const csols = (S.sols || []).filter(x => x.contacto === c.id);
+  const e = comEstado(c), u = ultimaConv(c), d = c.proxFecha ? C.days(c.proxFecha) : null;
+  const tel = String(c.telefono || '').replace(/[^\d+]/g, ''), wa = tel.replace(/^\+/, '').replace(/^(?!34)(\d{9})$/, '34$1'), mail = String(c.email || '').split(/[\s,;]+/)[0];
+  const txt = comPlantilla(c, e.k);
+  const lleva = quien(c.responsable);
+  const html =
+    '<div class="fhero"><span class="cav lg">' + esc(initials(c.nombre)) + '</span><div class="grow" style="min-width:0"><h1>' + esc(c.nombre) + '</h1><div class="cchips"><span class="cc l">' + esc(c.tipo === 'Particular' ? 'Particular' : 'Empresa') + '</span>' + (c.prioridad === 'A' ? '<span class="cc l">Prioridad A</span>' : '') + (lleva ? '<span class="cc l">Lleva: ' + esc(lleva) + '</span>' : '') + '</div><p>' + [c.contacto && 'Contacto: ' + c.contacto, c.origen && 'Origen: ' + c.origen].filter(Boolean).map(esc).join(' · ') + '</p></div>' + (VK(c.vehiculo) ? veh(VK(c.vehiculo), 'fv') : '') + '<button class="iconbtn" id="ced" aria-label="Editar datos">' + icon('edit') + '</button></div>' +
+    etapaBar(c.fase) +
+    /* Próxima acción + botones grandes */
+    '<div class="nx2' + (d != null && d < 0 ? ' late' : !c.proxAccion ? ' none' : '') + '"><div class="row between" style="gap:8px"><small>PRÓXIMA ACCIÓN</small>' + (c.proxFecha ? whenChip(c.proxFecha) : '') + '</div><b>' + esc(c.proxAccion || resumen(c).hacer || 'Sin próxima acción') + (c.contacto ? ' · con ' + esc(c.contacto) : '') + '</b>' + (c.proxFecha ? '<span>' + esc(fDate(c.proxFecha + 'T12:00:00Z')) + '</span>' : '<span>Ponle una fecha para que no se te olvide</span>') +
+    (u ? '<p class="nx2u">Última vez: ' + esc(u) + '</p>' : '') +
+    '<div class="nx2a">' + (tel ? '<a class="nxb" data-go="Llamada" href="tel:' + esc(tel) + '">' + icon('phone') + '<span>Llamar</span></a><a class="nxb" data-go="WhatsApp" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '?text=' + encodeURIComponent(txt) + '">' + icon('whatsapp') + '<span>WhatsApp</span></a>' : '') + (mail ? '<a class="nxb" data-go="Correo" href="mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean & Care\n614 065 526') + '">' + icon('mail') + '<span>Correo</span></a>' : '') +
+    '<button class="nxb g" id="creg">' + icon('check') + '<span>Registrar</span></button></div>' +
+    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn sm ghost grow" id="cnext">' + icon('calendar', 's') + 'Cambiar fecha</button>' + (c.revisar ? '<button class="btn sm ghost" id="crev">' + icon('check', 's') + 'Revisado</button>' : '') + '<button class="btn sm ghost" id="cq2">' + icon('file', 's') + 'Presupuesto</button></div></div>' +
+    '<div class="card">' + contactRows(c.telefono, c.email, c.ubicacion) + (c.vehiculo ? '<p class="small muted" style="margin:8px 0 0">Vehículos: ' + esc(c.vehiculo) + '</p>' : '') + '</div>' +
+    (csols.length ? '<div class="card" style="border:2px solid var(--green)"><h2>Sus solicitudes desde la app</h2><div class="list">' + csols.map(x => rowLink('solicitud/' + x.id, esc(x.numero + ' · ' + x.resumen), esc(money(x.total) + (x.dia ? ' · día ' + fDate(x.dia + 'T12:00:00Z') : x.propuesto ? ' · propone ' + fDate(x.propuesto + 'T12:00:00Z') : '')), solChip(x.estado))).join('') + '</div></div>' : '') +
+    '<div class="card"><div class="row between"><h2>Historial</h2><span class="tiny muted">' + (c.notas || []).length + ' · lápiz para corregir</span></div><div style="margin-top:8px">' + timeline(c.notas, { kind: 'contacto', id: c.id }) + '</div></div>' +
+    (quotes.length ? '<div class="card"><div class="row between"><h2>Presupuestos</h2><button class="btn sm ghost" id="cq">' + icon('plus', 's') + 'Nuevo</button></div><div class="list">' + quotes.map(quoteRow).join('') + '</div></div>' : '') +
+    '<div class="row" style="gap:8px;margin-top:12px"><button class="btn green grow" id="cconv">' + icon('check') + 'Convertir en cliente</button><button class="btn danger" id="carch">' + icon('archive') + 'Archivar</button></div>' +
+    '<button class="btn ghost wide" id="cdel" style="margin-top:14px;color:var(--bad)">' + icon('trash', 's') + 'Eliminar (solo pruebas o duplicados)</button>';
+  const v = _contacto0(r);   // reutilizamos sus botones (editar, convertir, archivar, eliminar, presupuestos…)
+  return { title: c.tipo === 'Particular' ? 'Particular' : 'Empresa', back: true, html: html, mount: el => {
+    $('#ced', el).onclick = () => contactSheet(c);
+    bindNoteEdit(el, c.notas); bindCopy(el);
+    $('#creg', el).onclick = () => registroSheet(c);
+    $$('[data-go]', el).forEach(a => a.addEventListener('click', () => { const k = a.dataset.go; setTimeout(() => registroSheet(c, k, k === 'Llamada' ? '' : 'enviado'), 700); }));
+    $('#cnext', el).onclick = () => segSheetFecha(c);
+    const rv = $('#crev', el); if (rv) rv.onclick = () => command(async () => { await api('contactSave', { id: c.id, revisar: false }); await loadCrm(true); render(); }, 'Marcado como revisado');
+    $('#cq2', el).onclick = () => quoteSheet(null, { contacto: c.id, nombre: c.nombre });
+    const cq = $('#cq', el); if (cq) cq.onclick = () => quoteSheet(null, { contacto: c.id, nombre: c.nombre });
+    bindQuotes(el);
+    $('#cfx', el).onclick = () => faseSheet(c);
+    // convertir, archivar y eliminar: los de la ficha de siempre
+    const tmp = document.createElement('div'); tmp.innerHTML = v.html; tmp.hidden = true; document.body.appendChild(tmp);
+    try { v.mount(tmp); } catch (x) {}
+    ['cconv', 'carch', 'cdel'].forEach(id => { const a = $('#' + id, el), b = $('#' + id, tmp); if (a && b) a.onclick = b.onclick; });
+    setTimeout(() => tmp.remove(), 0);
+  } };
+};
+function segSheetFecha(c) {
+  sheet('Cambiar fecha', '<label class="f" style="margin-top:0">Qué hay que hacer</label><input class="in" id="nxa" value="' + esc(c.proxAccion || '') + '" placeholder="Llamar para cerrar fecha"><div class="chips" style="margin-top:10px">' + [[1, 'Mañana'], [2, 'En 2 días'], [7, 'En una semana'], [14, 'En 2 semanas'], [30, 'En un mes']].map(x => '<button type="button" data-nd="' + x[0] + '">' + x[1] + '</button>').join('') + '</div><input class="in" type="date" id="nxf" value="' + esc(c.proxFecha || shiftDay(madridDay(), 1)) + '" style="margin-top:8px"><div class="actions"><button class="btn" id="nxok">Guardar</button></div>', (sh, close) => {
+    $$('[data-nd]', sh).forEach(b => b.onclick = () => { $('#nxf', sh).value = shiftDay(madridDay(), Number(b.dataset.nd)); $$('[data-nd]', sh).forEach(y => y.classList.toggle('on', y === b)); });
+    $('#nxok', sh).onclick = async () => { if (!$('#nxa', sh).value.trim()) return toast('Escribe qué hay que hacer.', true); if (await command(async () => { await api('contactSave', { id: c.id, proxAccion: $('#nxa', sh).value, proxFecha: $('#nxf', sh).value }); await loadCrm(true); }, 'Fecha guardada')) { close(); render(); } };
+  });
+}
+function faseSheet(c) {
+  sheet('Etapa de ' + c.nombre, '<p class="small muted" style="margin-top:0">Normalmente cambia sola. Úsalo solo si algo no cuadra.</p><div class="list">' + ['Nuevo', 'Contactado', 'Negociando', 'Presupuesto enviado', 'Perdido'].map(f => '<button class="li" data-ff="' + f + '" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;padding:12px 0;display:flex;gap:8px"><b class="grow">' + esc(faseTxt(f)) + '</b>' + (c.fase === f ? '<span class="chip ok">Ahora</span>' : '') + '</button>').join('') + '</div>', (sh, close) => {
+    $$('[data-ff]', sh).forEach(b => b.onclick = async () => { const f = b.dataset.ff; const motivo = f === 'Perdido' ? await motivoPerdido() : ''; if (motivo === null) return; if (await command(async () => { await api('contactSave', { id: c.id, fase: f, motivo: motivo }); await loadCrm(true); }, 'Etapa cambiada')) { close(); render(); } });
+  });
+}
+
+/* ---------- Comercial: empresas / particulares y quién lo lleva ---------- */
+const _com16 = VIEWS.comercial;
+VIEWS.comercial = function (r) {
+  if (!S.crm || !isAdmin()) return _com16(r);
+  const seg = S.ui.comSeg || '', resp = S.ui.comResp || '';
+  const okSeg = c => (!seg || (seg === 'par' ? c.tipo === 'Particular' : c.tipo !== 'Particular')) && (!resp || (c.responsable || '') === resp);
+  const full = S.crm.contactos, base = full.filter(c => !c.cliente && ['Ganado', 'Perdido', 'Archivado'].indexOf(c.fase) < 0);
+  const nE = base.filter(c => c.tipo !== 'Particular').length, nP = base.filter(c => c.tipo === 'Particular').length;
+  const resps = Array.from(new Set(full.map(c => c.responsable).filter(Boolean)));
+  S.crm.contactos = full.filter(okSeg);
+  let v; try { v = _com16(r); } finally { S.crm.contactos = full; }
+  const pills = '<div class="fpills cseg">' + [['', 'Todos · ' + base.length], ['emp', '🏢 Empresas · ' + nE], ['par', '👤 Particulares · ' + nP]].map(t => '<button data-cs="' + t[0] + '" class="' + (seg === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') +
+    (resps.length > 1 ? '<select class="in sm-sel" id="cresp" style="margin-left:auto"><option value="">Lo lleva: todos</option>' + resps.map(id => '<option value="' + esc(id) + '"' + (resp === id ? ' selected' : '') + '>' + esc(quien(id) || 'Otro') + '</option>').join('') + '</select>' : '') + '</div>';
+  v.html = v.html.replace('<div class="seg" style="margin:10px 0">', pills + '<div class="seg" style="margin:10px 0">');
+  v.html = v.html.replace(/data-fase="([^"]+)"><div class="kh">([^<]+)/g, (m, f) => 'data-fase="' + f + '"><div class="kh">' + esc(faseTxt(f)) + ' ');
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    $$('[data-cs]', el).forEach(b => b.onclick = () => { S.ui.comSeg = b.dataset.cs; render(); });
+    const rs = $('#cresp', el); if (rs) rs.onchange = () => { S.ui.comResp = rs.value; render(); };
+    $$('[data-reg]', el).forEach(b => b.onclick = e => { e.preventDefault(); const c = C.contact(b.dataset.reg); if (c) registroSheet(c); });
+    $$('.ccard .cab[href]', el).forEach(a => a.addEventListener('click', () => { const h = (a.closest('.ccard').querySelector('.cch') || {}).getAttribute; const id = ((a.closest('.ccard').querySelector('.cch') || {}).getAttribute ? a.closest('.ccard').querySelector('.cch').getAttribute('href') : '').split('/').pop(); const c = C.contact(id), k = /wa\.me/.test(a.href) ? 'WhatsApp' : /^mailto/.test(a.href) ? 'Correo' : 'Llamada'; if (c && SRV416()) setTimeout(() => registroSheet(c, k, k === 'Llamada' ? '' : 'enviado'), 700); }));
+    $$('[data-cf]', el).forEach(b => { const f = b.dataset.cf; if (f) b.textContent = b.textContent.replace(f, faseTxt(f)); });
+  };
+  return v;
+};
+/* Hecho desde el Panel → registro rápido */
+const _segSheet0 = segSheet;
+segSheet = function (k, id) { if (k === 'p' && SRV416()) { const c = C.contact(id); if (c) return registroSheet(c); } return _segSheet0(k, id); };
+/* ---------- Sin pantallas en blanco y el menú lateral no vuelve arriba ---------- */
+const _render16 = render;
+render = function (fromSync) {
+  const sd = $('.side'), sy = sd ? sd.scrollTop : 0;
+  try {
+    if (S.token && !S.data) {
+      ROOT.innerHTML = '<div class="bootw"><img src="icons/logo-header.png" alt=""><p>Cargando tus datos…</p><button class="btn ghost" id="bootr" hidden>Reintentar</button></div>';
+      setTimeout(() => { const b = $('#bootr'); if (b) { b.hidden = false; b.onclick = () => location.reload(); } }, 8000);
+      if (typeof sync === 'function') sync(true).catch(() => {});
+      return;
+    }
+    _render16(fromSync);
+  } catch (e) {
+    console.error(e);
+    const mn = $('#main');
+    const box = '<div class="card" style="margin:16px"><h2>Algo no ha cargado bien</h2><p class="small muted">' + esc(e.message || String(e)) + '</p><div class="row" style="gap:8px;margin-top:10px"><a class="btn ghost" href="#/inicio">Ir a Inicio</a><button class="btn" onclick="location.reload()">Recargar</button></div></div>';
+    if (mn) mn.innerHTML = box; else ROOT.innerHTML = box;
+  }
+  const s2 = $('.side'); if (s2 && sy) s2.scrollTop = sy;
+};
+window.addEventListener('error', e => { if (ROOT && !ROOT.innerHTML.trim() && S.token) render(); });
+window.addEventListener('unhandledrejection', e => { if (ROOT && !ROOT.innerHTML.trim() && S.token) render(); });
 
 start();
 

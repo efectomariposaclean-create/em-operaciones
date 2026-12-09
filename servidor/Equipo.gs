@@ -4,7 +4,7 @@
 /* limpia con pendientes y asistente de dirección en cualquier página  */
 /* ================================================================== */
 
-const EQ_ROLES = ['Dueño', 'Socio', 'Administración', 'Empleado'];
+const EQ_ROLES = ['Dueño', 'Socio', 'Comercial', 'Administración', 'Empleado'];
 const EQ_CARPETAS = ['Contratos', 'Nóminas', 'Carné y DNI', 'Otros'];
 
 /* ---------- Equipo ---------- */
@@ -257,4 +257,3 @@ Object.assign(PORTAL_ACTIONS, {
   mktIdea: mktIdea_, mktStats: mktStats_, mktRevision: mktRevision_, agendaPendientes: agendaPendientes_, dirNorma: dirNorma_
 });
 
-var EM_FIN = '4.15.0';
