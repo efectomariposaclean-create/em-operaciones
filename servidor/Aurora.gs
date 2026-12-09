@@ -76,13 +76,15 @@ function claudeFetch_(body) {
   const model = props_().getProperty('CLAUDE_MODELO') || (body._rapido ? CLAUDE_RAPIDO : CLAUDE_MODELO);
   const pay = { model: model, max_tokens: body._rapido ? 1200 : 3000, messages: messages };   // sin «temperature»: los modelos actuales de Claude no la aceptan
   if (system) pay.system = system;
+  if (Array.isArray(body._tools)) { pay.tools = body._tools; pay.max_tokens = 6000; }
   let r; try { r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(pay) }); }
   catch (e) { props_().setProperty('IA_ERR', Utilities.formatDate(new Date(), APP.zona, 'dd/MM HH:mm') + ' · Claude · sin conexión · ' + String(e).slice(0, 200)); return { code: 599, text: '', model: model }; }
   const code = r.getResponseCode(); let j = null; try { j = JSON.parse(r.getContentText()); } catch (e) {}
   const out = j && Array.isArray(j.content) ? j.content.filter(x => x.type === 'text').map(x => x.text).join('') : '';
+  const busq = j && Array.isArray(j.content) ? j.content.filter(x => x.type === 'server_tool_use').length : 0;
   if (code >= 300 || !out) props_().setProperty('IA_ERR', Utilities.formatDate(new Date(), APP.zona, 'dd/MM HH:mm') + ' · Claude ' + model + ' · ' + code + ' · ' + iaExplica_(code, j && j.error && j.error.message));
   else props_().deleteProperty('IA_ERR');
-  return { code: code, text: out, model: model };
+  return { code: code, text: out, model: model, busquedas: busq };
 }
 /** Traduce el error a algo que se entienda. */
 function iaExplica_(code, msg) {
@@ -207,4 +209,3 @@ function miAgenda_(d, u) {
 }
 Object.assign(PORTAL_ACTIONS, { equipoAi: equipoAi_, equipoAccion: equipoAccion_, miAgenda: miAgenda_ });
 
-var EM_FIN = '4.22.0';

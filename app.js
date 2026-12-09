@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.22.0';
+const VERSION = '4.23.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -5278,6 +5278,79 @@ VIEWS.persona = function (r) {
   const m = v.mount; v.mount = el => { if (m) m(el); const c = $('#pcopy', el); if (c) c.onclick = () => { try { navigator.clipboard.writeText(url); toast('Enlace copiado'); } catch (e) { toast(url); } }; };
   return v;
 };
+
+/* ================================================================== */
+/* v4.23 · Buscar empresas con Aurora (botón, máx. 20) y resumen del día */
+/* ================================================================== */
+const SRV423 = () => verGE(srvVer(), [4, 23, 0].join('.'));
+const BUSQ_UI = [['Alquiler de autocaravanas y campers', 'empresas de alquiler de autocaravanas y campers'], ['Concesionarios y talleres caravaning', 'concesionarios y talleres de caravaning, autocaravanas y campers'], ['Campings y parkings', 'campings, áreas y parkings de autocaravanas'], ['Furgonetas de obra e instaladores', 'empresas con flota de furgonetas (reformas, obras, instaladores, fontanería, electricidad)'], ['Mudanzas y transporte', 'empresas de mudanzas y transporte con camiones o furgonetas'], ['Coches de empresa', 'empresas con coches de empresa para sus empleados (comerciales, servicios técnicos, mantenimiento)'], ['Transporte sanitario', 'ambulancias privadas, transporte sanitario y vehículos de clínicas'], ['Reparto y logística', 'empresas de reparto, mensajería y logística de última milla'], ['Autoescuelas y alquiler', 'autoescuelas y empresas de alquiler de coches y furgonetas']];
+function buscarSheet() {
+  if (!S.crm.claude) return toast('Para buscar empresas hace falta la clave de Claude (Inteligencia artificial › Motor de Aurora).', true);
+  let n = 20; const sel = new Set();
+  sheet('🔎 Buscar empresas con Aurora', '<p class="small muted" style="margin-top:0">Aurora busca en internet empresas reales de la Comunidad de Madrid con vehículos, con teléfono o correo, y las deja en <b>Comercial › Por revisar</b> con un resumen, qué proponerles y si empezar llamando o por correo. No repite las que ya tienes.</p>' +
+    '<label class="f">¿Cuántas?</label><div class="chips" id="bqn">' + [5, 10, 20].map(x => '<button type="button" data-bn="' + x + '" class="' + (x === n ? 'on' : '') + '">' + x + '</button>').join('') + '</div>' +
+    '<label class="f">¿De qué tipo? <span class="tiny muted">(si no eliges, va rotando todos)</span></label><div class="chips" id="bqs">' + BUSQ_UI.map((x, i) => '<button type="button" data-bs="' + i + '">' + esc(x[0]) + '</button>').join('') + '</div>' +
+    '<label class="f">Zona</label><input class="in" id="bqz" placeholder="Por defecto: Comunidad de Madrid, prioridad sur y a menos de 1 h de San Martín">' +
+    '<p class="tiny muted">Tarda de 1 a 3 minutos. Cada búsqueda gasta céntimos de tu saldo de Claude (lo ves en la consola).</p><div class="actions"><button class="btn green wide" id="bqgo">Buscar</button></div><div id="bqres"></div>', (sh, close) => {
+      $$('[data-bn]', sh).forEach(b => b.onclick = () => { n = Number(b.dataset.bn); $$('[data-bn]', sh).forEach(x => x.classList.toggle('on', x === b)); });
+      $$('[data-bs]', sh).forEach(b => b.onclick = () => { const i = Number(b.dataset.bs); if (sel.has(i)) sel.delete(i); else sel.add(i); b.classList.toggle('on', sel.has(i)); });
+      $('#bqgo', sh).onclick = async () => {
+        const go = $('#bqgo', sh); go.disabled = true; go.textContent = 'Buscando… (1-3 minutos, no cierres)';
+        try {
+          const r = await api('buscarEmpresas', { n: n, sectores: Array.from(sel).map(i => BUSQ_UI[i][1]), zona: $('#bqz', sh).value }, 330000);
+          await loadCrm(true);
+          $('#bqres', sh).innerHTML = '<div class="banner ok" style="display:block;margin-top:10px"><b>' + r.n + ' empresas nuevas</b> en ' + r.segundos + ' s (' + r.busquedas + ' búsquedas)</div><div class="list">' + r.empresas.map(e => '<a class="li" href="#/contacto/' + esc(e.id) + '" style="display:flex;gap:8px;text-decoration:none;color:inherit"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(e.nombre) + '</b><span class="small muted">' + esc([e.ubicacion, e.telefono || e.email, e.proxAccion].filter(Boolean).join(' · ')) + '</span></div>' + (e.prioridad === 'A' ? '<span class="chip warn">A</span>' : '') + '</a>').join('') + '</div>';
+          go.textContent = 'Buscar más'; go.disabled = false;
+          if (route().name === 'comercial') render();
+        } catch (e) { toast(e.message, true); go.disabled = false; go.textContent = 'Buscar'; }
+      };
+    });
+}
+const _com23 = VIEWS.comercial;
+VIEWS.comercial = function (r) {
+  const v = _com23(r);
+  if (!v || !v.html || !isAdmin() || !SRV423()) return v;
+  const btn = '<button class="btn ghost wide bqbtn" id="bqopen">🔎 Buscar empresas nuevas con Aurora</button>';
+  if (S.ui.comTab === 'revisar') v.html = v.html.replace('<p class="small muted" style="margin:0 2px 8px">Solo lo nuevo', btn + '<p class="small muted" style="margin:8px 2px 8px">Solo lo nuevo');
+  else v.html = v.html.replace('<div class="seg" style="margin:10px 0">', btn + '<div class="seg" style="margin:10px 0">');
+  const m = v.mount; v.mount = el => { if (m) m(el); const b = $('#bqopen', el); if (b) b.onclick = buscarSheet; };
+  return v;
+};
+/* En la bandeja, las encontradas por Aurora dicen qué hacer */
+const _bandeja23 = comBandeja;
+comBandeja = function () {
+  const o = _bandeja23();
+  S.crm.contactos.filter(c => c.revisar && c.origen === 'Búsqueda IA').forEach(c => { o.html = o.html.replace('<a class="li bdj" href="#/contacto/' + esc(c.id) + '"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(c.nombre) + '</b><div class="small muted ellipsis">Nuevo contacto por revisar', '<a class="li bdj" href="#/contacto/' + esc(c.id) + '"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + (c.prioridad === 'A' ? '⭐ ' : '') + esc(c.nombre) + '</b><div class="small muted ellipsis">' + esc([c.proxAccion, c.ubicacion, c.vehiculo].filter(Boolean).join(' · '))); });
+  return o;
+};
+/* Resumen del día en Inicio (dirección), una vez al día */
+const _ini23 = VIEWS.inicio;
+VIEWS.inicio = function (r) {
+  const v = _ini23(r);
+  if (!v || !v.html || !isAdmin() || !SRV423()) return v;
+  const hoy = madridDay(), visto = LS.get('resDia', '') === hoy;
+  if (visto && !S.resDia) return v;
+  v.html = '<div id="resdia">' + (S.resDia ? resDiaHtml(S.resDia) : '') + '</div>' + v.html;
+  const m = v.mount; v.mount = el => { if (m) m(el); if (S.resDia) resDiaBind(el); if (!S._resT || Date.now() - S._resT > 60000) { S._resT = Date.now(); api('resumenDia', {}, 60000).then(x => { S.resDia = x; const b = $('#resdia'); if (b && LS.get('resDia', '') !== madridDay()) { b.innerHTML = resDiaHtml(x); resDiaBind(b); } }).catch(() => {}); } };
+  return v;
+};
+function resDiaHtml(R) {
+  const L = [];
+  const li = (ic, t) => L.push('<li><span>' + ic + '</span><span>' + t + '</span></li>');
+  if (R.solicitudes.length) li('📩', '<b>' + R.solicitudes.length + ' solicitud' + (R.solicitudes.length > 1 ? 'es' : '') + '</b>: ' + esc(R.solicitudes.slice(0, 3).join(' · ')));
+  if (R.nProspectos) li('🎯', '<b>' + R.nProspectos + ' prospecto' + (R.nProspectos > 1 ? 's' : '') + ' nuevo' + (R.nProspectos > 1 ? 's' : '') + '</b>' + (R.buscados ? ' (' + R.buscados + ' de la búsqueda de Aurora)' : '') + ': ' + esc(R.prospectos.slice(0, 3).join(', ')));
+  if (R.vueltos.length) li('🔁', '<b>Han vuelto</b>: ' + esc(R.vueltos.join(', ')));
+  if (R.cuentas) li('👤', '<b>' + R.cuentas + ' cuenta' + (R.cuentas > 1 ? 's' : '') + ' nueva' + (R.cuentas > 1 ? 's' : '') + '</b> en el área de clientes');
+  if (R.serviciosHechos.length) li('✅', '<b>' + R.serviciosHechos.length + ' servicio' + (R.serviciosHechos.length > 1 ? 's' : '') + ' terminado' + (R.serviciosHechos.length > 1 ? 's' : '') + '</b>: ' + esc(R.serviciosHechos.slice(0, 3).join(' · ')));
+  if (R.serviciosNuevos) li('🚐', R.serviciosNuevos + ' servicio' + (R.serviciosNuevos > 1 ? 's' : '') + ' abierto' + (R.serviciosNuevos > 1 ? 's' : ''));
+  if (R.incidencias.length) li('⚠️', '<b>' + R.incidencias.length + ' incidencia' + (R.incidencias.length > 1 ? 's' : '') + '</b>: ' + esc(R.incidencias.slice(0, 2).join(' · ')));
+  if (R.facturado) li('💶', 'Facturado: <b>' + C.eur0(R.facturado) + '</b>');
+  if (R.jornadas.length) li('🕐', 'Equipo: ' + esc(R.jornadas.join(' · ')));
+  if (R.tareasHechas.length) li('📝', 'Tareas hechas: ' + esc(R.tareasHechas.slice(0, 3).join(' · ')));
+  const hoy = '<p class="small" style="margin:8px 0 0">Para hoy: <b>' + R.hoy.pendientesComercial + '</b> acciones comerciales' + (R.hoy.porRevisar ? ' · <b>' + R.hoy.porRevisar + '</b> por revisar' : '') + '.</p>';
+  return '<div class="card resd"><div class="row between"><h2>☀️ Resumen desde ' + esc(fDate(R.desde, true)) + '</h2><button class="btn sm ghost" id="resok">Entendido</button></div>' + (L.length ? '<ul class="resl">' + L.join('') + '</ul>' : '<p class="small muted" style="margin:6px 0 0">Sin movimiento desde la última vez. Buen momento para captar: pulsa «¿Qué plan tenemos hoy?» o busca empresas nuevas en Comercial.</p>') + hoy + '<div class="row" style="gap:8px;margin-top:10px"><a class="btn sm" href="#/comercial/hoy">Ir a Comercial</a>' + (R.hoy.porRevisar ? '<a class="btn sm ghost" href="#/comercial/revisar">Por revisar</a>' : '') + '</div></div>';
+}
+function resDiaBind(el) { const b = $('#resok', el); if (b) b.onclick = () => { LS.set('resDia', madridDay()); S.resDia = null; api('resumenDia', { visto: true }).catch(() => {}); const x = $('#resdia'); if (x) x.innerHTML = ''; }; }
 
 start();
 
