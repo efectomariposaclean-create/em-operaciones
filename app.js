@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.18.0';
+const VERSION = '4.19.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -5071,6 +5071,89 @@ VIEWS.clientes = function (r) {
   if (pend) v.html += '<div class="card" style="margin-top:12px"><div class="row between"><div><b>Carpetas antiguas</b><p class="tiny muted" style="margin:2px 0 0">' + pend + ' clientes sin revisar. Copia sus archivos de las carpetas antiguas de Drive a su carpeta nueva.</p></div><button class="btn sm" id="cmig">' + icon('folder', 's') + 'Migrar todos</button></div></div>';
   const m = v.mount;
   v.mount = el => { m(el); const b = $('#cmig', el); if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Copiando… (puede tardar unos minutos)'; try { const x = await api('cliMigrar', { todos: true }, 330000); toast(x.clientes + ' clientes revisados · ' + x.copiados + ' archivos copiados' + (x.pendientes ? ' · quedan ' + x.pendientes + ': pulsa otra vez' : '')); await loadCrm(true); render(); } catch (e) { toast(e.message, true); b.disabled = false; } }; };
+  return v;
+};
+
+/* ================================================================== */
+/* v4.19 · Comercial por etapas en tarjetas, «Por revisar» como        */
+/* bandeja de entrada y portada de Clientes en tarjetas                */
+/* ================================================================== */
+const ETK = [['nuevo', 'Sin contactar'], ['contactado', 'Contactado'], ['conv', 'En conversación'], ['reunion', 'Reunión'], ['presu', 'Presupuesto enviado'], ['ganado', 'Ganado'], ['pd', 'Perdido / Dormido']];
+function etapaDe(c) {
+  const f = c.fase || 'Nuevo';
+  if (f === 'Nuevo') return 'nuevo';
+  if (f === 'Contactado') return (c.notas || []).some(n => n.contesto === true) ? 'conv' : 'contactado';
+  return { Negociando: 'reunion', 'Presupuesto enviado': 'presu', Ganado: 'ganado', Perdido: 'pd', Dormido: 'pd' }[f] || '';
+}
+function comFiltroSeg(c) { const seg = S.ui.comSeg || '', resp = S.ui.comResp || ''; return (!seg || (seg === 'par' ? c.tipo === 'Particular' : c.tipo !== 'Particular')) && (!resp || (c.responsable || '') === resp); }
+function canalChip(t) { t = String(t || 'Manual'); const k = /web/i.test(t) ? 'Web' : /área|area|app|cuenta/i.test(t) ? 'Área de clientes' : /whats/i.test(t) ? 'WhatsApp' : /correo|mail/i.test(t) ? 'Correo' : /llam|tel/i.test(t) ? 'Llamada' : /crm|import|anterior/i.test(t) ? 'CRM anterior' : /colab/i.test(t) ? 'Colaborador' : /regalo/i.test(t) ? 'Tarjeta regalo' : t; return '<span class="chip info" style="white-space:nowrap">' + esc(k) + '</span>'; }
+function comEtapas() {
+  const L = S.crm.contactos.filter(c => !c.cliente || c.fase === 'Ganado').filter(comFiltroSeg);
+  const by = {}; ETK.forEach(e => by[e[0]] = []); L.forEach(c => { const k = etapaDe(c); if (by[k]) by[k].push(c); });
+  const sel = S.ui.comEt || 'nuevo', lst = (by[sel] || []).slice().sort((a, b) => String(a.proxFecha || '9999').localeCompare(String(b.proxFecha || '9999')));
+  return '<div class="etgrid">' + ETK.map(e => '<button class="etc' + (sel === e[0] ? ' on' : '') + (e[0] === 'pd' ? ' pd' : e[0] === 'ganado' ? ' ok' : '') + '" data-et="' + e[0] + '"><b>' + by[e[0]].length + '</b><span>' + e[1] + '</span></button>').join('') + '</div>' +
+    '<div class="clbl">' + esc(ETK.find(e => e[0] === sel)[1]) + ' · ' + lst.length + '</div><div class="card list" style="padding:2px 14px">' + (lst.length ? lst.slice(0, 150).map(c => rowLink(c.cliente ? 'ficha/' + c.cliente : 'contacto/' + c.id, esc(c.nombre), esc([c.tipo === 'Particular' ? 'Particular' : 'Empresa', c.proxAccion || resumen(c).hacer].filter(Boolean).join(' · ')), c.proxFecha ? whenChip(c.proxFecha) : faseChip(c.fase || 'Nuevo'))).join('') : '<p class="small muted" style="padding:12px 0">Nadie en esta etapa.</p>') + '</div>';
+}
+function comBandeja() {
+  const hace3 = Date.now() - 3 * 864e5, I = [];
+  S.crm.contactos.filter(c => c.revisar && !c.cliente).filter(comFiltroSeg).forEach(c => I.push({ at: c.creado || '', canal: c.origen || 'CRM anterior', nombre: c.nombre, que: 'Nuevo contacto por revisar', to: 'contacto/' + c.id }));
+  (S.sols || []).filter(x => x.estado === 'Recibida' || x.estado === 'Aceptada' || x.nuevo).forEach(x => I.push({ at: x.creado || x.fecha || '', canal: x.origen || (x.cuenta ? 'Área de clientes' : 'Web'), nombre: x.nombre || x.resumen, que: (x.estado === 'Aceptada' ? 'Presupuesto aceptado · ' : 'Solicitud · ') + (x.resumen || '') + (x.total ? ' · ' + money(x.total) : ''), to: 'solicitud/' + x.id }));
+  (S.colSol || []).forEach(x => I.push({ at: x.creado || '', canal: 'Colaborador', nombre: x.nombre, que: 'Quiere ser colaborador', to: 'clientes' }));
+  C.activos().filter(c => !c.revisar).filter(comFiltroSeg).forEach(c => {
+    const n = (c.notas || []).slice(-1)[0];
+    if (n && n.contesto === true && Date.parse(n.at) > hace3 && (!c.proxFecha || C.days(c.proxFecha) > 0)) I.push({ at: n.at, canal: n.canal, nombre: c.nombre, que: 'Respondió: ' + String(n.texto || '').slice(0, 90), to: 'contacto/' + c.id });
+    else if (!c.proxFecha) I.push({ at: c.actualizado || c.creado || '', canal: c.origen || 'Manual', nombre: c.nombre, que: 'Sin próxima acción: decide el siguiente paso', to: 'contacto/' + c.id });
+  });
+  I.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { n: I.length, html: '<p class="small muted" style="margin:0 2px 8px">Solo lo nuevo: entra aquí, decide y sale de la bandeja. Lo más reciente arriba.</p><div class="card list" style="padding:2px 14px">' + (I.length ? I.slice(0, 200).map(x => '<a class="li bdj" href="#/' + esc(x.to) + '"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(x.nombre || '—') + '</b><div class="small muted ellipsis">' + esc(x.que) + (x.at ? ' · ' + esc(C.dShort(x.at)) : '') + '</div></div>' + canalChip(x.canal) + '</a>').join('') : '<p class="small muted" style="padding:12px 0">Bandeja vacía. 👌</p>') + '</div>' };
+}
+const _com19 = VIEWS.comercial;
+VIEWS.comercial = function (r) {
+  const v = _com19(r);
+  if (!v || !v.html || !S.crm || !isAdmin() || !SRV417()) return v;
+  const tab = S.ui.comTab, q = S.ui.comQ;
+  const bj = comBandeja();
+  v.html = v.html.replace(/>Revisar \d+</, '>Por revisar ' + bj.n + '<');
+  if (!q && (tab === 'todos' || tab === 'revisar')) {
+    const i = v.html.indexOf('<div class="seg" style="margin:10px 0">'), j = v.html.indexOf('</div>', i) + 6;
+    if (i > 0) v.html = v.html.slice(0, j) + (tab === 'todos' ? comEtapas() : bj.html);
+  }
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    $$('[data-et]', el).forEach(b => b.onclick = () => { S.ui.comEt = b.dataset.et; render(); });
+    if (!S.colSol && !S._colSolL) { S._colSolL = 1; api('colabSolicitudes', {}).then(L => { S.colSol = L || []; if (L && L.length && route().name === 'comercial') render(); }).catch(() => {}); }
+  };
+  return v;
+};
+
+/* ---------- Portada de Clientes en tarjetas ---------- */
+const _cli19 = VIEWS.clientes;
+VIEWS.clientes = function (r) {
+  const v = _cli19(r);
+  if (!v || !v.html || !S.crm || !SRV417()) return v;
+  const ano = C.hoy().slice(0, 4), srv = new Set((D.services ? D.services() : []).map(s => s.cliente));
+  const F = (S.crm.facturas || []).filter(f => f.estado !== 'Anulada');
+  const cls = S.crm.clientes.filter(c => c.activo !== false), esCli = c => srv.has(c.id) || !!c.ultimo || F.some(f => f.cliente === c.id);
+  const act = cls.filter(esCli), emp = act.filter(c => c.tipo === 'empresa').length, colab = cls.filter(c => c.colab && c.colab.activo).length;
+  const fact = F.filter(f => String(f.fecha).slice(0, 4) === ano).reduce((t, f) => t + C.num(f.total), 0);
+  const pend = F.reduce((t, f) => t + C.pendiente(f), 0), nPend = F.filter(f => C.pendiente(f) > 0.009).length;
+  const lim = shiftDay(C.hoy(), 30), mant = typeof recomendado === 'function' ? act.filter(c => c.tipo !== 'empresa').map(c => ({ c: c, r: recomendado(c) })).filter(x => x.r && x.r.fecha <= lim && x.r.fecha >= shiftDay(C.hoy(), -30)) : [];
+  const U = S.ui;
+  const cards = '<div class="ckpis cli4">' +
+    '<button class="ck' + (U.cRel === 'clientes' && !U.cTipo ? ' on' : '') + '" data-kp="act"><b>' + act.length + '</b><small>Clientes activos</small></button>' +
+    '<button class="ck' + (U.cTipo === 'emp' ? ' on' : '') + '" data-kp="emp"><b>' + emp + ' / ' + (act.length - emp) + '</b><small>Empresas / particulares</small></button>' +
+    '<button class="ck' + (U.cRel === 'colab' ? ' on' : '') + '" data-kp="col"><b>' + colab + '</b><small>Colaboradores</small></button>' +
+    '<a class="ck ok" href="#/facturas"><b>' + C.eur0(fact) + '</b><small>Facturado ' + ano + '</small></a>' +
+    '<a class="ck ' + (pend > 0 ? 'bad' : '') + '" href="#/facturas"><b>' + C.eur0(pend) + '</b><small>Pendiente de cobro · ' + nPend + '</small></a>' +
+    '<button class="ck gold' + (U.cMant ? ' on' : '') + '" data-kp="mant"><b>' + mant.length + '</b><small>Mantenimientos próximos</small></button></div>';
+  const mantList = U.cMant ? '<div class="clbl">Mantenimientos en los próximos 30 días · ' + mant.length + '</div><div class="card list" style="padding:2px 14px">' + (mant.length ? mant.sort((a, b) => a.r.fecha.localeCompare(b.r.fecha)).map(x => rowLink('ficha/' + x.c.id, esc(x.c.nombre), esc((x.r.tipo || 'Último servicio') + ' · cada ' + Math.round(x.r.dias / 30) + ' meses'), whenChip(x.r.fecha))).join('') : '<p class="small muted" style="padding:12px 0">Ninguno en los próximos 30 días.</p>') + '</div>' : '';
+  v.html = cards + mantList + v.html;
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    $$('[data-kp]', el).forEach(b => b.onclick = () => { const k = b.dataset.kp; U.cMant = k === 'mant' ? !U.cMant : false; if (k === 'act') { U.cRel = 'clientes'; U.cTipo = ''; } if (k === 'emp') { U.cRel = 'clientes'; U.cTipo = U.cTipo === 'emp' ? '' : 'emp'; } if (k === 'col') U.cRel = 'colab'; render(); });
+  };
   return v;
 };
 

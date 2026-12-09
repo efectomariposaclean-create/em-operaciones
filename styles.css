@@ -563,3 +563,12 @@ button.ag-h{border:0;background:none;cursor:pointer;width:100%;text-align:left}
 .cfr{display:flex;align-items:center;gap:8px}
 .etb.off.dormido{background:var(--info-bg);color:var(--info)}.etb.off.archivado{background:var(--idle-bg);color:var(--idle)}
 .cc.ok{background:var(--ok-bg);color:var(--ok)}
+/* ===== v4.19 ===== */
+.etgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+@media(min-width:700px){.etgrid{grid-template-columns:repeat(4,1fr)}}@media(min-width:1100px){.etgrid{grid-template-columns:repeat(7,1fr)}}
+.etc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border-radius:14px;border:1px solid var(--line);background:#fff;cursor:pointer;text-align:left;box-shadow:var(--shadow)}
+.etc b{font-size:24px;line-height:1;color:var(--navy)}.etc span{font-size:12.5px;color:var(--muted);font-weight:650}
+.etc.on{border:2px solid var(--navy);background:#eef3f6}.etc.ok b{color:var(--ok)}.etc.pd b{color:var(--bad)}
+.bdj{display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit}
+.ckpis.cli4{grid-template-columns:repeat(2,1fr)}@media(min-width:700px){.ckpis.cli4{grid-template-columns:repeat(3,1fr)}}@media(min-width:1100px){.ckpis.cli4{grid-template-columns:repeat(6,1fr)}}
+.ckpis.cli4 .ck{text-decoration:none;cursor:pointer;text-align:left}.ckpis.cli4 .ck.on{outline:2px solid var(--navy)}
