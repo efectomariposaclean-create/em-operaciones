@@ -33,10 +33,19 @@ const COLAB = (() => {
   if (c) { LS.set('col', { v: c, t: now }); return c; }
   return prev && now - prev.t < 30 * 864e5 ? prev.v : '';
 })();
+/* v4.14 · Invitación de un cliente: ?ref=CODIGO (se recuerda 30 días). */
+const INV = (() => {
+  let c = null;
+  try { c = new URLSearchParams(location.search).get('ref'); } catch (e) {}
+  c = c && String(c).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+  const prev = LS.get('ref', null), now = Date.now();
+  if (c) { LS.set('ref', { v: c, t: now }); return c; }
+  return prev && now - prev.t < 30 * 864e5 ? prev.v : '';
+})();
 const CONOCIO = ['Google', 'Instagram', 'TikTok', 'Facebook', 'Recomendación', 'Caravaning K2', 'Colaborador', 'Folleto o QR', 'Ya soy cliente', 'Otros'];
 const conocioSel = () => '<label class="f">¿Cómo nos has conocido?<select class="in" id="conocio"><option value="">Elige una opción</option>' + CONOCIO.map(x => '<option>' + x + '</option>').join('') + '</select></label><label class="f" id="colabw" hidden>Nombre o código del colaborador<input class="in" id="colab"></label>';
 const conocioBind = () => { const s = $('#conocio'); if (!s) return; s.onchange = () => { $('#colabw').hidden = !/Colaborador|Recomendación/.test(s.value); }; if (COLAB && !s.value) { s.value = 'Colaborador'; $('#colab').value = COLAB; $('#colabw').hidden = false; } };
-const procedencia = () => ({ origen: ORIGEN, conocio: ($('#conocio') || {}).value || '', colaborador: (($('#colab') || {}).value || '').trim() || COLAB });
+const procedencia = () => ({ invita: INV, origen: ORIGEN, conocio: ($('#conocio') || {}).value || '', colaborador: (($('#colab') || {}).value || '').trim() || COLAB });
 
 async function api(action, data) {
   if (!CFG.API_URL) throw Error('La app aún no está conectada.');
@@ -49,7 +58,7 @@ function toast(m, err) { const t = document.createElement('div'); t.className = 
 function setSession(r) { S.preview = false; S.token = r.token; S.cuenta = r.cuenta; LS.set('token', r.token); LS.set('cuenta', r.cuenta); }
 function logout(silent) { S.me = null; S.cx = null; S.token = ''; S.cuenta = null; LS.del('token'); LS.del('cuenta'); if (!silent) go(''); }
 function go(h) { if (location.hash === '#' + h || (!h && !location.hash)) route(); else location.hash = h; }
-function top(title, sub, back) { return '<div class="top">' + (back != null ? '<a class="ib" href="#' + back + '" aria-label="Volver">‹</a>' : '<img src="' + LOGO + '" alt="Efecto Mariposa">') + '<div class="tt"><small>' + esc(sub || '') + '</small><b>' + esc(title) + '</b></div>' + (S.token && back == null ? '<a class="ib" href="#area" aria-label="Mi área">👤</a>' : '') + '</div>'; }
+function top(title, sub, back) { return '<div class="top">' + (back != null ? '<a class="ib" href="#' + back + '" aria-label="Volver">‹</a>' : '<img src="' + LOGO + '" alt="Efecto Mariposa">') + '<div class="tt"><small>' + esc(sub || '') + '</small><b>' + esc(title) + '</b></div>' + (S.token && back == null ? '<a class="avl" href="#perfil" aria-label="Mi perfil">' + avHtml(S.cuenta, 40) + '</a>' : '') + '</div>'; }
 function busy(btn, on, txt) { if (!btn) return; if (on) { btn._t = btn.innerHTML; btn.disabled = true; btn.innerHTML = txt || 'Un momento…'; } else { btn.disabled = false; btn.innerHTML = btn._t; } }
 const fday = d => d ? d.split('-').reverse().join('/') : '';
 const tomorrow = () => { const d = new Date(Date.now() + 864e5); return d.toISOString().slice(0, 10); };
@@ -188,6 +197,94 @@ function resBind(s, t) {
   const can = $('#rcan'); if (can) can.onclick = async () => { if (!confirm('¿Anular la reserva? La señal queda a cuenta para el día que elijas.')) return; busy(can, true); try { await api('pResCancelar', { t: t }); toast('Reserva anulada'); S.me = null; viewSol(t); } catch (e) { busy(can, false); toast(e.message, true); } };
 }
 
+/* ---------------- v4.14 · Área más moderna: avatar, menú con Brisa, «Todo a mano», invita y gana, instalar ---------------- */
+Object.assign(IC, {
+  bfly: '<path d="M12 7v12M12 9C9 4 4 4 4 8c0 3 4 4 8 3M12 9c3-5 8-5 8-1 0 3-4 4-8 3M12 13c-3 1-6 3-5 6 1 2 4 0 5-4M12 13c3 1 6 3 5 6-1 2-4 0-5-4"/>',
+  gift: '<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M3 13h18M12 9v12M12 9c-2-4-6-4-6-1s6 1 6 1zm0 0c2-4 6-4 6-1s-6 1-6 1z"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
+  wa: '<path d="M4 20l1.3-3.8A8 8 0 1 1 8 19z"/><path d="M9 9c0 3 3 6 6 6l1-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2z"/>',
+  share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>'
+});
+const AVS = {
+  ini: ['linear-gradient(135deg,#1d4a6e,#102d48)', null], bfly: ['radial-gradient(circle at 30% 25%,#e2b964,#ac812e 70%)', 'bfly'],
+  camper: ['linear-gradient(135deg,#dff1e8,#9fd6bd)', 'v:camper'], autocaravana: ['linear-gradient(135deg,#e6eef6,#b6c9db)', 'v:autocaravana'],
+  caravana: ['linear-gradient(135deg,#f6ecd9,#e3c68e)', 'v:caravana'], coche: ['linear-gradient(135deg,#e9e4f6,#bfb2e6)', 'v:coche'],
+  monte: ['linear-gradient(135deg,#dbeefc,#8cc4ea)', 'e:⛰️'], sol: ['linear-gradient(135deg,#fff1d6,#ffcf7a)', 'e:☀️']
+};
+function avInner(k, nombre, s) {
+  const a = AVS[k] || AVS.ini, x = a[1];
+  if (!x) { const p = String(nombre || '?').trim().split(/\s+/); return '<span style="font-size:' + Math.round(s * .38) + 'px;font-weight:800;color:#fff;letter-spacing:.5px">' + esc(((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase()) + '</span>'; }
+  if (x === 'bfly') return ico('bfly', Math.round(s * .5), '#fff');
+  if (x.indexOf('v:') === 0) return '<svg viewBox="0 0 120 64" width="' + Math.round(s * .82) + '" height="' + Math.round(s * .45) + '" aria-hidden="true"><use href="#v-' + x.slice(2) + '"/></svg>';
+  return '<span style="font-size:' + Math.round(s * .45) + 'px">' + x.slice(2) + '</span>';
+}
+function avHtml(c, s, k) { c = c || {}; k = k || c.avatar || 'ini'; return '<span class="av" style="width:' + s + 'px;height:' + s + 'px;background:' + (AVS[k] || AVS.ini)[0] + '">' + avInner(k, c.nombre, s) + '</span>'; }
+function navHtml(TABS, tab) {
+  const b = t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + ico(t[2], 22) + '<span>' + t[1] + '</span></button>';
+  return TABS.slice(0, 2).map(b).join('') + '<a class="bcen" href="#asis" aria-label="Pregunta a Brisa"><span>' + ico('bfly', 30, '#fff') + '</span><b>Brisa</b></a>' + TABS.slice(2).map(b).join('');
+}
+function todoAMano(me) {
+  const res = me.solicitudes.find(x => ['Recibida', 'Presupuesto revisado', 'Aceptada', 'Programada'].indexOf(x.estado) >= 0 && !x.bono);
+  const saldo = (me.monedero || []).filter(m => m.tipo === 'regalo').reduce((t, m) => t + (Number(m.saldo) || 0), 0);
+  const A = [['spark', 'Presupuesto', 'en 1 minuto', '#nuevo', 'g'], ['cal', 'Reservar', res ? 'tu día y hora' : 'pide primero', res ? '#s=' + res.t : '#nuevo', 'b'], ['doc', 'Documentos', 'facturas y PDF', '#area', 'p', 'docs'], ['gift', 'Invita y gana', '10 € por amigo', '#area', 'o', 'monedero'], ['phone', 'Instalar app', 'en tu móvil', '#instalar', 'b'], ['wa', 'Hablar', 'Brisa o Enrique', '#asis', 'g']];
+  return '<section class="tam"><h2>Todo a mano</h2><div class="tamg">' + A.map(a => '<a class="tama" href="' + a[3] + '"' + (a[5] ? ' data-gotab="' + a[5] + '"' : '') + '><span class="ti ' + a[4] + '">' + ico(a[0], 20) + '</span><b>' + a[1] + '</b><small>' + a[2] + '</small></a>').join('') + '</div></section>' +
+    '<a class="wstrip" href="#area" data-gotab="monedero"><span class="wi">' + ico('wallet', 24, '#fff') + '</span><div><small>TU MONEDERO</small><b>' + eur(saldo) + '</b></div><span class="wl">Invitar y ganar ›</span></a>';
+}
+function invitaHtml(x) {
+  if (x.colab) return '<div class="card"><b style="color:var(--navy)">Eres colaborador 🤝</b><p class="small muted" style="margin:4px 0 0">Comparte tu enlace de colaborador (pestaña Colaborador): cobras tu comisión en dinero.</p></div>';
+  const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&color=102d48&data=' + encodeURIComponent(x.enlace);
+  return '<section class="invh"><small>INVITA Y GANA</small><h2>' + x.premio + ' € para ti por cada amigo que contrate</h2><p>Cuando haga su primera limpieza desde ' + x.minimo + ' € (IVA incluido). Y tu amigo, un 10 % en su primer servicio.</p>' +
+    '<div class="invq"><img src="' + qr + '" alt="Tu código QR para invitar" width="150" height="150"><div class="invb"><a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Te recomiendo Efecto Mariposa para limpiar tu autocaravana o tu coche 🦋 Pide tu presupuesto en 1 minuto con mi enlace y tienes un 10 % en tu primera limpieza: ' + x.enlace) + '">' + ico('wa', 17) + ' WhatsApp</a><button class="btn sm glass" data-invcp="1">' + ico('copy', 17) + ' Copiar enlace</button>' + (navigator.share ? '<button class="btn sm glass" data-invsh="1">' + ico('share', 17) + ' Compartir</button>' : '') + '</div></div><p class="code">Tu código: <b>' + esc(x.codigo) + '</b></p></section>' +
+    '<div class="card"><div class="isteps"><div><span>1</span><p><b>Comparte</b> tu QR o tu enlace.</p></div><div><span>2</span><p><b>Tu amigo pide</b> su presupuesto desde ahí.</p></div><div><span>3</span><p><b>Al terminar su primera limpieza</b> te llegan ' + x.premio + ' € al monedero con un mensaje de gracias.</p></div></div></div>' +
+    '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="color:var(--navy)">Ganado invitando</b><b style="font-size:22px;color:var(--navy)">' + eur(x.saldo) + '</b></div>' +
+    (x.historial.length ? x.historial.map(h => '<div class="ihist"><span>🦋</span><p>' + esc(h.texto) + '</p><b>+' + eur(h.imp) + '</b></div>').join('') : '<p class="small muted" style="margin:6px 0 0">Aún no hay premios. ¡Comparte tu enlace!</p>') +
+    (x.pendientes.length ? '<p class="small muted" style="margin:8px 0 0">En camino: ' + x.pendientes.map(p => esc(p.nombre)).join(', ') + '.</p>' : '') +
+    (x.vale ? '<p class="small muted" style="margin:8px 0 0">Se descuenta en tu próxima limpieza con el código <b>' + esc(x.vale) + '</b>. ¿Prefieres cobrarlo en dinero? <a href="#colabora">Hazte colaborador</a>.</p>' : '') + '</div>';
+}
+function perfilTop(me) {
+  const k = me.cuenta.avatar || 'ini';
+  return '<section class="ptop">' + avHtml(me.cuenta, 84) + '<b>' + esc(me.cuenta.nombre) + '</b><div class="roles"><span class="rc">Cliente</span>' + (me.cuenta.colab ? '<span class="rk">Colaborador</span>' : '<span class="rk">Invita y gana</span>') + '</div></section>' +
+    '<div class="card"><b style="color:var(--navy)">Elige tu imagen</b><div class="avg">' + Object.keys(AVS).map(a => '<button type="button" data-av="' + a + '" class="' + (a === k ? 'on' : '') + '" aria-label="Imagen ' + a + '">' + avHtml(me.cuenta, 58, a) + '</button>').join('') + '</div></div>' +
+    '<a class="card plink" href="#instalar">' + ico('phone', 22) + '<div><b>Instalar la app</b><span>Tenla en tu pantalla como cualquier app</span></div>' + ico('arrow', 16) + '</a>';
+}
+function areaBind(me, tab) {
+  $$('[data-av]').forEach(b => b.onclick = async () => { const k = b.dataset.av; try { const r = await api('cSave', { avatar: k === 'ini' ? '' : k }); S.cuenta = Object.assign({}, S.cuenta, { avatar: k === 'ini' ? '' : k }); LS.set('cuenta', S.cuenta); S.me.cuenta.avatar = S.cuenta.avatar; void r; viewArea('cuenta', true); } catch (e) { toast(e.message, true); } });
+  if (tab === 'monedero' && $('#invx')) (async () => {
+    try { S.inv = await api('cInvita', {}); } catch (e) { return; }
+    const b = $('#invx'); if (!b) return; b.innerHTML = invitaHtml(S.inv);
+    const cp = $('[data-invcp]'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(S.inv.enlace); toast('Enlace copiado'); } catch (e) { toast(S.inv.enlace); } };
+    const sh = $('[data-invsh]'); if (sh) sh.onclick = () => navigator.share({ title: 'Efecto Mariposa', text: 'Pide tu presupuesto de limpieza con mi enlace y tienes un 10 % en tu primera limpieza 🦋', url: S.inv.enlace }).catch(() => {});
+  })();
+}
+/* Instalar como app (PWA) */
+let INSTALL_EVT = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL_EVT = e; });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+function viewInstalar() {
+  const ua = navigator.userAgent, ios = /iphone|ipad|ipod/i.test(ua), and = /android/i.test(ua);
+  const sa = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let dev = LS.get('instDev', ios ? 'ios' : and ? 'and' : 'pc');
+  const draw = () => {
+    const P = { ios: ['iPhone o iPad', [['Abre esta página en <b>Safari</b>.'], ['Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha ⬆️).'], ['Elige <b>Añadir a pantalla de inicio</b> y pulsa <b>Añadir</b>. ¡Ya tienes la mariposa en tu móvil! 🦋']]],
+      and: ['Android', [['Abre esta página en <b>Chrome</b>.'], ['Pulsa <b>Instalar</b> aquí abajo, o el menú ⋮ → <b>Instalar aplicación</b>.'], ['Confirma: aparece el icono en tu pantalla de inicio.']]],
+      pc: ['Ordenador', [['Abre esta página en <b>Chrome</b> o <b>Edge</b>.'], ['Pulsa <b>Instalar</b> aquí abajo, o el icono de instalar en la barra de direcciones.'], ['Se abre en su propia ventana y la tienes en el escritorio.']]] };
+    const p = P[dev];
+    APP.innerHTML = top('Instalar la app', 'Tu área en 10 segundos', S.token ? 'area' : '') + '<div class="pad">' +
+      '<section class="insh"><div class="ilogo"><img src="icons/icon-192.png" alt="Icono de la app"></div><div><small>TU APP EN 10 SEGUNDOS</small><h2>Tenla en tu pantalla, como cualquier app</h2></div><p>Sin descargar nada de ninguna tienda. Se abre al instante con tu sesión iniciada.</p></section>' +
+      (sa ? '<p class="note">✓ Ya la estás usando como app. ¡Perfecto!</p>' : '') +
+      '<div class="idev">' + [['ios', 'phone', 'iPhone'], ['and', 'phone', 'Android'], ['pc', 'monitor', 'Ordenador']].map(d => '<button type="button" data-dev="' + d[0] + '" class="' + (d[0] === dev ? 'on' : '') + '">' + ico(d[1], 22) + '<b>' + d[2] + '</b></button>').join('') + '</div>' +
+      '<div class="card"><b style="color:var(--navy)">En tu ' + p[0] + '</b>' + p[1].map((x, i) => '<div class="istep"><span>' + (i + 1) + '</span><p>' + x[0] + '</p></div>').join('') +
+      (dev !== 'ios' ? '<button class="btn wide" id="instb" style="margin-top:12px">' + ico('down', 18) + ' Instalar ahora</button>' : '') + '</div>' +
+      (S.token ? '<a class="card plink" href="#area" data-gotab2="monedero">' + ico('gift', 22) + '<div><b>Pásasela a alguien</b><span>Con tu QR: si contrata, ganas 10 €</span></div>' + ico('arrow', 16) + '</a>' : '') + '</div>';
+    $$('[data-dev]').forEach(b => b.onclick = () => { dev = b.dataset.dev; LS.set('instDev', dev); draw(); });
+    const ib = $('#instb'); if (ib) ib.onclick = async () => { if (INSTALL_EVT) { INSTALL_EVT.prompt(); try { await INSTALL_EVT.userChoice; } catch (e) {} INSTALL_EVT = null; toast('¡Listo! Búscala en tu pantalla.'); } else toast(dev === 'and' ? 'Usa el menú ⋮ de Chrome → Instalar aplicación.' : 'Usa el icono de instalar de la barra de direcciones.', true); };
+    $$('[data-gotab2]').forEach(a => a.onclick = e => { e.preventDefault(); LS.set('tab', 'monedero'); go('area'); });
+  };
+  draw();
+}
+
 /* ---------------- Inicio ---------------- */
 function viewHome() {
   APP.innerHTML = '<div class="hero"><div class="lg"><img src="' + LOGO + '" alt="Efecto Mariposa"></div><h1>Tu área de cliente</h1><p>Presupuesto al momento, seguimiento de tu vehículo y tus documentos siempre a mano.</p></div>' +
@@ -284,6 +381,7 @@ async function viewData() {
     '</div><div class="bar"><div class="in2"><button class="btn" id="send">Enviar y añadir fotos</button></div></div>';
   conocioBind();
   if ($('#vsel')) $('#vsel').onchange = () => { $('#vnew').hidden = !!$('#vsel').value; };
+  if (S.me && $('#vale') && !$('#vale').value) { const g = (S.me.monedero || []).find(m => m.tipo === 'regalo' && Number(m.saldo) > 0 && m.codigo); if (g) { $('#vale').value = g.codigo; setTimeout(() => { const vb = $('#valeb'); if (vb) vb.click(); }, 50); } }
   $('#valeb').onclick = async () => { const c = $('#vale').value.trim(); if (!c) return; try { const r = await api('pVale', { codigo: c, email: $('#email').value.trim(), device: device }); $('#valei').style.color = 'var(--green)'; $('#valei').textContent = '✓ Vale ' + r.codigo + ' · saldo ' + eur(r.saldo) + ' · válido hasta el ' + fday(r.caduca) + '. Se descuenta del total.'; } catch (e) { $('#valei').style.color = 'var(--bad)'; $('#valei').textContent = e.message; } };
   $('#send').onclick = async () => {
     const v = id => $('#' + id) ? $('#' + id).value.trim() : '';
@@ -368,7 +466,7 @@ async function viewSol(t) {
   $$('[data-ph]').forEach(async el => { try { const r = await api('pPhotoGet', { t: t, id: el.dataset.ph }); if (r.data) { const i = document.createElement('img'); i.src = r.data; el.appendChild(i); } } catch (e) {} });
   if ($('#spdf')) $('#spdf').onclick = () => dlPdf('pSolPdf', { t: t });
   resBind(s, t);
-  if ($('#reg')) $('#reg').onclick = async () => { const b = $('#reg'); busy(b, true); try { setSession(await api('pRegister', { t: t, password: $('#pw').value, ofertas: $('#of').checked, device: device, origen: ORIGEN })); toast('¡Cuenta creada! Descuento aplicado.'); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } };
+  if ($('#reg')) $('#reg').onclick = async () => { const b = $('#reg'); busy(b, true); try { setSession(await api('pRegister', { t: t, password: $('#pw').value, ofertas: $('#of').checked, device: device, origen: ORIGEN, invita: INV })); toast('¡Cuenta creada! Descuento aplicado.'); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } };
   if ($('#acc')) $('#acc').onclick = async () => { const dia = $('#dia').value; if (!dia) return toast('Elige un día.', true); const b = $('#acc'); busy(b, true); try { await api('pAccept', { t: t, dia: dia, franja: $('#fr').value }); toast('¡Aceptado! Te confirmamos el día.'); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } };
   if ($('#snd')) { const send = async () => { const v = $('#txt').value.trim(); if (!v) return; const b = $('#snd'); busy(b, true, '…'); try { await api('pMsg', { t: t, texto: v }); viewSol(t); } catch (e) { busy(b, false); toast(e.message, true); } }; $('#snd').onclick = send; $('#txt').onkeydown = e => { if (e.key === 'Enter') send(); }; }
 }
@@ -574,12 +672,15 @@ async function viewArea(tab, cached) {
       '<details><summary>Cambiar contraseña</summary><label class="f" style="margin-top:8px">Actual<input class="in" type="password" id="pa"></label><label class="f" style="margin-top:8px">Nueva<input class="in" type="password" id="pn" autocomplete="new-password"></label><button class="btn sm" id="pwb" style="margin-top:8px">Guardar</button></details>' +
       '<button class="btn ghost" id="out">Cerrar sesión</button></div><p class="small muted center">¿Dudas? Llámanos al <a href="tel:614065526">614 065 526</a></p>';
   }
-  APP.innerHTML = top('Hola, ' + me.cuenta.nombre.split(' ')[0], S.preview ? 'Vista de dirección · solo lectura' : 'Mi área', null) + '<div class="pad">' + (S.preview ? '<p class="note warn">👁️ Estás viendo el área tal como la ve este cliente. No se puede cambiar nada.</p>' : '') + h + '</div><nav class="bnav">' + TABS.map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + ico(t[2], 22) + '<span>' + t[1] + '</span></button>').join('') + '</nav>';
+  if (tab === 'inicio') h = h.replace('<div id="cxa"></div>', '<div id="cxa"></div>' + todoAMano(me));
+  if (tab === 'monedero') h = '<div id="invx">' + (S.inv ? invitaHtml(S.inv) : '') + '</div>' + h;
+  if (tab === 'cuenta') h = perfilTop(me) + h;
+  APP.innerHTML = top('Hola, ' + me.cuenta.nombre.split(' ')[0], S.preview ? 'Vista de dirección · solo lectura' : 'Mi área', null) + '<div class="pad">' + (S.preview ? '<p class="note warn">👁️ Estás viendo el área tal como la ve este cliente. No se puede cambiar nada.</p>' : '') + h + '</div><nav class="bnav">' + navHtml(TABS, tab) + '</nav>';
   $$('[data-tab]').forEach(b => b.onclick = () => { window.scrollTo(0, 0); viewArea(b.dataset.tab); });
   $$('[data-gotab]').forEach(a => a.onclick = e => { e.preventDefault(); window.scrollTo(0, 0); viewArea(a.dataset.gotab, true); });
   $$('[data-docf]').forEach(b => b.onclick = () => { DOCF = b.dataset.docf; viewArea('docs', true); });
   if ($('#tobcalc')) $('#tobcalc').onclick = () => $('#bcalc').scrollIntoView({ behavior: 'smooth' });
-  bindTiles(); if ($('#cxa')) cExtraLoad(); asisPos();
+  bindTiles(); if ($('#cxa')) cExtraLoad(); asisPos(); areaBind(me, tab);
   if (tab === 'colab') colabPanel($('#bizb'));
   $$('[data-file]').forEach(el => el.onclick = async () => { toast('Preparando el PDF…'); try { const x = await api('cFile', { kind: el.dataset.file, id: el.dataset.id }); const a = document.createElement('a'); a.href = x.data; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast(e.message, true); } });
   const redraw = () => { const y = window.scrollY; viewArea('monedero', true).then(() => window.scrollTo(0, y)); };
@@ -700,7 +801,7 @@ function viewError(m) { APP.innerHTML = top('Efecto Mariposa', '', '') + '<div c
 /* ---------------- v4.10 · Asistente virtual (chat con IA) ---------------- */
 const ASIS = { msgs: LS.get('asis') || [], info: null, busy: false, sid: LS.get('asisSid') || (Math.random().toString(36).slice(2) + Date.now().toString(36)) };
 LS.set('asisSid', ASIS.sid);
-const ASIS_Q = ['¿Qué hacéis?', 'Quiero un presupuesto para mi autocaravana', 'Te mando fotos para que me aconsejes', '¿Cómo funcionan los bonos?', '¿Venís a domicilio?'];
+const ASIS_Q = ['¿Qué hacéis?', 'Quiero un presupuesto para mi autocaravana', 'Te mando fotos para que me aconsejes', '¿Cómo funcionan los bonos?', '¿Venís a domicilio?', 'Quiero hablar con Enrique'];
 const asisAv = () => '<span class="asav" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v12M12 9C9 4 4 4 4 8c0 3 4 4 8 3M12 9c3-5 8-5 8-1 0 3-4 4-8 3M12 13c-3 1-6 3-5 6 1 2 4 0 5-4M12 13c3 1 6 3 5 6-1 2-4 0-5-4"/></svg></span>';
 async function asisInfo() { if (ASIS.info) return ASIS.info; try { ASIS.info = await api('pAsisInfo', {}); } catch (e) { ASIS.info = { activo: false, nombre: 'Brisa' }; } return ASIS.info; }
 function asisFab() {
@@ -715,13 +816,13 @@ function asisFab() {
     if (!visto) setTimeout(() => { const f = document.getElementById('asisfab'); if (f) f.classList.add('mini'); try { sessionStorage.setItem('asisVisto', '1'); } catch (e) {} }, 5000);
   });
 }
-function asisPos() { const f = document.getElementById('asisfab'); if (f) f.classList.toggle('up', !!document.querySelector('.bnav')); }
+function asisPos() { const f = document.getElementById('asisfab'); if (!f) return; if (document.querySelector('.bnav')) { f.remove(); return; } f.classList.remove('up'); }
 let asisScrollT = 0;
 window.addEventListener('scroll', () => { const f = document.getElementById('asisfab'); if (!f) return; asisPos(); f.classList.add('hid'); clearTimeout(asisScrollT); asisScrollT = setTimeout(() => f.classList.remove('hid'), 900); }, { passive: true });
 function asisAct(a, q, i) {
   if (a === 'presupuesto') return q ? '<button class="btn sm" data-asqq="' + i + '">Ver mi presupuesto con estos datos</button>' : '<a class="btn sm" href="#' + (S.token ? 'nuevo' : 'presupuesto') + '">Calcular mi presupuesto</a>';
   if (a === 'bono') return '<a class="btn sm" href="#area" data-asm="monedero">Usar mi bono</a>';
-  if (a === 'whatsapp') return '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/34614065526">Hablar con Enrique por WhatsApp</a>';
+  if (a === 'whatsapp') { const last = (ASIS.msgs.filter(m => m.r === 'u').slice(-1)[0] || {}).t || ''; return '<div class="resc"><div class="rh"><span class="eav">EH</span><div><b>Te paso con Enrique</b><span>Ya le hemos avisado con tu conversación: no tendrás que repetir nada.</span></div></div><div class="rb"><a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/34614065526?text=' + encodeURIComponent('Hola Enrique, vengo del chat de Brisa: ' + last.slice(0, 300)) + '">WhatsApp</a><button class="btn sm ghost" data-llamar="1">Que me llame</button></div></div>'; }
   if (a === 'colabora') return '<a class="btn sm" href="#colabora">Ver cómo ganar dinero</a>';
   return '';
 }
@@ -742,6 +843,7 @@ async function viewAsis() {
       q = String(q || '').trim(); fotos = fotos || [];
       if ((!q && !fotos.length) || ASIS.busy) return;
       if (!q) q = 'Te mando ' + (fotos.length > 1 ? 'estas fotos' : 'esta foto') + ' de mi vehículo. ¿Qué limpieza me recomiendas?';
+      if (!fotos.length && /hablar con (enrique|una persona|alguien|un humano)|persona real|^enrique$|que me llam/i.test(q)) { ASIS.msgs.push({ r: 'u', t: q }); ASIS.msgs.push({ r: 'a', t: '¡Claro! Te paso con Enrique. Escríbele por WhatsApp o dile que te llame: ya tiene nuestra conversación.', a: 'whatsapp' }); LS.set('asis', ASIS.msgs.map(m => Object.assign({}, m, { img: undefined }))); draw(); api('pAsisRescate', { sid: ASIS.sid, msgs: ASIS.msgs.slice(-10).map(m => ({ r: m.r, t: m.t })) }).catch(() => {}); return; }
       ASIS.msgs.push({ r: 'u', t: q, img: fotos.length ? fotos : undefined }); ASIS.busy = true; draw();
       const body = { sid: ASIS.sid, fotos: fotos, msgs: ASIS.msgs.slice(-12).map(m => ({ r: m.r, t: m.t })) };
       try { let r; try { r = await api('pAsis', body); } catch (e1) { if (!/load failed|failed to fetch|network/i.test(e1.message || '')) throw e1; await new Promise(z => setTimeout(z, 1500)); r = await api('pAsis', body); } ASIS.msgs.push({ r: 'a', t: r.texto, a: r.accion, q: r.q || null }); }
@@ -751,6 +853,7 @@ async function viewAsis() {
     $('#ass').onclick = () => { const v = t.value; t.value = ''; send(v); };
     t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#ass').click(); } };
     $$('[data-asq]').forEach(b => b.onclick = () => /fotos/.test(b.dataset.asq) ? $('#asf').click() : send(b.dataset.asq));
+    $$('[data-llamar]').forEach(b => b.onclick = async () => { let tel = S.cuenta && S.cuenta.telefono; if (!tel) { tel = prompt('¿A qué teléfono te llamamos?') || ''; } if (!tel) return; busy(b, true); try { await api('pAsisLlamar', { sid: ASIS.sid, telefono: tel, msgs: ASIS.msgs.slice(-10).map(m => ({ r: m.r, t: m.t })) }); b.textContent = 'Te llamamos pronto ✓'; } catch (e) { busy(b, false); toast(e.message, true); } });
     $$('[data-asqq]').forEach(b => b.onclick = () => { const m = ASIS.msgs[Number(b.dataset.asqq)]; if (!m || !m.q) return; S.q = Object.assign(defQ(), m.q); LS.set('q', S.q); go('presupuesto'); });
     $('#asf').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.onchange = async () => { const fs = Array.from(inp.files || []).slice(0, 3); if (!fs.length) return; if ((inp.files || []).length > 3) toast('Te miro las 3 primeras fotos.'); const urls = []; for (const f of fs) { try { urls.push(await compress(f, 1100, 0.8)); } catch (e) {} } const v = t.value; t.value = ''; send(v, urls); }; inp.click(); };
     $$('[data-asm]').forEach(b => b.onclick = e => { e.preventDefault(); history.replaceState(null, '', location.pathname + '#area'); viewArea(b.dataset.asm); });
@@ -776,6 +879,8 @@ function route() {
   if (h === 'area') return viewArea();
   if (h === 'colabora') return viewColabora();
   if (h === 'asis') return viewAsis();
+  if (h === 'instalar') return viewInstalar();
+  if (h === 'perfil') { LS.set('tab', 'cuenta'); return S.token ? viewArea('cuenta') : go('entrar'); }
   if (h === 'guia') return viewGuia();
   if (h === 'colabora-form') return viewColabForm();
   return S.token ? viewArea() : viewHome();

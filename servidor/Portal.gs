@@ -159,7 +159,7 @@ function clientPreview_(d, u) {
   return { url: clientUrl_() + '#ver=v.' + body + '.' + sign_('v:' + body) };
 }
 function sessionOut_(a) { return { token: ctoken_(a, 's', APP.sesionDias * 864e5), cuenta: accOut_(a) }; }
-function accOut_(a) { return { tipo: a.tipo || 'particular', colab: !!a.colab, colabSol: a.colabSol && a.colabSol.estado || '', nombre: a.nombre, email: a.email, telefono: a.telefono, ofertas: !!a.ofertas, bienvenida: !a.bienvenida && !a.cliente }; }
+function accOut_(a) { return { avatar: a.avatar || '', ref: a.ref || '', tipo: a.tipo || 'particular', colab: !!a.colab, colabSol: a.colabSol && a.colabSol.estado || '', nombre: a.nombre, email: a.email, telefono: a.telefono, ofertas: !!a.ofertas, bienvenida: !a.bienvenida && !a.cliente }; }
 function mailOk_(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e); }
 function throttle_(key, max) {
   const c = CacheService.getScriptCache(), k = 'pt:' + key, n = Number(c.get(k) || 0);
@@ -202,6 +202,7 @@ function pRegister_(d) {
       contacto = c.id;
     }
     const a = { id: 'a-' + uid_().slice(0, 8), email: mail, nombre: nombre, telefono: tel, hash: pwHash_(pw, sal), sal: sal, tipo: 'particular', cliente: cl ? cl.id : '', contacto: contacto, rol: 'titular', ofertas: !!d.ofertas, bienvenida: '', tokenV: 1, activo: true, creado: iso_(), ultimo: iso_(), procedencia: o.texto };
+    if (typeof refFind_ === 'function' && d.invita) { const r = refFind_(d.invita); if (r && r.email !== mail) a.invitadoPor = r.ref; }
     insert_('Cuentas', a);
     if (cl && fillFicha_(cl, a)) update_('Clientes', cl);
     read_('Solicitudes').filter(s => s.email === mail && !s.cuenta).forEach(s => {
@@ -248,6 +249,7 @@ function cSave_(d, u, req) {
   noPreview_(a);
   return locked_(() => {
     if (d.ofertas !== undefined) a.ofertas = !!d.ofertas;
+    if (d.avatar !== undefined) a.avatar = /^(ini|bfly|camper|autocaravana|caravana|coche|monte|sol)$/.test(String(d.avatar)) ? String(d.avatar) : '';
     const antes = { telefono: a.telefono, email: a.email, nombre: a.nombre };
     if (d.telefono !== undefined) { const t = clean_(d.telefono, 30); if (norm_(t).length < 9) fail_('Escribe un teléfono válido.'); a.telefono = t; }
     if (d.nombre) a.nombre = clean_(d.nombre, 80);
@@ -366,6 +368,7 @@ function pRequest_(d) {
     const s = { vehiculoId: vehId, matricula: vMat, servicio: '', vale: vale, id: uid_(), numero: numero, fecha: iso_(), cuenta: acc ? acc.id : '', contacto: contacto, cliente: cl ? cl.id : '', nombre: nombre, telefono: tel, email: email,
       sel: sel, vehiculo: [veh, clean_(d.modelo, 80)].filter(Boolean).join(' · '), resumen: p.resumen, lineas: p.lineas, manual: 0, descuento: null, total: 0,
       estado: 'Recibida', fotos: [], chat: clean_(d.notas, 600) ? [{ at: iso_(), de: 'cliente', texto: clean_(d.notas, 600) }] : [], dia: '', propuesto: '', token: 't' + secret_(), revisado: '', notas: '', carpeta: '', ofertas: !!d.ofertas, actualizado: iso_(), procedencia: o.texto };
+    if (typeof refFind_ === 'function' && d.invita) { const r = refFind_(d.invita); if (r && r.email !== email && !(acc && acc.id === r.id)) { s.invita = r.ref; s.procedencia = (s.procedencia ? s.procedencia + ' · ' : '') + 'Invitado por: ' + r.nombre; } }
     recalc_(s, acc);
     insert_('Solicitudes', s);
     const link = clientUrl_() + '#s=' + s.token;
@@ -630,6 +633,8 @@ function solDoneCore_(cur, u) {
     cur.cliente = c ? (c.cliente || clientFromContact_(c, u)) : '';
   }
   cur.estado = 'Hecha'; cur.actualizado = iso_();
+  if (!cur.invita && cur.cuenta) { const ca = read_('Cuentas').find(x => x.id === cur.cuenta); if (ca && ca.invitadoPor) cur.invita = ca.invitadoPor; }
+  try { if (typeof invitaPremio_ === 'function') invitaPremio_(cur); } catch (e) { console.error(e); }
   if (cur.bono && cur.bono.id && !cur.bono.usado) {
     const m = read_('Monedero').find(x => x.id === cur.bono.id && x.tipo === 'bono');
     if (m && Number(m.usadas) < Number(m.visitas)) {
@@ -2015,6 +2020,7 @@ function asisPrompt_(ctx, corto) {
     'Si dice que es caro o que tiene poco presupuesto: no bajes el precio ni inventes descuentos; agradece que lo diga y ofrece alternativas reales que mantienen nuestro margen: hacer solo interior o solo exterior, la limpieza estándar en vez de la intensiva, quitar extras, traerlo a nuestra base de San Martín de la Vega en lugar de a domicilio (en autocaravanas el domicilio suma un 10 %), el 10 % de bienvenida al crear cuenta (desde 150 €), el 5 % si el vehículo está en San Martín de la Vega, o un bono si limpia varias veces al año (del 7 % al 12 %). Recuerda que los descuentos no se suman. ' +
     'OFERTA DE CIERRE (tu arma para cerrar, úsala con decisión pero sin regalarla de entrada): si el cliente duda, dice que es caro o está a punto de decidir, ofrécele una oferta especial si envía el presupuesto hoy: un 5 % si el servicio pasa de 150 € y un 10 % si pasa de 300 € (sobre el precio sin otros descuentos; no se suma a otros, se aplica el mejor). Para que se aplique, devuelve accion "presupuesto" con el objeto q y "cierre": true, y dile que el botón ya lleva la oferta. No la ofrezcas por debajo de 150 €.\n' +
     'Cuando venga a cuento (cliente con presupuesto justo, que habla de amigos con caravana, de su club, de su trabajo o que pregunta cómo ahorrar), cuéntale con naturalidad el programa de colaboradores: recomendándonos gana entre un 10 % y un 15 % de lo que facturen las personas que traiga, sin inversión, y con eso le puede salir gratis o muy barata su propia limpieza; ofrece accion "colabora". ' +
+    'INVITA Y GANA (para cualquier cliente con cuenta, aunque no sea colaborador): en su área, en Monedero, tiene su enlace y su QR; por cada amigo que haga su primera limpieza de 150 € o más (IVA incluido) le damos 10 € de saldo en su monedero para su próxima limpieza, y su amigo tiene un 10 % en la primera. Si prefiere cobrarlo en dinero, que se haga colaborador.\n' +
     'Destaca el valor sin exagerar: productos profesionales, vamos donde esté el vehículo, fotos del antes y el después, seguimiento en directo y albarán firmado. Nunca critiques a otras empresas ni presiones; si no es buen momento, despídete con cariño y deja la puerta abierta.\n' +
     'PRESUPUESTO: si quiere precio o presupuesto, guíale con UNA pregunta cada vez (las que falten, máximo 5): 1) qué vehículo y tamaño (mini camper, camper mediana, gran camper, caravana pequeña o grande, autocaravana perfilada, capuchina o integral; o coche pequeño, mediano o grande/SUV); 2) antigüedad (hasta 5 años, 5-10, más de 10); 3) cómo está (uso normal o muy sucio, olores, mascotas, manchas) y si quiere interior, exterior o ambos; 4) extras (tapicerías, colchones, ozono); 5) dónde (en nuestra base de San Martín de la Vega o a domicilio, +10 % en autocaravanas). Puedes darle un precio orientativo con la tarifa y, cuando tengas lo básico, devuelve accion "presupuesto" con el objeto "q" relleno para abrir el presupuesto exacto. Anímale a mandar fotos por aquí para recomendarle mejor.\n' +
     'FOTOS: si te mandan fotos, describe en 2-3 frases lo que ves (nivel de suciedad, manchas, moho, pelos, estado de tapicerías o exterior), recomienda estándar o intensiva y los extras que convienen, y aclara que es una valoración orientativa que el equipo confirma al verlo.\n' +
@@ -2077,6 +2083,7 @@ function pAsis_(d, u, req) {
   let out = intento(true, true) || intento(false, true) || intento(true, false);
   const texto = out ? clean_(out.texto, 1500) : 'Perdona, no he podido contestarte ahora. Escríbenos por WhatsApp al 614 065 526.';
   const accion = out && ['presupuesto', 'bono', 'whatsapp', 'colabora'].indexOf(out.accion) >= 0 ? out.accion : (out ? '' : 'whatsapp');
+  if (accion === 'whatsapp' && typeof asisRescate_ === 'function') { try { asisRescate_(sid, H.map(m => ({ r: m.r, t: m.t })).concat(out ? [{ r: 'model', t: out.texto }] : []), req, out ? 'Pide hablar con una persona o hay una queja' : (lleno ? 'Brisa sin cupo de Google' : 'Brisa no ha podido responder')); } catch (e) { console.error(e); } }
   const q = accion === 'presupuesto' ? asisQ_(out.q) : null;
   if (q && (out.cierre || (out.q && out.q.cierre))) q.ck = sign_('cierre:' + Utilities.formatDate(new Date(), APP.zona, 'yyyy-MM-dd'));
   try { insert_('Asistente', { id: uid_(), fecha: iso_(), sesion: sid, cliente: c.cliente, pregunta: H[H.length - 1].t + (fotos.length ? ' [' + fotos.length + ' foto' + (fotos.length > 1 ? 's' : '') + ']' : ''), respuesta: texto, accion: out ? accion : 'error' }); } catch (e) {}

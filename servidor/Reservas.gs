@@ -356,4 +356,3 @@ Object.assign(PORTAL_ACTIONS, {
   margenes: margenes_, agendaDia: agendaDia_
 });
 
-var EM_FIN = '4.13.0';
