@@ -140,12 +140,12 @@ function saveDoc_(folder, name, blob, oldId) {
  */
 function docHtml_(o) {
   const e = emisor_();
-  const logo = dataUri_(APP.logoDriveId), wm = dataUri_(APP.marcaAguaDriveId) || logo;
+  const logo = dataUri_(APP.logoDriveId), wmj = wmPdf_(), wm = wmj || dataUri_(APP.marcaAguaDriveId) || logo;
   const navy = '#102d48', gold = '#ac812e';
   const para = o.para || {};
   const css = '@page{size:A4;margin:0}body{margin:0;font-family:Helvetica,Arial,sans-serif;color:#1d3340;font-size:10px}' +
     '.pg{position:relative;padding:34px 38px 30px;min-height:1050px}' +
-    '.wm{position:absolute;left:50%;top:46%;width:430px;margin-left:-215px;margin-top:-215px;opacity:.06}' +
+    '.wm{position:absolute;left:50%;top:46%;width:460px;margin-left:-230px;margin-top:-188px;opacity:' + (wmj ? '1' : '.08') + '}' +
     '.top{width:100%;border-collapse:collapse}.top td{vertical-align:top;padding:0}.logo{height:62px}' +
     '.em{text-align:right;font-size:9px;line-height:1.55;color:#4d6470}.em b{font-size:11px;color:' + navy + ';letter-spacing:.3px}' +
     '.bar{height:0;border-top:3px solid ' + gold + ';margin:14px 0 16px}' +
@@ -170,6 +170,15 @@ function docHtml_(o) {
   const tot = o.totales && o.totales.length ? '<table class="tot">' + o.totales.map(t => '<tr class="' + (t[2] ? 'b' : '') + '"><td>' + esc_(t[0]) + '</td><td class="r">' + esc_(t[1]) + '</td></tr>').join('') + '</table>' : '';
   return '<html><head><meta charset="utf-8"><style>' + css + '</style></head><body><div class="pg">' + (wm ? '<img class="wm" src="' + wm + '">' : '') +
     head + table + tot + (o.bloques || []).join('') + '<div class="ft">' + esc_(o.pie || [e.nombre, e.web, e.email].filter(Boolean).join(' · ')) + '</div></div></body></html>';
+}
+/** Marca de agua ya aclarada (sin transparencias, que el conversor a PDF no siempre respeta). */
+function wmPdf_() {
+  const c = CacheService.getScriptCache(), k = 'wmpdf1';
+  const v = c.get(k); if (v) return v === '-' ? '' : v;
+  let out = '';
+  try { const r = UrlFetchApp.fetch(APP.appUrl + 'icons/watermark-pdf.png', { muteHttpExceptions: true }); if (r.getResponseCode() === 200) out = 'data:image/png;base64,' + Utilities.base64Encode(r.getContent()); } catch (e) {}
+  c.put(k, out || '-', out ? 21600 : 600);
+  return out;
 }
 function pdf_(html, name) { return Utilities.newBlob(html, MimeType.HTML, name + '.html').getAs(MimeType.PDF).setName(name + '.pdf'); }
 

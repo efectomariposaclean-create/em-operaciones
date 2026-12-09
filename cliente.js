@@ -535,7 +535,7 @@ async function viewArea(tab, cached) {
   $$('[data-gotab]').forEach(a => a.onclick = e => { e.preventDefault(); window.scrollTo(0, 0); viewArea(a.dataset.gotab, true); });
   $$('[data-docf]').forEach(b => b.onclick = () => { DOCF = b.dataset.docf; viewArea('docs', true); });
   if ($('#tobcalc')) $('#tobcalc').onclick = () => $('#bcalc').scrollIntoView({ behavior: 'smooth' });
-  bindTiles(); if ($('#cxa')) cExtraLoad();
+  bindTiles(); if ($('#cxa')) cExtraLoad(); asisPos();
   if (tab === 'colab') colabPanel($('#bizb'));
   $$('[data-file]').forEach(el => el.onclick = async () => { toast('Preparando el PDF…'); try { const x = await api('cFile', { kind: el.dataset.file, id: el.dataset.id }); const a = document.createElement('a'); a.href = x.data; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast(e.message, true); } });
   const redraw = () => { const y = window.scrollY; viewArea('monedero', true).then(() => window.scrollTo(0, y)); };
@@ -664,8 +664,16 @@ function asisFab() {
   const busy = () => /^#(asis|presupuesto|datos|nuevo|bono=|s=|inv=|entrar|registro|olvido)/.test(location.hash) || document.querySelector('.bar');
   if (busy()) return;
   asisInfo().then(i => { if (!i.activo || busy() || document.getElementById('asisfab')) return;
-    document.body.insertAdjacentHTML('beforeend', '<a id="asisfab" class="asisfab' + (document.querySelector('.bnav') ? ' up' : '') + '" href="#asis" aria-label="Pregunta a ' + esc(i.nombre) + '">' + asisAv() + '<span>¿Dudas? Pregunta a <b>' + esc(i.nombre) + '</b></span></a>'); });
+    const visto = sessionStorage.getItem('asisVisto');
+    document.body.insertAdjacentHTML('beforeend', '<a id="asisfab" class="asisfab' + (visto ? ' mini' : '') + '" href="#asis" aria-label="Pregunta a ' + esc(i.nombre) + '">' + asisAv() + '<span>¿Dudas? Pregunta a <b>' + esc(i.nombre) + '</b></span></a>');
+    asisPos();
+    // Se presenta unos segundos la primera vez y luego queda como un botón pequeño que no tapa nada.
+    if (!visto) setTimeout(() => { const f = document.getElementById('asisfab'); if (f) f.classList.add('mini'); try { sessionStorage.setItem('asisVisto', '1'); } catch (e) {} }, 5000);
+  });
 }
+function asisPos() { const f = document.getElementById('asisfab'); if (f) f.classList.toggle('up', !!document.querySelector('.bnav')); }
+let asisScrollT = 0;
+window.addEventListener('scroll', () => { const f = document.getElementById('asisfab'); if (!f) return; asisPos(); f.classList.add('hid'); clearTimeout(asisScrollT); asisScrollT = setTimeout(() => f.classList.remove('hid'), 900); }, { passive: true });
 function asisAct(a, q, i) {
   if (a === 'presupuesto') return q ? '<button class="btn sm" data-asqq="' + i + '">Ver mi presupuesto con estos datos</button>' : '<a class="btn sm" href="#' + (S.token ? 'nuevo' : 'presupuesto') + '">Calcular mi presupuesto</a>';
   if (a === 'bono') return '<a class="btn sm" href="#area" data-asm="monedero">Usar mi bono</a>';

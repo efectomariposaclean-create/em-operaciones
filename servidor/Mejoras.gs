@@ -271,9 +271,19 @@ function presuPdf_(o) {
   const tot = [['Subtotal', eurP_(bruto)]];
   if (o.descuento && o.descuento.imp) tot.push([o.descuento.n + ' (−' + o.descuento.pct + ' %)', '−' + eurP_(o.descuento.imp)]);
   tot.push(['Total (IVA incluido)', eurP_(total), true], ['Base imponible', eurP_(total / 1.21)], ['IVA 21 %', eurP_(total - total / 1.21)]);
-  const cond = '<div class="bx wa"><b>Condiciones</b><br>Precio con IVA incluido y válido durante 15 días. ' + (o.revisado ? 'Presupuesto revisado por Efecto Mariposa.' : 'Lo confirmamos al ver las fotos de tu vehículo: si algo no cuadra, te llamamos antes de nada.') +
-    ' El descuento no se acumula con otras ofertas. Productos profesionales y personal propio; firmas la conformidad al recoger tu vehículo.</div>' +
-    '<div class="bx ok"><b>¿Cómo lo aceptas?</b><br>' + (o.enlace ? 'Desde tu área de clientes o en este enlace: ' + esc_(o.enlace) + '<br>' : 'Pídelo en efectomariposaclean.es (1 minuto) y elige el día. ') + 'O escríbenos por WhatsApp al 614 065 526.</div>';
+  const e = emisor_(), tels = ['614 065 526'].concat(String(e.telefono || '').split(/[\/,;·]+/).map(x => x.trim()).filter(x => x && x.replace(/\D/g, '') !== '614065526'));
+  const pago = e.pago || 'Bizum o transferencia bancaria';
+  const cond = '<div class="bx"><b>Condiciones</b><br>Precio con IVA incluido, válido durante 15 días. ' + (o.revisado ? 'Presupuesto revisado por Efecto Mariposa.' : 'Lo confirmamos al ver las fotos de tu vehículo: si algo no cuadra, te llamamos antes de nada.') +
+    ' El descuento no se acumula con otras ofertas. Trabajamos con productos profesionales y personal propio.</div>' +
+    '<div class="bx ok"><b>Cómo seguimos</b>' +
+    '<table style="width:100%;border-collapse:collapse;margin-top:6px">' + [
+      ['1', 'Aceptas el presupuesto', o.numero ? 'Desde tu área de clientes (Mis solicitudes · ' + esc_(o.numero) + ') o por WhatsApp.' : 'Pídelo en efectomariposaclean.es en 1 minuto o escríbenos por WhatsApp.'],
+      ['2', 'Reserva: 50 % al aceptar', 'Con la señal del 50 % (' + eurP_(total / 2) + ') reservamos y coordinamos contigo el día y el lugar.'],
+      ['3', 'Hacemos el servicio', 'Al terminar revisas el resultado y firmas la conformidad.'],
+      ['4', 'Resto: 50 % al finalizar', 'Pagas el otro 50 % (' + eurP_(total - r2_(total / 2)) + ') al entregarte el vehículo.']
+    ].map(x => '<tr><td style="width:22px;vertical-align:top;padding:4px 0"><b style="display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border:1px solid #1f7a55;border-radius:9px;color:#1f7a55;font-size:8.5px">' + x[0] + '</b></td><td style="padding:4px 0;font-size:9.5px"><b>' + x[1] + '.</b> ' + x[2] + '</td></tr>').join('') + '</table>' +
+    '<div style="margin-top:6px;font-size:9px;color:#4d6470">Forma de pago: ' + esc_(pago) + '.</div></div>' +
+    '<div class="bx wa" style="text-align:center"><b>¿Alguna duda?</b> Llámanos o escríbenos por WhatsApp: <b>' + tels.map(esc_).join('</b> · <b>') + '</b></div>';
   const html = docHtml_({ tipo: 'PRESUPUESTO', numero: o.numero || '', meta: [['Fecha', day_().split('-').reverse().join('/')], ['Válido hasta', day_(new Date(Date.now() + 15 * 864e5)).split('-').reverse().join('/')], ['Vehículo', o.vehiculo], ['Lugar', o.lugar]], para: { nombre: o.nombre || 'Presupuesto orientativo', contacto: o.contacto || '' }, cols: ['Concepto', 'Importe'], right: [1], filas: filas, totales: tot, bloques: [cond] });
   return pdfOut_('Presupuesto Efecto Mariposa' + (o.numero ? ' ' + o.numero : '') + '.pdf', pdf_(html, 'Presupuesto'));
 }
@@ -293,7 +303,7 @@ function pQuotePdf_(d, u, req) {
 /** Solicitud ya enviada (con número): PDF del presupuesto. */
 function pSolPdf_(d) {
   const s = solByToken_(d.t);
-  return presuPdf_({ numero: s.numero, lineas: s.lineas || [], descuento: s.descuento, total: s.total, vehiculo: [s.vehiculo, s.matricula].filter(Boolean).join(' · '), lugar: P_PLACES[Number(s.sel && s.sel.w)] || '', nombre: s.nombre, contacto: [s.telefono, s.email].filter(Boolean).join(' · '), revisado: !!s.revisado, enlace: clientUrl_() + '#s=' + s.token });
+  return presuPdf_({ numero: s.numero, lineas: s.lineas || [], descuento: s.descuento, total: s.total, vehiculo: [s.vehiculo, s.matricula].filter(Boolean).join(' · '), lugar: P_PLACES[Number(s.sel && s.sel.w)] || '', nombre: s.nombre, contacto: [s.telefono, s.email].filter(Boolean).join(' · '), revisado: !!s.revisado });
 }
 /** Área: antes/después de la última limpieza y aviso de «te toca». */
 function cExtra_(d, u, req) {
@@ -365,4 +375,4 @@ Object.assign(PORTAL_ACTIONS, {
   pQuotePdf: pQuotePdf_, pSolPdf: pSolPdf_, cExtra: cExtra_, brisaInforme: brisaInforme_
 });
 
-var EM_FIN = '4.12.0';
+var EM_FIN = '4.12.1';
