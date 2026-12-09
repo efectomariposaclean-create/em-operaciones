@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.19.0';
+const VERSION = '4.20.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -3075,10 +3075,10 @@ function quarterCalc(y, q) {
   const ret = fs.filter(f => ytd(f.fecha)).reduce((n, f) => n + C.num(f.ret), 0);
   return { from: from, to: to, ingresos: ingresos, gastos: gq.reduce((n, m) => n + C.num(m.imponible), 0), gastosDed: gastosDed, beneficio: ingresos - gastosDed, repercutido: repercutido, soportado: soportado, iva303: repercutido - soportado, rend: ingY - gasY, m130: Math.max(0, (ingY - gasY) * 0.2 - prev130 - ret), prev130: prev130, pendientes: gq.filter(m => m.deducible === 'Pendiente').length };
 }
-/* v4.11 · Ajustes de inteligencia artificial (clave, Brisa, normas, pruebas) */
+/* v4.11 · Ajustes de inteligencia artificial (clave, Aurora, normas, pruebas) */
 function iaSheet() {
   return sheet('Inteligencia artificial', '<p class="small muted" style="margin-top:0">' + (S.crm.ia ? 'Activada con tu clave de Google (no se muestra). La usan el asistente de contabilidad y la asistente de clientes.' : 'Desactivada.') + ' Pega una clave nueva para cambiarla.</p>' + (S.crm.iaErr ? '<div class="banner warn" style="margin:0 0 8px">' + icon('alert') + '<span class="small">Último aviso de Google: ' + esc(S.crm.iaErr) + '</span></div>' : '') + (S.crm.ia ? '<button class="btn ghost wide" id="iatest" style="margin-bottom:10px">' + icon('refresh', 's') + 'Probar la conexión</button><div id="iares"></div>' : '') + '<input class="in" id="iak2" autocomplete="off" placeholder="Pega aquí la clave"><div class="actions">' + (S.crm.ia ? '<button class="btn danger" id="iaoff">Desactivar</button>' : '') + '<button class="btn" id="iaok">Guardar clave</button></div>' +
-      (S.crm.ia ? '<label class="f">Nombre de la asistente de clientes</label><div class="row" style="gap:8px"><input class="in grow" id="asn" value="' + esc(S.crm.asisNombre || 'Brisa') + '" maxlength="20"><button class="btn ghost" id="asnok">Guardar</button></div><label class="f">Cómo quieres que venda ' + esc(S.crm.asisNombre || 'Brisa') + ' <span class="tiny muted">(normas tuyas, tienen prioridad)</span></label><textarea class="in" id="asx" rows="5" placeholder="Ej.: Si el cliente duda, ofrécele mandar fotos. Los sábados no trabajamos. En flotas que llamen a Enrique.">' + esc(S.crm.asisExtra || '') + '</textarea><button class="btn ghost wide" id="asxok" style="margin-top:6px">Guardar normas</button><div class="row" style="gap:8px;margin-top:10px"><input class="in grow" id="asq0" value="q haceis?" aria-label="Pregunta de prueba"><button class="btn ghost" id="astest">Probar ' + esc(S.crm.asisNombre || 'Brisa') + '</button></div><div id="asres"></div><button class="btn ghost wide" style="margin-top:10px" id="aslog">' + icon('chat', 's') + 'Ver qué preguntan los clientes</button>' : ''), (sh, close) => {
+      (S.crm.ia ? '<label class="f">Nombre de la asistente de clientes</label><div class="row" style="gap:8px"><input class="in grow" id="asn" value="' + esc(S.crm.asisNombre || 'Aurora') + '" maxlength="20"><button class="btn ghost" id="asnok">Guardar</button></div><label class="f">Cómo quieres que venda ' + esc(S.crm.asisNombre || 'Aurora') + ' <span class="tiny muted">(normas tuyas, tienen prioridad)</span></label><textarea class="in" id="asx" rows="5" placeholder="Ej.: Si el cliente duda, ofrécele mandar fotos. Los sábados no trabajamos. En flotas que llamen a Enrique.">' + esc(S.crm.asisExtra || '') + '</textarea><button class="btn ghost wide" id="asxok" style="margin-top:6px">Guardar normas</button><div class="row" style="gap:8px;margin-top:10px"><input class="in grow" id="asq0" value="q haceis?" aria-label="Pregunta de prueba"><button class="btn ghost" id="astest">Probar ' + esc(S.crm.asisNombre || 'Aurora') + '</button></div><div id="asres"></div><button class="btn ghost wide" style="margin-top:10px" id="aslog">' + icon('chat', 's') + 'Ver qué preguntan los clientes</button>' : ''), (sh, close) => {
       const it = $('#iatest', sh); if (it) it.onclick = async () => { it.disabled = true; $('#iares', sh).innerHTML = '<p class="small muted">Probando…</p>'; try { const r = await api('crmSettings', { iaTest: true }, 90000); const p = r.prueba || {}; $('#iares', sh).innerHTML = p.ok ? '<div class="banner ok" style="margin-bottom:10px">' + icon('check') + '<span class="small">Funciona (' + esc(p.modelo) + '): «' + esc(p.texto) + '»</span></div>' : '<div class="banner bad" style="margin-bottom:10px">' + icon('alert') + '<span class="small">No funciona. ' + esc(p.error) + '</span></div>'; } catch (e) { $('#iares', sh).innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; } it.disabled = false; };
       const asn = $('#asnok', sh); if (asn) asn.onclick = async () => { if (await command(async () => { await api('crmSettings', { asisNombre: $('#asn', sh).value }); await loadCrm(true); }, 'Nombre guardado')) { close(); render(); } };
       const asx = $('#asxok', sh); if (asx) asx.onclick = async () => { await command(async () => { await api('crmSettings', { asisExtra: $('#asx', sh).value }); await loadCrm(true); }, 'Normas guardadas'); };
@@ -3118,10 +3118,10 @@ VIEWS.ia = function () {
   const SUG = ['¿Qué tengo que hacer hoy?', '¿A quién llamo esta semana y qué le digo?', '¿Qué presupuestos están sin respuesta?', '¿Cuánto he facturado este mes?', 'Apunta 40 € de gasoil en Repsol hoy', '¿Qué clientes llevan tiempo sin venir?'];
   const mic = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
   const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
-  const html = '<div class="iatabs"><a href="#/ia" class="on">' + icon('chat', 's') + 'Mi asistente</a><a href="#/contaia">' + icon('euro', 's') + 'Tickets y banco</a><button id="iacfg">' + icon('sliders', 's') + (S.crm.asisNombre || 'Brisa') + ' y conexión</button></div>' +
-    (!S.crm.ia ? '<div class="banner warn" style="margin-top:10px">' + icon('alert') + '<span>Falta la clave de Google. Pulsa «' + esc(S.crm.asisNombre || 'Brisa') + ' y conexión».</span></div>' : '') +
+  const html = '<div class="iatabs"><a href="#/ia" class="on">' + icon('chat', 's') + 'Mi asistente</a><a href="#/contaia">' + icon('euro', 's') + 'Tickets y banco</a><button id="iacfg">' + icon('sliders', 's') + (S.crm.asisNombre || 'Aurora') + ' y conexión</button></div>' +
+    (!S.crm.ia ? '<div class="banner warn" style="margin-top:10px">' + icon('alert') + '<span>Falta la clave de Google. Pulsa «' + esc(S.crm.asisNombre || 'Aurora') + ' y conexión».</span></div>' : '') +
     '<div class="axchat" style="margin-top:10px">' +
-    '<div class="axm ia">Hola, Enrique. Soy tu asistente de dirección: veo tus prospectos, clientes, presupuestos, servicios y facturas. Pregúntame o pídeme cosas («apunta a Ana que la llamo el lunes»). Lo que te proponga hacer, lo confirmas tú.<p class="tiny muted" style="margin:6px 0 0">Solo tú lo ves: ' + esc(S.crm.asisNombre || 'Brisa') + ' y los clientes no tienen acceso a nada de esto.</p></div>' +
+    '<div class="axm ia">Hola, Enrique. Soy tu asistente de dirección: veo tus prospectos, clientes, presupuestos, servicios y facturas. Pregúntame o pídeme cosas («apunta a Ana que la llamo el lunes»). Lo que te proponga hacer, lo confirmas tú.<p class="tiny muted" style="margin:6px 0 0">Solo tú lo ves: ' + esc(S.crm.asisNombre || 'Aurora') + ' y los clientes no tienen acceso a nada de esto.</p></div>' +
     (!X.msgs.length ? '<div class="chips" style="margin:2px 0 4px">' + SUG.map(q => '<button type="button" data-dxq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' : '') +
     X.msgs.map((m, mi) => '<div class="axm ' + (m.r === 'u' ? 'yo' : 'ia') + '">' + md(m.t) + '</div>' + (m.acc && m.acc.length ? m.acc.map((a, ai) => dirActCard(a, mi + '.' + ai)).join('') : '')).join('') +
     (X.busy ? '<div class="axm ia"><span class="axdots"><i></i><i></i><i></i></span> Mirando el CRM…</div>' : '') + '</div>' +
@@ -3279,7 +3279,7 @@ VIEWS.contabilidad = function () {
     '<div class="row" style="gap:8px;margin-top:12px"><div class="seg grow"><button data-f="todos" class="' + (filtro === 'todos' ? 'on' : '') + '">Movimientos</button><button data-f="pend" class="' + (filtro === 'pend' ? 'on' : '') + '">Por revisar</button></div></div>' +
     '<div class="card list" style="padding:2px 14px;margin-top:10px">' + (movs.length ? movs.map(m => '<div class="li" data-g="' + esc(m.id) + '" style="cursor:pointer"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(m.concepto) + '</b><div class="small muted ellipsis">' + C.d(m.fecha) + ' · ' + esc(m.categoria) + (m.origen === 'Almacén' ? ' · almacén' : m.origen === 'Extracto' ? ' · banco' : '') + (m.justificante ? ' · 📎' : '') + '</div></div><div style="text-align:right"><b class="small">' + C.eur(m.total) + '</b><div>' + (m.tipo === 'Impuesto' ? '<span class="chip info">Impuesto</span>' : m.tipo === 'Excluido' ? '<span class="chip">Personal</span>' : m.deducible === 'Pendiente' ? '<span class="chip warn">Revisar</span>' : m.deducible === 'Sí' ? '<span class="chip ok">Deducible</span>' : '<span class="chip">No deduce</span>') + '</div></div></div>').join('') : '<p class="small muted" style="padding:12px 0">Sin movimientos en este trimestre.</p>') + '</div>' +
     '<button class="btn ghost wide" style="margin-top:12px" id="aset">' + icon('sliders') + 'Objetivos y datos de facturación</button>' +
-    (SRV48() ? '<button class="btn ghost wide" style="margin-top:8px" id="aia">' + icon('eye') + 'Inteligencia artificial: ' + (S.crm.ia ? 'activada · ' + esc(S.crm.asisNombre || 'Brisa') : 'desactivada') + '</button>' : '');
+    (SRV48() ? '<button class="btn ghost wide" style="margin-top:8px" id="aia">' + icon('eye') + 'Inteligencia artificial: ' + (S.crm.ia ? 'activada · ' + esc(S.crm.asisNombre || 'Aurora') : 'desactivada') + '</button>' : '');
   return { title: 'Contabilidad', html: html, mount: el => {
     $$('[data-q]', el).forEach(b => b.onclick = () => { S.ui.accQ = b.dataset.q; render(); });
     $('#ay', el).onchange = e => { S.ui.accY = e.target.value; render(); };
@@ -3911,7 +3911,7 @@ async function start() {
   if (sp) { sp.style.opacity = '0'; setTimeout(() => sp.remove(), 260); }
 }
 /* ================================================================== */
-/* v4.12 · Panel de dirección, empresa, marketing e informe de Brisa   */
+/* v4.12 · Panel de dirección, empresa, marketing e informe de Aurora   */
 /* ================================================================== */
 const SRV412 = () => verGE(srvVer(), [4, 12, 0].join('.'));
 Object.assign(ICONS, {
@@ -3945,7 +3945,7 @@ function dpxHtml(x) {
   return '<div class="kpis k4">' +
     k(icon('mail', 's') + 'Solicitudes nuevas', H.nuevas, H.porProgramar ? H.porProgramar + ' por programar' : 'Al día', 'data-act="go" data-to="solicitudes"', H.nuevas ? 'alert' : '') +
     k(icon('users', 's') + 'Usuarios del área', R.total, '+' + R.nuevasMes + ' este mes', 'id="dpu"') +
-    k(icon('chat', 's') + 'Brisa (7 días)', B.preguntas, B.conversaciones + ' conversaciones · ' + B.presupuestos + ' presupuestos', 'data-act="go" data-to="ia"') +
+    k(icon('chat', 's') + 'Aurora (7 días)', B.preguntas, B.conversaciones + ' conversaciones · ' + B.presupuestos + ' presupuestos', 'data-act="go" data-to="ia"') +
     k(icon('plug', 's') + 'Conexiones', malos.length ? malos.length + ' aviso' + (malos.length > 1 ? 's' : '') : 'Todo OK', malos.length ? esc(malos[0].nombre) : x.conexiones.length + ' revisadas', 'id="dpc"', malos.some(c => c.estado === 'bad') ? 'alert' : '') +
     '</div>' +
     '<div class="grid2" style="margin-top:12px">' +
@@ -4126,19 +4126,19 @@ function pubSheet(p) {
     });
 }
 
-/* ---------- Informe semanal de Brisa (en Inteligencia artificial) ---------- */
+/* ---------- Informe semanal de Aurora (en Inteligencia artificial) ---------- */
 const _ia0 = VIEWS.ia;
 VIEWS.ia = function (r) {
   const v = _ia0(r);
   if (!v || !v.html || !isAdmin() || !S.crm || !SRV412() || v.html.indexOf('<div class="axchat"') < 0) return v;
   const inf = S.dpx && S.dpx.informe;
-  v.html = v.html.replace('<div class="axchat"', '<button class="card brinf" id="brinf"><span style="font-size:22px">📊</span><span class="grow" style="text-align:left"><b>Informe semanal de ' + esc(S.crm.asisNombre || 'Brisa') + '</b><span class="small muted" style="display:block">' + (inf && inf.fecha ? 'Del ' + esc(fDate(inf.fecha)) + ' · ' + inf.n + ' preguntas' + (inf.normas && inf.normas.length ? ' · ' + inf.normas.length + ' normas sugeridas' : '') : 'Qué preguntan los clientes y cómo mejorar sus ventas') + '</span></span>' + icon('chev', 's') + '</button><div class="axchat"');
+  v.html = v.html.replace('<div class="axchat"', '<button class="card brinf" id="brinf"><span style="font-size:22px">📊</span><span class="grow" style="text-align:left"><b>Informe semanal de ' + esc(S.crm.asisNombre || 'Aurora') + '</b><span class="small muted" style="display:block">' + (inf && inf.fecha ? 'Del ' + esc(fDate(inf.fecha)) + ' · ' + inf.n + ' preguntas' + (inf.normas && inf.normas.length ? ' · ' + inf.normas.length + ' normas sugeridas' : '') : 'Qué preguntan los clientes y cómo mejorar sus ventas') + '</span></span>' + icon('chev', 's') + '</button><div class="axchat"');
   const m = v.mount;
   v.mount = el => { if (m) m(el); const b = $('#brinf', el); if (b) b.onclick = informeSheet; };
   return v;
 };
 function informeSheet() {
-  const nombre = S.crm.asisNombre || 'Brisa';
+  const nombre = S.crm.asisNombre || 'Aurora';
   sheet('Informe semanal de ' + nombre, '<div id="ibx"><p class="small muted">Cargando…</p></div>', (sh) => {
     const draw = o => {
       if (!o) { $('#ibx', sh).innerHTML = '<p class="small muted">Aún no hay informe. Se hace solo cada lunes a las 9:00 y te llega por correo; o créalo ahora.</p><button class="btn green wide" id="igen">' + icon('spark') + 'Crear el informe ahora</button>'; bind(); return; }
@@ -4541,8 +4541,8 @@ function agDraw(x) {
 /* ---------- Asistente de dirección flotante (en cualquier página) ---------- */
 const DIRSUG = { contabilidad: ['¿Está bien la contabilidad de este mes?', '¿Qué gastos no tienen justificante?'], facturas: ['¿Qué facturas tengo sin cobrar?', '¿Cuánto llevo facturado este mes?'], panel: ['¿Cómo va el mes?', '¿Qué es lo más urgente hoy?'], equipo: ['¿Cómo va el equipo esta semana?', '¿Quién tiene tareas pendientes?'], marketing: ['¿Qué publico esta semana?', '¿De dónde me vienen los clientes?'], servicios: ['¿Qué servicios están en curso?', '¿Hay incidencias abiertas?'], almacen: ['¿Qué producto tengo que comprar?'], comercial: ['¿A quién llamo hoy?', '¿Qué presupuestos están sin respuesta?'], agenda: ['¿Qué tengo esta semana?'] };
 function dirFab() {
-  if (!isAdmin() || !SRV415() || document.getElementById('dirfab')) return;
-  document.body.insertAdjacentHTML('beforeend', '<button id="dirfab" aria-label="Asistente de dirección">' + icon('spark') + '</button><div id="dirpan" hidden><div class="dph"><span class="ic">' + icon('spark') + '</span><div class="grow"><b>Tu asistente</b><small id="dpctx"></small></div><button class="ib" id="dpx" aria-label="Cerrar">' + icon('x') + '</button></div><div class="dpb" id="dpb"></div><div class="dpi"><input class="in" id="dpt" placeholder="Pregúntame o pídeme algo…" autocomplete="off" enterkeyhint="send"><button class="btn" id="dps" aria-label="Enviar">' + icon('send') + '</button></div></div>');
+  if (!S.token || isClient() || (!isAdmin() && !(typeof SRV420 === 'function' && SRV420())) || !SRV415() || document.getElementById('dirfab')) return;
+  document.body.insertAdjacentHTML('beforeend', '<button id="dirfab" aria-label="Asistente de dirección">' + icon('spark') + '</button><div id="dirpan" hidden><div class="dph"><span class="ic">' + icon('spark') + '</span><div class="grow"><b>Aurora</b><small id="dpctx"></small></div><button class="ib" id="dpx" aria-label="Cerrar">' + icon('x') + '</button></div><div class="dpb" id="dpb"></div><div class="dpi"><input class="in" id="dpt" placeholder="Pregúntame o pídeme algo…" autocomplete="off" enterkeyhint="send"><button class="btn" id="dps" aria-label="Enviar">' + icon('send') + '</button></div></div>');
   const pan = $('#dirpan');
   $('#dirfab').onclick = () => { pan.hidden = !pan.hidden; if (!pan.hidden) { dirDraw(); setTimeout(() => $('#dpt').focus(), 50); } };
   $('#dpx').onclick = () => { pan.hidden = true; };
@@ -4553,8 +4553,8 @@ function dirDraw() {
   const X = DIRX(), b = $('#dpb'); if (!b) return;
   const pg = route().name, md2 = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
   $('#dpctx').textContent = 'Estás en: ' + (pg === 'inicio' ? 'Inicio' : pg.charAt(0).toUpperCase() + pg.slice(1));
-  const sug = (DIRSUG[pg] || ['¿Qué tengo que hacer hoy?', '¿A quién llamo esta semana?']);
-  b.innerHTML = (X.msgs.length ? '' : '<p class="small muted">Te ayudo con lo que estás viendo: revisar la contabilidad, cobros, equipo, servicios o marketing. Lo que te proponga hacer lo confirmas tú.</p>') +
+  const sug = !isAdmin() ? ['¿Qué tengo hoy?', '¿Cómo empiezo un servicio?', '¿Cómo apunto una incidencia?', '¿Cómo ficho?'] : (DIRSUG[pg] || ['¿Qué plan tenemos hoy?', '¿A quién llamo esta semana?', '¿Dónde aprieto esta semana?']);
+  b.innerHTML = (X.msgs.length ? '' : (isAdmin() ? '<p class="small muted">Soy Aurora. Te preparo el plan del día y te ayudo con lo que estás viendo: contabilidad, cobros, equipo, servicios o marketing. Lo que te proponga hacer lo confirmas tú.</p>' : '<p class="small muted">Soy Aurora. Pregúntame cómo se hace cualquier cosa del trabajo o de la app. Para precios o algo delicado, Enrique.</p>')) +
     X.msgs.slice(-20).map((m, mi0) => { const mi = X.msgs.length - Math.min(20, X.msgs.length) + mi0; return '<div class="axm ' + (m.r === 'u' ? 'yo' : 'ia') + '">' + md2(m.t) + '</div>' + (m.acc && m.acc.length ? m.acc.map((a, ai) => dirActCard(a, mi + '.' + ai)).join('') : ''); }).join('') +
     (X.busy ? '<div class="axm ia"><span class="asdots"><i></i><i></i><i></i></span></div>' : '') +
     '<div class="chips" style="margin-top:8px">' + sug.map(q => '<button type="button" data-dsq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>';
@@ -4570,7 +4570,7 @@ function dirDraw() {
 async function dirSend2(q) {
   const X = DIRX(); q = String(q || '').trim(); if (!q || X.busy) return;
   X.msgs.push({ r: 'u', t: q }); X.busy = true; dirDraw();
-  try { const r = await api('dirAi', { msgs: X.msgs.map(m => ({ r: m.r, t: m.t })), pagina: route().name }, 120000); X.msgs.push({ r: 'a', t: r.texto, acc: r.acciones || [] }); }
+  try { const r = await api(isAdmin() ? 'dirAi' : 'equipoAi', { msgs: X.msgs.map(m => ({ r: m.r, t: m.t })), pagina: route().name }, 120000); X.msgs.push({ r: 'a', t: r.texto, acc: r.acciones || [] }); }
   catch (e) { X.msgs.push({ r: 'a', t: e.message, acc: [], err: true }); }
   X.busy = false; dirDraw();
   if (route().name === 'ia') render();
@@ -5155,6 +5155,24 @@ VIEWS.clientes = function (r) {
     $$('[data-kp]', el).forEach(b => b.onclick = () => { const k = b.dataset.kp; U.cMant = k === 'mant' ? !U.cMant : false; if (k === 'act') { U.cRel = 'clientes'; U.cTipo = ''; } if (k === 'emp') { U.cRel = 'clientes'; U.cTipo = U.cTipo === 'emp' ? '' : 'emp'; } if (k === 'col') U.cRel = 'colab'; render(); });
   };
   return v;
+};
+
+
+/* ================================================================== */
+/* v4.20 · Aurora: clave de Claude (opcional) y ayuda para el equipo   */
+/* ================================================================== */
+const SRV420 = () => verGE(srvVer(), [4, 20, 0].join('.'));
+DIRSUG.inicio = ['¿Qué plan tenemos hoy?', '¿Dónde aprieto esta semana?', '¿Qué presupuestos están sin respuesta?'];
+const _iaSheet20 = iaSheet;
+iaSheet = function () {
+  _iaSheet20();
+  if (!SRV420()) return;
+  const sh = $$('.sheet').pop(); if (!sh) return;
+  const box = '<div class="card" style="margin:0 0 12px;border:1px solid #d9cbb0;background:#fffaf1"><b>🧠 Motor de Aurora</b><p class="small" style="margin:4px 0 6px">Ahora: <b>' + (S.crm.claude ? 'Claude' + (S.crm.gemini ? ' (con Google de respaldo)' : '') : S.crm.gemini ? 'Google Gemini (gratis, con límite diario)' : 'sin activar') + '</b>.</p><p class="tiny muted" style="margin:0 0 6px">Con una clave de Claude (de pago por uso, normalmente unos pocos euros al mes) Aurora responde mejor y sin el límite gratis de Google. Si Claude falla, responde Google.</p><div class="row" style="gap:8px"><input class="in grow" id="clk" type="password" autocomplete="off" placeholder="' + (S.crm.claude ? 'Clave guardada (no se muestra)' : 'Pega aquí la clave de Claude: sk-ant-…') + '"><button class="btn sm" id="clok">Guardar</button>' + (S.crm.claude ? '<button class="btn sm ghost" id="cloff">Quitar</button>' : '') + '</div></div>';
+  const body = sh.querySelector('.sbody') || sh;
+  const first = body.querySelector('p'); if (first) first.insertAdjacentHTML('afterend', box); else body.insertAdjacentHTML('afterbegin', box);
+  $('#clok', sh).onclick = async () => { const k = $('#clk', sh).value.replace(/[\s"'`]/g, ''); if (!/^sk-ant-[\w\-]{20,}$/.test(k)) return toast('La clave de Claude empieza por sk-ant- y es larga. Cópiala entera.', true); if (await command(async () => { await api('crmSettings', { claudeKey: k }); await loadCrm(true); }, 'Clave de Claude guardada')) { $$('.scrim').forEach(x => x.remove()); iaSheet(); } };
+  const off = $('#cloff', sh); if (off) off.onclick = async () => { if (await command(async () => { await api('crmSettings', { claudeKey: '' }); await loadCrm(true); }, 'Quitada: vuelve a Google')) { $$('.scrim').forEach(x => x.remove()); iaSheet(); } };
 };
 
 start();

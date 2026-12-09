@@ -197,7 +197,7 @@ function resBind(s, t) {
   const can = $('#rcan'); if (can) can.onclick = async () => { if (!confirm('¿Anular la reserva? La señal queda a cuenta para el día que elijas.')) return; busy(can, true); try { await api('pResCancelar', { t: t }); toast('Reserva anulada'); S.me = null; viewSol(t); } catch (e) { busy(can, false); toast(e.message, true); } };
 }
 
-/* ---------------- v4.14 · Área más moderna: avatar, menú con Brisa, «Todo a mano», invita y gana, instalar ---------------- */
+/* ---------------- v4.14 · Área más moderna: avatar, menú con Aurora, «Todo a mano», invita y gana, instalar ---------------- */
 Object.assign(IC, {
   bfly: '<path d="M12 7v12M12 9C9 4 4 4 4 8c0 3 4 4 8 3M12 9c3-5 8-5 8-1 0 3-4 4-8 3M12 13c-3 1-6 3-5 6 1 2 4 0 5-4M12 13c3 1 6 3 5 6-1 2-4 0-5-4"/>',
   gift: '<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M3 13h18M12 9v12M12 9c-2-4-6-4-6-1s6 1 6 1zm0 0c2-4 6-4 6-1s-6 1-6 1z"/>',
@@ -223,12 +223,12 @@ function avInner(k, nombre, s) {
 function avHtml(c, s, k) { c = c || {}; k = k || c.avatar || 'ini'; return '<span class="av" style="width:' + s + 'px;height:' + s + 'px;background:' + (AVS[k] || AVS.ini)[0] + '">' + avInner(k, c.nombre, s) + '</span>'; }
 function navHtml(TABS, tab) {
   const b = t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + ico(t[2], 22) + '<span>' + t[1] + '</span></button>';
-  return TABS.slice(0, 2).map(b).join('') + '<a class="bcen" href="#asis" aria-label="Pregunta a Brisa"><span>' + ico('bfly', 30, '#fff') + '</span><b>Brisa</b></a>' + TABS.slice(2).map(b).join('');
+  return TABS.slice(0, 2).map(b).join('') + '<a class="bcen" href="#asis" aria-label="Pregunta a Aurora"><span>' + ico('bfly', 30, '#fff') + '</span><b>Aurora</b></a>' + TABS.slice(2).map(b).join('');
 }
 function todoAMano(me) {
   const res = me.solicitudes.find(x => ['Recibida', 'Presupuesto revisado', 'Aceptada', 'Programada'].indexOf(x.estado) >= 0 && !x.bono);
   const saldo = (me.monedero || []).filter(m => m.tipo === 'regalo').reduce((t, m) => t + (Number(m.saldo) || 0), 0);
-  const A = [['spark', 'Presupuesto', 'en 1 minuto', '#nuevo', 'g'], ['cal', 'Reservar', res ? 'tu día y hora' : 'pide primero', res ? '#s=' + res.t : '#nuevo', 'b'], ['doc', 'Documentos', 'facturas y PDF', '#area', 'p', 'docs'], ['gift', 'Invita y gana', '10 € por amigo', '#area', 'o', 'monedero'], ['phone', 'Instalar app', 'en tu móvil', '#instalar', 'b'], ['wa', 'Hablar', 'Brisa o Enrique', '#asis', 'g']];
+  const A = [['spark', 'Presupuesto', 'en 1 minuto', '#nuevo', 'g'], ['cal', 'Reservar', res ? 'tu día y hora' : 'pide primero', res ? '#s=' + res.t : '#nuevo', 'b'], ['doc', 'Documentos', 'facturas y PDF', '#area', 'p', 'docs'], ['gift', 'Invita y gana', '10 € por amigo', '#area', 'o', 'monedero'], ['phone', 'Instalar app', 'en tu móvil', '#instalar', 'b'], ['wa', 'Hablar', 'Aurora o Enrique', '#asis', 'g']];
   return '<section class="tam"><h2>Todo a mano</h2><div class="tamg">' + A.map(a => '<a class="tama" href="' + a[3] + '"' + (a[5] ? ' data-gotab="' + a[5] + '"' : '') + '><span class="ti ' + a[4] + '">' + ico(a[0], 20) + '</span><b>' + a[1] + '</b><small>' + a[2] + '</small></a>').join('') + '</div></section>' +
     '<a class="wstrip" href="#area" data-gotab="monedero"><span class="wi">' + ico('wallet', 24, '#fff') + '</span><div><small>TU MONEDERO</small><b>' + eur(saldo) + '</b></div><span class="wl">Invitar y ganar ›</span></a>';
 }
@@ -337,7 +337,7 @@ function viewQuote() {
       opt('w', 1, 'A domicilio', 'Casa, parcela o nave. Si no hay agua o luz, llevamos generador y depósito (puede llevar suplemento).', auto ? '+10 %' : 'Sin recargo', q.w === 1) +
       '<div class="chips" style="margin-top:4px">' + chip('sm', !q.sm, (q.sm ? '✓ ' : '+ ') + 'Mi vehículo está en San Martín de la Vega', '', q.sm) + '</div>' +
       '<p class="note warn" style="margin-top:8px">¿Varias limpiezas al año? Con un <b>bono</b> ahorras hasta un 12 % (Escapadas, Temporadas, Siempre a punto). Pregúntanos al enviar.</p>';
-    const dtxt = C.brisa ? 'Oferta especial de Brisa −' + C.brisa + ' % (enviándolo hoy)' : C.conCuenta ? 'Con tu cuenta (−10 % en el 1.er servicio)' : C.pct === 10 ? 'Bienvenida: −10 % en tu primer servicio' : C.pct === 5 ? 'Vehículos en San Martín de la Vega −5 %' : 'Desde 150 €: −10 % al crear tu cuenta';
+    const dtxt = C.brisa ? 'Oferta especial de Aurora −' + C.brisa + ' % (enviándolo hoy)' : C.conCuenta ? 'Con tu cuenta (−10 % en el 1.er servicio)' : C.pct === 10 ? 'Bienvenida: −10 % en tu primer servicio' : C.pct === 5 ? 'Vehículos en San Martín de la Vega −5 %' : 'Desde 150 €: −10 % al crear tu cuenta';
     const damt = C.conCuenta ? eur(C.conCuenta) : C.pct ? '−' + eur(C.desc) : '';
     APP.innerHTML = top('Tu presupuesto en 1 minuto', 'Paso 1 de 3 · sin cuenta', '') + '<div class="pad">' + h + '</div>' +
       '<div class="bar"><div class="in2"><div class="dsc' + (C.pct || C.conCuenta ? ' on' : '') + '"><span>' + esc(dtxt) + '</span><b>' + damt + '</b></div><div class="row"><div class="tot"><small>Total IVA incluido</small><b>' + eur(C.bruto - C.desc) + '</b></div><a class="btn" href="#datos">Continuar</a></div><div class="small muted" style="font-size:10.5px;margin-top:3px">Lo revisamos con tus fotos y te llamamos si algo no cuadra. <button type="button" class="pdfl" id="qpdf">Descargar en PDF</button></div></div></div>';
@@ -806,7 +806,7 @@ const ASIS = { msgs: LS.get('asis') || [], info: null, busy: false, sid: LS.get(
 LS.set('asisSid', ASIS.sid);
 const ASIS_Q = ['¿Qué hacéis?', 'Quiero un presupuesto para mi autocaravana', 'Te mando fotos para que me aconsejes', '¿Cómo funcionan los bonos?', '¿Venís a domicilio?', 'Quiero hablar con Enrique'];
 const asisAv = () => '<span class="asav" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v12M12 9C9 4 4 4 4 8c0 3 4 4 8 3M12 9c3-5 8-5 8-1 0 3-4 4-8 3M12 13c-3 1-6 3-5 6 1 2 4 0 5-4M12 13c3 1 6 3 5 6-1 2-4 0-5-4"/></svg></span>';
-async function asisInfo() { if (ASIS.info) return ASIS.info; try { ASIS.info = await api('pAsisInfo', {}); } catch (e) { ASIS.info = { activo: false, nombre: 'Brisa' }; } return ASIS.info; }
+async function asisInfo() { if (ASIS.info) return ASIS.info; try { ASIS.info = await api('pAsisInfo', {}); } catch (e) { ASIS.info = { activo: false, nombre: 'Aurora' }; } return ASIS.info; }
 function asisFab() {
   const old = document.getElementById('asisfab'); if (old) old.remove();
   const busy = () => /^#(asis|presupuesto|datos|nuevo|bono=|s=|inv=|entrar|registro|olvido)/.test(location.hash) || document.querySelector('.bar');
@@ -825,7 +825,7 @@ window.addEventListener('scroll', () => { const f = document.getElementById('asi
 function asisAct(a, q, i) {
   if (a === 'presupuesto') return q ? '<button class="btn sm" data-asqq="' + i + '">Ver mi presupuesto con estos datos</button>' : '<a class="btn sm" href="#' + (S.token ? 'nuevo' : 'presupuesto') + '">Calcular mi presupuesto</a>';
   if (a === 'bono') return '<a class="btn sm" href="#area" data-asm="monedero">Usar mi bono</a>';
-  if (a === 'whatsapp') { const last = (ASIS.msgs.filter(m => m.r === 'u').slice(-1)[0] || {}).t || ''; return '<div class="resc"><div class="rh"><span class="eav">EH</span><div><b>Te paso con Enrique</b><span>Ya le hemos avisado con tu conversación: no tendrás que repetir nada.</span></div></div><div class="rb"><a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/34614065526?text=' + encodeURIComponent('Hola Enrique, vengo del chat de Brisa: ' + last.slice(0, 300)) + '">WhatsApp</a><button class="btn sm ghost" data-llamar="1">Que me llame</button></div></div>'; }
+  if (a === 'whatsapp') { const last = (ASIS.msgs.filter(m => m.r === 'u').slice(-1)[0] || {}).t || ''; return '<div class="resc"><div class="rh"><span class="eav">EH</span><div><b>Te paso con Enrique</b><span>Ya le hemos avisado con tu conversación: no tendrás que repetir nada.</span></div></div><div class="rb"><a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/34614065526?text=' + encodeURIComponent('Hola Enrique, vengo del chat de Aurora: ' + last.slice(0, 300)) + '">WhatsApp</a><button class="btn sm ghost" data-llamar="1">Que me llame</button></div></div>'; }
   if (a === 'colabora') return '<a class="btn sm" href="#colabora">Ver cómo ganar dinero</a>';
   return '';
 }

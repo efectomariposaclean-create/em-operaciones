@@ -2006,7 +2006,7 @@ function contactDelete_(d, u) {
 /* ------------------------------------------------------------------ */
 /* v4.10 · Asistente para clientes (chat con IA sobre nuestra web)     */
 /* ------------------------------------------------------------------ */
-const ASIS_NOMBRE = 'Brisa';
+const ASIS_NOMBRE = 'Aurora';
 const ASIS_MAX_DIA = 400;   // mensajes al día en total (protege la cuota gratuita)
 function asisNombre_() { return props_().getProperty('ASIS_NOMBRE') || ASIS_NOMBRE; }
 function asisTarifa_() {
@@ -2075,14 +2075,14 @@ function pAsis_(d, u, req) {
   const H = []; msgs.forEach(m => { const last = H[H.length - 1]; if (last && last.r === m.r) last.t += '\n' + m.t; else H.push({ r: m.r, t: m.t }); });
   while (H.length && H[0].r !== 'user') H.shift();
   if (!H.length || H[H.length - 1].r !== 'user') fail_('Escribe tu pregunta.');
-  if (!props_().getProperty('IA_KEY')) return { texto: 'Ahora mismo no estoy disponible. Escríbenos por WhatsApp al 614 065 526 y te ayudamos.', accion: 'whatsapp' };
+  if (!iaOn_()) return { texto: 'Ahora mismo no estoy disponible. Escríbenos por WhatsApp al 614 065 526 y te ayudamos.', accion: 'whatsapp' };
   const fotos = (Array.isArray(d.fotos) ? d.fotos : []).slice(0, 3).filter(f => /^data:image\/(jpeg|png|webp);base64,/.test(String(f)) && String(f).length < 2500000);
   const contents = H.map((m, i) => { const parts = [{ text: m.t }]; if (i === H.length - 1) fotos.forEach(f => { const mm = String(f).match(/^data:(image\/\w+);base64,(.*)$/); parts.push({ inline_data: { mime_type: mm[1], data: mm[2] } }); }); return { role: m.r, parts: parts }; });
   const c = asisCtx_(req);
   let lleno = false;
   const intento = (corto, json) => {
     if (lleno) return null;
-    const r = iaFetch_({ systemInstruction: { parts: [{ text: asisPrompt_(c.ctx, corto) }] }, contents: contents, generationConfig: json ? { temperature: 0.3, responseMimeType: 'application/json' } : { temperature: 0.3 } });
+    const r = iaFetch_({ systemInstruction: { parts: [{ text: asisPrompt_(c.ctx, corto) }] }, contents: contents, generationConfig: json ? { temperature: 0.3, responseMimeType: 'application/json' } : { temperature: 0.3 }, _rapido: true });
     if (r && r.code === 429) lleno = true;
     if (!r || r.code >= 300 || !r.text) { props_().setProperty('ASIS_ERR', props_().getProperty('IA_ERR') || ''); return null; }
     const j = iaJson_(r.text);
@@ -2093,20 +2093,20 @@ function pAsis_(d, u, req) {
   let out = intento(true, true) || intento(false, true) || intento(true, false);
   const texto = out ? clean_(out.texto, 1500) : 'Perdona, no he podido contestarte ahora. Escríbenos por WhatsApp al 614 065 526.';
   const accion = out && ['presupuesto', 'bono', 'whatsapp', 'colabora'].indexOf(out.accion) >= 0 ? out.accion : (out ? '' : 'whatsapp');
-  if (accion === 'whatsapp' && typeof asisRescate_ === 'function') { try { asisRescate_(sid, H.map(m => ({ r: m.r, t: m.t })).concat(out ? [{ r: 'model', t: out.texto }] : []), req, out ? 'Pide hablar con una persona o hay una queja' : (lleno ? 'Brisa sin cupo de Google' : 'Brisa no ha podido responder')); } catch (e) { console.error(e); } }
+  if (accion === 'whatsapp' && typeof asisRescate_ === 'function') { try { asisRescate_(sid, H.map(m => ({ r: m.r, t: m.t })).concat(out ? [{ r: 'model', t: out.texto }] : []), req, out ? 'Pide hablar con una persona o hay una queja' : (lleno ? 'Aurora sin cupo de Google' : 'Aurora no ha podido responder')); } catch (e) { console.error(e); } }
   const q = accion === 'presupuesto' ? asisQ_(out.q) : null;
   if (q && (out.cierre || (out.q && out.q.cierre))) q.ck = sign_('cierre:' + Utilities.formatDate(new Date(), APP.zona, 'yyyy-MM-dd'));
   try { insert_('Asistente', { id: uid_(), fecha: iso_(), sesion: sid, cliente: c.cliente, pregunta: H[H.length - 1].t + (fotos.length ? ' [' + fotos.length + ' foto' + (fotos.length > 1 ? 's' : '') + ']' : ''), respuesta: texto, accion: out ? accion : 'error' }); } catch (e) {}
   return { texto: texto, accion: accion, q: q, nombre: asisNombre_() };
 }
-/** Dirección: prueba completa de Brisa con una pregunta de ejemplo. */
+/** Dirección: prueba completa de Aurora con una pregunta de ejemplo. */
 function asisTest_(d, u) {
   admin_(u);
   props_().deleteProperty('ASIS_ERR');
   const t0 = Date.now(), r = pAsis_({ sid: 'prueba-' + uid_().slice(0, 6), msgs: [{ r: 'u', t: clean_(d.pregunta, 200) || 'q haceis?' }] }, u, {});
   return { texto: r.texto, accion: r.accion, ms: Date.now() - t0, error: props_().getProperty('ASIS_ERR') || '', modelo: props_().getProperty('IA_MODELO') || IA_MODELO };
 }
-function pAsisInfo_() { return { nombre: asisNombre_(), activo: !!props_().getProperty('IA_KEY') }; }
+function pAsisInfo_() { return { nombre: asisNombre_(), activo: iaOn_() }; }
 /** Dirección: últimas preguntas de los clientes al asistente. */
 function asisLog_(d, u) {
   admin_(u);

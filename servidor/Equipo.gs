@@ -189,7 +189,7 @@ function mktRevision_(d, u) {
   admin_(u);
   const st = mktStats_(d, u);
   const pubs = read_('Publicaciones').slice(-30).map(p => ({ fecha: dd_(p.fecha), red: p.red, estado: p.estado, texto: clean_(p.texto, 160) }));
-  const sys = 'Eres el director de marketing de Efecto Mariposa Clean & Care (limpieza móvil de autocaravanas, campers, caravanas y coches en la Comunidad de Madrid; negocio pequeño y familiar; web con presupuesto en 1 minuto y asistente Brisa; programa Invita y gana y colaboradores). ' +
+  const sys = 'Eres el director de marketing de Efecto Mariposa Clean & Care (limpieza móvil de autocaravanas, campers, caravanas y coches en la Comunidad de Madrid; negocio pequeño y familiar; web con presupuesto en 1 minuto y asistente Aurora; programa Invita y gana y colaboradores). ' +
     'Revisa los datos y di a Enrique, con franqueza y en español de España, cómo va su marketing. Devuelve SOLO JSON {"nota":0-10,"titular":"una frase","bien":["2-4 cosas que van bien"],"mejorar":["2-4 cosas a mejorar con datos"],"acciones":["3-5 acciones concretas para las próximas 2 semanas, con red y día si aplica"]}. ' +
     'No inventes cifras: usa solo las del JSON. Si faltan datos, dilo y propone cómo medirlos.';
   const r = iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify({ hoy: day_(), estadisticas: Object.assign({}, st, { revision: undefined }), ultimasPublicaciones: pubs }) }] }], generationConfig: { temperature: 0.3, responseMimeType: 'application/json' } });

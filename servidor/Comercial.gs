@@ -318,4 +318,3 @@ function cDocsLista_(cid) {
 }
 Object.assign(PORTAL_ACTIONS, { cliMigrar: cliMigrar_, cliCadencia: cliCadencia_ });
 
-var EM_FIN = '4.19.0';

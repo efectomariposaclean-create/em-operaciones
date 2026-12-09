@@ -1,5 +1,5 @@
 /* ================================================================== */
-/* v4.14 · Invita y gana (clientes), avatar y rescate de Brisa         */
+/* v4.14 · Invita y gana (clientes), avatar y rescate de Aurora         */
 /* ================================================================== */
 
 const INV_PREMIO = 10, INV_MINIMO = 150;
@@ -53,7 +53,7 @@ function invitaPremio_(s) {
     'Ver mi monedero', clientUrl_() + '#area');
 }
 
-/* ---------- Brisa: rescate por Enrique ---------- */
+/* ---------- Aurora: rescate por Enrique ---------- */
 function asisRescate_(sid, msgs, req, motivo, extra) {
   const c = CacheService.getScriptCache(), k = 'resc:' + sid;
   if (c.get(k) && !extra) return;

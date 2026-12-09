@@ -1,11 +1,11 @@
 /* ================================================================== */
 /* v4.12 · Panel de dirección, empresa (reuniones y carpeta),          */
-/* marketing, presupuesto en PDF, área más viva e informe de Brisa     */
+/* marketing, presupuesto en PDF, área más viva e informe de Aurora     */
 /* ================================================================== */
 
 /* ---------- 1. Panel de dirección ---------- */
 
-/** Usuarios del área, semáforo de conexiones, Brisa de la semana y lo pendiente de hoy. */
+/** Usuarios del área, semáforo de conexiones, Aurora de la semana y lo pendiente de hoy. */
 function dirPanel_(d, u) {
   admin_(u);
   const now = Date.now(), hoy = day_(), mes = hoy.slice(0, 7), D30 = 30 * 864e5;
@@ -30,7 +30,7 @@ function dirPanel_(d, u) {
     colaboradores: cuentas.filter(c => c.tipo === 'colaborador').length,
     procedencia: proc
   };
-  // Brisa (últimos 7 días)
+  // Aurora (últimos 7 días)
   const desde = new Date(now - 7 * 864e5).toISOString();
   const asis = read_('Asistente').filter(x => String(x.fecha) >= desde && !/^prueba/.test(String(x.sesion || '')));
   const ses = {}; asis.forEach(x => ses[x.sesion] = 1);
@@ -59,18 +59,18 @@ function procLabel_(t) {
   const c = (t.match(/Canal:\s*([A-Z0-9_-]+)/i) || [])[1] || (t ? '' : 'Web');
   if (!c) return t.slice(0, 24) || 'Web';
   const k = c.toUpperCase();
-  return { WEB: 'Web', APP: 'App', DIRECTO: 'Directo', IG: 'Instagram', INSTAGRAM: 'Instagram', FB: 'Facebook', GOOGLE: 'Google', GMB: 'Google', QR: 'QR', WA: 'WhatsApp', WHATSAPP: 'WhatsApp', BRISA: 'Brisa' }[k] || (k.charAt(0) + k.slice(1).toLowerCase()).replace(/[_-]/g, ' ');
+  return { WEB: 'Web', APP: 'App', DIRECTO: 'Directo', IG: 'Instagram', INSTAGRAM: 'Instagram', FB: 'Facebook', GOOGLE: 'Google', GMB: 'Google', QR: 'QR', WA: 'WhatsApp', WHATSAPP: 'WhatsApp', BRISA: 'Aurora' }[k] || (k.charAt(0) + k.slice(1).toLowerCase()).replace(/[_-]/g, ' ');
 }
 function conexiones_() {
   const C = [], p = props_().getProperties(), now = Date.now();
   const add = (k, nombre, estado, texto, ir) => C.push({ k: k, nombre: nombre, estado: estado, texto: texto, ir: ir || '' });
   add('servidor', 'Servidor (Apps Script)', typeof EM_FIN !== 'undefined' && EM_FIN === APP.version ? 'ok' : 'bad', typeof EM_FIN !== 'undefined' && EM_FIN === APP.version ? 'Versión ' + APP.version + ' completa' : 'El código pegado está incompleto: vuelve a pegar el archivo entero', 'sistema');
   add('datos', 'Base de datos (Hojas)', p.SCHEMA_V === SCHEMA_V ? 'ok' : 'warn', p.SCHEMA_V === SCHEMA_V ? 'Al día' : 'Se pondrá al día con la próxima acción', 'sistema');
-  if (!p.IA_KEY) add('ia', 'Inteligencia artificial (Google)', 'warn', 'Sin clave: Brisa y tu asistente están apagados', 'ia');
+  if (!p.IA_KEY && !p.CLAUDE_KEY) add('ia', 'Inteligencia artificial (Google)', 'warn', 'Sin clave: Aurora y tu asistente están apagados', 'ia');
   else if (p.IA_ERR) add('ia', 'Inteligencia artificial (Google)', /límite/.test(p.IA_ERR) ? 'warn' : 'bad', p.IA_ERR, 'ia');
   else add('ia', 'Inteligencia artificial (Google)', 'ok', 'Funcionando' + (now < Number(p.IA_LITE_HASTA || 0) ? ' con el modelo ligero (límite del principal)' : ''), 'ia');
   const nB = Number(p['ASIS_N_' + day_()] || 0);
-  add('brisa', 'Brisa (web y área)', !p.IA_KEY ? 'warn' : p.ASIS_ERR ? 'warn' : 'ok', !p.IA_KEY ? 'Apagada hasta poner la clave' : (p.ASIS_ERR ? 'Último fallo: ' + String(p.ASIS_ERR).slice(0, 120) : 'Activa') + ' · ' + nB + ' mensajes hoy', 'ia');
+  add('brisa', 'Aurora (web y área)', !p.IA_KEY && !p.CLAUDE_KEY ? 'warn' : p.ASIS_ERR ? 'warn' : 'ok', !p.IA_KEY && !p.CLAUDE_KEY ? 'Apagada hasta poner la clave' : (p.ASIS_ERR ? 'Último fallo: ' + String(p.ASIS_ERR).slice(0, 120) : 'Activa') + ' · ' + nB + ' mensajes hoy', 'ia');
   try {
     const used = DriveApp.getStorageUsed(), lim = DriveApp.getStorageLimit(), pct = lim ? Math.round(100 * used / lim) : 0;
     add('drive', 'Google Drive', pct > 90 ? 'bad' : pct > 75 ? 'warn' : 'ok', pct + ' % ocupado (' + (used / 1073741824).toFixed(1) + ' de ' + (lim / 1073741824).toFixed(0) + ' GB)');
@@ -246,7 +246,7 @@ function mktIa_(d, u) {
   const red = ['Instagram', 'Facebook', 'TikTok', 'Google', 'WhatsApp'].indexOf(d.red) >= 0 ? d.red : 'Instagram';
   const sys = 'Eres el community manager de Efecto Mariposa Clean & Care: limpieza profesional y móvil de autocaravanas, campers, caravanas y coches en la Comunidad de Madrid (base en San Martín de la Vega, también a domicilio y en el recinto de Alcalá). Web: efectomariposaclean.es. ' +
     'Escribe en español de España, cercano y profesional, sin exagerar ni prometer imposibles. Nunca pongas nombres de clientes, matrículas ni precios exactos. ' +
-    'Termina con una llamada a la acción suave (pedir presupuesto en 1 minuto en la web o hablar con Brisa, nuestra asistente). ' +
+    'Termina con una llamada a la acción suave (pedir presupuesto en 1 minuto en la web o hablar con Aurora, nuestra asistente). ' +
     'Devuelve SOLO JSON {"texto":"publicación lista para pegar, con 2-4 emojis y saltos de línea","hashtags":"8-12 hashtags locales y del sector","idea_foto":"qué foto o vídeo poner (antes/después, detalle, reel)"}. Adapta el tono y la longitud a ' + red + '.';
   const r = iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: (ctx || 'Tema: ' + clean_(d.tema, 400) || 'Consejo de mantenimiento de autocaravanas') + (d.tema && ctx ? '\nEnfoque: ' + clean_(d.tema, 300) : '') }] }], generationConfig: { temperature: 0.8, responseMimeType: 'application/json' } });
   if (!r) fail_('Pon la clave de Google en Inteligencia artificial.');
@@ -330,7 +330,7 @@ function cExtra_(d, u, req) {
   return { ad: ad, toca: toca };
 }
 
-/* ---------- 4. Informe semanal de Brisa ---------- */
+/* ---------- 4. Informe semanal de Aurora ---------- */
 
 function brisaInforme_(d, u) {
   admin_(u);
@@ -341,11 +341,11 @@ function informeBrisa_(force) {
   const now = Date.now(), desde = new Date(now - 7 * 864e5).toISOString();
   const L = read_('Asistente').filter(x => String(x.fecha) >= desde && !/^prueba/.test(String(x.sesion || '')));
   const base = { fecha: iso_(), n: L.length, conversaciones: Object.keys(L.reduce((o, x) => { o[x.sesion] = 1; return o; }, {})).length };
-  if (L.length < 3) { const o = Object.assign(base, { resumen: 'Esta semana casi no ha habido conversaciones con Brisa: todavía no hay suficiente para sacar conclusiones.', temas: [], perdidas: [], normas: [], ideas: [] }); props_().setProperty('ASIS_INFORME', JSON.stringify(o)); return o; }
+  if (L.length < 3) { const o = Object.assign(base, { resumen: 'Esta semana casi no ha habido conversaciones con Aurora: todavía no hay suficiente para sacar conclusiones.', temas: [], perdidas: [], normas: [], ideas: [] }); props_().setProperty('ASIS_INFORME', JSON.stringify(o)); return o; }
   const txt = L.slice(-120).map(x => '[' + String(x.fecha).slice(0, 10) + ' · ' + (x.accion || '-') + '] P: ' + clean_(x.pregunta, 220) + ' | R: ' + clean_(x.respuesta, 260)).join('\n');
-  const sys = 'Eres el jefe de ventas de Efecto Mariposa Clean & Care y revisas las conversaciones de la semana de Brisa, la asistente comercial de la web. ' +
+  const sys = 'Eres el jefe de ventas de Efecto Mariposa Clean & Care y revisas las conversaciones de la semana de Aurora, la asistente comercial de la web. ' +
     'Normas actuales que le ha puesto Enrique: ' + (props_().getProperty('ASIS_EXTRA') || '(ninguna)') + '. ' +
-    'Devuelve SOLO JSON {"resumen":"2-3 frases para Enrique","temas":[{"tema":"...","n":0}],"perdidas":["momentos en que se pudo perder una venta y por qué"],"normas":["norma nueva y concreta para Brisa, en imperativo, máximo 25 palabras"],"ideas":["mejora para la web, precios o servicios que piden los clientes"]}. ' +
+    'Devuelve SOLO JSON {"resumen":"2-3 frases para Enrique","temas":[{"tema":"...","n":0}],"perdidas":["momentos en que se pudo perder una venta y por qué"],"normas":["norma nueva y concreta para Aurora, en imperativo, máximo 25 palabras"],"ideas":["mejora para la web, precios o servicios que piden los clientes"]}. ' +
     'Máximo 5 temas, 4 pérdidas, 5 normas y 4 ideas. No repitas normas que ya existen. En español de España.';
   const r = iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: txt }] }], generationConfig: { temperature: 0.3, responseMimeType: 'application/json' } });
   if (!r || r.code >= 300 || !r.text) { if (force) fail_(r && r.code === 429 ? IA_LIMITE : 'Google no ha respondido. ' + (props_().getProperty('IA_ERR') || '')); return null; }
@@ -359,7 +359,7 @@ function informeBrisa_(force) {
 function tareasMejoras_() {
   const now = new Date(), dow = Number(Utilities.formatDate(now, APP.zona, 'u')), h = Number(Utilities.formatDate(now, APP.zona, 'H'));
   const k = 'ASIS_INF_' + Utilities.formatDate(now, APP.zona, 'YYYY-ww');
-  if (dow !== 1 || h < 9 || props_().getProperty(k) || !props_().getProperty('IA_KEY')) return;
+  if (dow !== 1 || h < 9 || props_().getProperty(k) || !iaOn_()) return;
   props_().setProperty(k, '1');
   const o = informeBrisa_(false);
   if (!o || !o.n) return;

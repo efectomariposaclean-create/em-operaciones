@@ -232,7 +232,7 @@ function crmSync_(d, u) {
     presupuestos: read_('Presupuestos').filter(p => String(p.fecha) >= from),
     contabilidad: read_('Contabilidad').filter(m => String(m.fecha).slice(0, 10) >= from),
     objetivos: objetivos_(),
-    emisor: emisor_(), ia: !!props_().getProperty('IA_KEY'), iaErr: props_().getProperty('IA_ERR') || '', asisNombre: asisNombre_(), asisExtra: props_().getProperty('ASIS_EXTRA') || '', iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
+    emisor: emisor_(), ia: iaOn_(), claude: !!props_().getProperty('CLAUDE_KEY'), gemini: !!props_().getProperty('IA_KEY'), iaErr: props_().getProperty('IA_ERR') || '', asisNombre: asisNombre_(), asisExtra: props_().getProperty('ASIS_EXTRA') || '', iaModelo: props_().getProperty('IA_MODELO') || IA_MODELO, mesRev: mesPendiente_(),
     fases: FASES, categorias: CAT_CONT, canales: CANALES, vehiculos: VEHICULOS,
     hoy: day_()
   };
@@ -661,7 +661,7 @@ function iaPrompt_() {
 /** Lee una foto, captura, PDF o un mensaje y propone los movimientos para revisarlos uno a uno. */
 function accAi_(d, u) {
   admin_(u);
-  if (!props_().getProperty('IA_KEY')) fail_('Falta activar la lectura automática: Contabilidad › Ajustes › Lectura automática.');
+  if (!iaOn_()) fail_('Falta activar la lectura automática: Contabilidad › Ajustes › Lectura automática.');
   const parts = [{ text: iaPrompt_() }];
   let just = '';
   if (d.data) {
@@ -716,7 +716,7 @@ function avisoContable_() {
 
 /* ------------------------------------------------------------------ */
 /* v4.11 · Asistente de dirección (solo con el PIN de dirección).      */
-/* Ve el CRM; Brisa (clientes) nunca recibe estos datos.               */
+/* Ve el CRM; Aurora (clientes) nunca recibe estos datos.               */
 /* ------------------------------------------------------------------ */
 function dirSnap_() {
   const hoy = day_(), dd = f => f ? Math.round((new Date(String(f).slice(0, 10) + 'T12:00:00Z') - new Date(hoy + 'T12:00:00Z')) / 864e5) : null;
@@ -749,7 +749,7 @@ function dirSnap_() {
 }
 function dirAi_(d, u) {
   admin_(u);
-  if (!props_().getProperty('IA_KEY')) fail_('Activa la inteligencia artificial: pega la clave de Google en Inteligencia artificial › Conexión.');
+  if (!iaOn_()) fail_('Activa la inteligencia artificial: pega la clave de Google en Inteligencia artificial › Conexión.');
   let H = []; (Array.isArray(d.msgs) ? d.msgs : []).slice(-14).forEach(m => { const r = m.r === 'a' ? 'model' : 'user', t = clean_(m.t, 2000); if (!t) return; const l = H[H.length - 1]; if (l && l.r === r) l.t += '\n' + t; else H.push({ r: r, t: t }); });
   while (H.length && H[0].r !== 'user') H.shift();
   if (!H.length || H[H.length - 1].r !== 'user') fail_('Escribe qué necesitas.');
@@ -861,13 +861,14 @@ function crmSettings_(d, u) {
     ['nombre', 'titular', 'nif', 'direccion', 'telefono', 'email', 'web', 'iban', 'pago', 'condiciones'].forEach(k => e[k] = clean_(d.emisor[k], 300));
     props_().setProperty('EMISOR', JSON.stringify(e));
   }
+  if (d.claudeKey !== undefined) { const k = String(d.claudeKey || '').trim(); if (k) props_().setProperty('CLAUDE_KEY', k); else props_().deleteProperty('CLAUDE_KEY'); }
   if (d.iaKey !== undefined) { const k = String(d.iaKey || '').trim(); if (k) props_().setProperty('IA_KEY', k); else props_().deleteProperty('IA_KEY'); }
   if (d.asisExtra !== undefined) { const x = String(d.asisExtra || '').replace(/\r/g, '').slice(0, 4000).trim(); if (x) props_().setProperty('ASIS_EXTRA', x); else props_().deleteProperty('ASIS_EXTRA'); }
   if (d.asisNombre !== undefined) { const nm = clean_(d.asisNombre, 20); if (nm) props_().setProperty('ASIS_NOMBRE', nm); else props_().deleteProperty('ASIS_NOMBRE'); }
   if (d.iaModelo !== undefined) { const m = String(d.iaModelo || '').trim().replace(/[^\w.\-]/g, ''); if (m) props_().setProperty('IA_MODELO', m); else props_().deleteProperty('IA_MODELO'); }
   let prueba;
   if (d.iaTest) { const r = iaFetch_({ contents: [{ role: 'user', parts: [{ text: 'Responde solo con la palabra: funciona' }] }] }); prueba = r ? { ok: r.code < 300 && !!r.text, texto: r.text.slice(0, 80), modelo: r.model, error: props_().getProperty('IA_ERR') || '' } : { ok: false, error: 'No hay clave guardada.' }; }
-  return { objetivos: objetivos_(), emisor: emisor_(), ia: !!props_().getProperty('IA_KEY'), prueba: prueba };
+  return { objetivos: objetivos_(), emisor: emisor_(), ia: iaOn_(), claude: !!props_().getProperty('CLAUDE_KEY'), prueba: prueba };
 }
 function profileSave_(d, u) {
   if (u.rol === 'cliente') fail_('Sin permiso.');
