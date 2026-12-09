@@ -488,7 +488,7 @@ function viewInfo(tipo) {
 function viewLogin(mode) {
   const reg = mode === 'registro', fg = mode === 'olvido';
   APP.innerHTML = '<div class="hero" style="padding-bottom:48px"><div class="lg"><img src="' + LOGO + '" alt="Efecto Mariposa"></div><h1>' + (reg ? 'Crea tu cuenta' : fg ? 'Entrar sin contraseña' : 'Entra en tu área') + '</h1></div><div class="pad lift"><div class="card" style="display:flex;flex-direction:column;gap:10px">' +
-    (reg ? '<label class="f">Nombre y apellidos<input class="in" id="nombre" autocomplete="name"></label><label class="f">Teléfono<input class="in" id="tel" type="tel"></label>' + conocioSel() : '') +
+    (reg ? '<div class="seg2t" role="group" aria-label="Tipo de cuenta"><button type="button" data-tc="particular" class="on">Particular</button><button type="button" data-tc="empresa">Empresa</button></div><div id="empf" style="display:none;flex-direction:column;gap:10px"><label class="f">Nombre de la empresa<input class="in" id="empn" autocomplete="organization"></label><label class="f">CIF (opcional)<input class="in" id="empc"></label></div><label class="f">' + 'Nombre y apellidos' + '<input class="in" id="nombre" autocomplete="name"></label><label class="f">Teléfono<input class="in" id="tel" type="tel"></label>' + conocioSel() : '') +
     '<label class="f">Correo<input class="in" id="email" type="email" autocomplete="email"></label>' +
     (fg ? '' : '<label class="f">Contraseña<input class="in" id="pw" type="password" autocomplete="' + (reg ? 'new-password' : 'current-password') + '"></label>') +
     (reg ? '<label class="ck"><input type="checkbox" id="priv"> <span>Acepto la política de privacidad.</span></label><label class="ck"><input type="checkbox" id="ofer"> <span>Quiero recibir ofertas exclusivas por correo.</span></label><p class="note"><b>−10 % en tu primer servicio</b> desde 150 €.</p>' : '') +
@@ -496,13 +496,15 @@ function viewLogin(mode) {
     (reg || fg ? '<a class="small center" href="#entrar">Ya tengo cuenta</a>' : '<a class="small center" href="#olvido">He olvidado la contraseña</a><a class="small center" href="#registro">Crear cuenta</a>') +
     '</div><a class="small center" href="#">‹ Volver</a></div>';
   conocioBind();
+  $$('[data-tc]').forEach(x => x.onclick = () => { $$('[data-tc]').forEach(y => y.classList.toggle('on', y === x)); $('#empf').style.display = x.dataset.tc === 'empresa' ? 'flex' : 'none'; const l = $('#nombre') && $('#nombre').parentNode; if (l && l.firstChild) l.firstChild.textContent = x.dataset.tc === 'empresa' ? 'Tu nombre (persona de contacto)' : 'Nombre y apellidos'; });
   $('#go').onclick = async () => {
     const b = $('#go'), v = id => ($('#' + id) || {}).value || '';
     busy(b, true);
     try {
       if (fg) { await api('pForgot', { email: v('email') }); busy(b, false); toast('Si el correo tiene cuenta, te llega un enlace en un minuto.'); return; }
       if (reg && !$('#priv').checked) { busy(b, false); return toast('Acepta la política de privacidad.', true); }
-      setSession(await api(reg ? 'pRegister' : 'pLogin', { email: v('email'), password: v('pw'), nombre: v('nombre'), telefono: v('tel'), ofertas: reg && $('#ofer').checked, device: device, ...(reg ? procedencia() : {}) }));
+      const tc = (document.querySelector('[data-tc].on') || {}).dataset; if (reg && tc && tc.tc === 'empresa' && !$('#empn').value.trim()) { busy(b, false); return toast('Pon el nombre de la empresa.', true); }
+      setSession(await api(reg ? 'pRegister' : 'pLogin', { email: v('email'), password: v('pw'), nombre: v('nombre'), telefono: v('tel'), ofertas: reg && $('#ofer').checked, device: device, ...(reg ? Object.assign(procedencia(), tc && tc.tc === 'empresa' ? { tipoCuenta: 'empresa', empresa: $('#empn').value, cif: $('#empc').value } : {}) : {}) }));
       if (LS.get('quiereColab', 0)) { LS.set('quiereColab', 0); go('colabora-form'); } else go('area');
     } catch (e) { busy(b, false); toast(e.message, true); }
   };

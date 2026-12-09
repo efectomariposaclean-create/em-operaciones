@@ -288,3 +288,7 @@ body{background:radial-gradient(60% 34% at 100% 0%,rgba(226,185,100,.20),transpa
 .eav{width:36px;height:36px;border-radius:18px;background:linear-gradient(135deg,#1d4a6e,#102d48);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #ac812e}
 .resc .rb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.resc .rb .btn{display:flex;align-items:center;justify-content:center;width:auto}
 @media (prefers-reduced-motion:reduce){.bnav .bcen span{animation:none}}
+/* v4.15 · alta como particular o empresa */
+.seg2t{display:grid;grid-template-columns:1fr 1fr;background:#eef2f4;border-radius:14px;padding:4px;gap:4px}
+.seg2t button{border:0;background:none;border-radius:10px;min-height:42px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
+.seg2t button.on{background:#fff;color:var(--navy);box-shadow:0 2px 8px rgba(16,45,72,.1)}

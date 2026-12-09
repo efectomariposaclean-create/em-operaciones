@@ -10,7 +10,7 @@
 
 const APP = {
   nombre: 'Efecto Mariposa · Operaciones',
-  version: '4.14.0',
+  version: '4.15.0',
   appUrl: 'https://efectomariposaclean-create.github.io/em-operaciones/',
   diasEnlace: 30,          // días que el enlace del particular sigue activo tras la entrega
   zona: 'Europe/Madrid',
@@ -38,7 +38,7 @@ const TIPOS_INCIDENCIA = ['Suciedad extraordinaria', 'Daño o avería', 'Zona in
 
 const SCHEMA = {
   Clientes:   ['id', 'nombre', 'tipo', 'protocolo', 'tipos', 'contacto', 'telefono', 'email', 'revisor', 'carpeta', 'activo', 'creado', 'avisos', 'nif', 'direccion', 'ritmo', 'ultimo', 'crm', 'tarifa', 'colab', 'colaborador', 'colabDesde'],
-  Usuarios:   ['id', 'nombre', 'rol', 'pin', 'acceso', 'horas', 'activo', 'tokenV', 'empresa', 'creado', 'email', 'telefono', 'baja', 'permiso'],
+  Usuarios:   ['id', 'nombre', 'rol', 'pin', 'acceso', 'horas', 'activo', 'tokenV', 'empresa', 'creado', 'email', 'telefono', 'baja', 'permiso', 'eqRol', 'carnet', 'perm'],
   Servicios:  ['id', 'cliente', 'matricula', 'chasis', 'marca', 'modelo', 'vehiculo', 'tipo', 'estado', 'suciedad', 'alcance', 'exterior', 'extras', 'grupos', 'notas', 'fases', 'maquina', 'recibo', 'creadoPor', 'creado', 'actualizado', 'cerrado', 'archivado', 'carpeta', 'version', 'enlace', 'listo', 'avisos', 'chat', 'resena'],
   Tiempos:    ['id', 'servicio', 'usuario', 'tipo', 'inicio', 'fin', 'motivo'],
   Incidencias:['id', 'servicio', 'tipo', 'texto', 'bloqueante', 'por', 'fecha', 'resuelta', 'visible', 'respuestas', 'revisada'],
@@ -47,6 +47,7 @@ const SCHEMA = {
   Albaranes:  ['id', 'cliente', 'desde', 'hasta', 'n', 'fecha', 'archivo', 'titulo', 'servicios', 'por', 'conformidad'],
   Cambios:    ['id', 'fecha', 'usuario', 'servicio', 'motivo', 'antes', 'despues'],
   Asistente:  ['id', 'fecha', 'sesion', 'cliente', 'pregunta', 'respuesta', 'accion'],
+  Tareas:     ['id', 'para', 'titulo', 'detalle', 'fecha', 'servicio', 'cliente', 'tipo', 'estado', 'creado', 'por', 'hecha'],
   Publicaciones:['id', 'fecha', 'red', 'texto', 'servicio', 'fotos', 'estado', 'publicada', 'creado'],
   Actividad:  ['id', 'fecha', 'usuario', 'servicio', 'accion'],
   Articulos:  ['id', 'codigo', 'tipo', 'grupo', 'nombre', 'marca', 'funcion', 'ubicacion', 'medida', 'nivel', 'cantidad', 'unidad', 'minimo', 'estado', 'precaucion', 'notas', 'compraEstado', 'compraPrioridad', 'compraCantidad', 'compraMotivo', 'proveedor', 'enlace', 'precio', 'foto', 'mini', 'activo', 'actualizado', 'reserva', 'reservaUbi'],
@@ -56,7 +57,7 @@ const SCHEMA = {
   Contactos:  ['id', 'nombre', 'tipo', 'contacto', 'telefono', 'email', 'vehiculo', 'ubicacion', 'fase', 'prioridad', 'proxAccion', 'proxFecha', 'origen', 'importe', 'notas', 'revisar', 'cliente', 'evento', 'carpeta', 'creado', 'actualizado', 'ref', 'colaborador'],
   Facturas:   ['id', 'numero', 'fecha', 'cliente', 'datos', 'lineas', 'imponible', 'ivaPct', 'iva', 'retPct', 'ret', 'total', 'estado', 'cobros', 'vence', 'archivo', 'notas', 'servicios', 'origen', 'por', 'creado', 'anticipo'],
   Presupuestos:['id', 'numero', 'fecha', 'contacto', 'cliente', 'datos', 'lineas', 'imponible', 'ivaPct', 'iva', 'total', 'validez', 'estado', 'archivo', 'notas', 'por', 'creado'],
-  Cuentas:    ['id', 'email', 'nombre', 'telefono', 'hash', 'sal', 'tipo', 'cliente', 'contacto', 'rol', 'ofertas', 'bienvenida', 'tokenV', 'activo', 'creado', 'ultimo', 'procedencia', 'ayuda', 'usuario', 'colab', 'colabSol', 'ref', 'invitadoPor', 'avatar'],
+  Cuentas:    ['id', 'email', 'nombre', 'telefono', 'hash', 'sal', 'tipo', 'cliente', 'contacto', 'rol', 'ofertas', 'bienvenida', 'tokenV', 'activo', 'creado', 'ultimo', 'procedencia', 'ayuda', 'usuario', 'colab', 'colabSol', 'ref', 'invitadoPor', 'avatar', 'empresaNombre', 'cif', 'enlazar'],
   Monedero:   ['id', 'tipo', 'cliente', 'cuenta', 'nombre', 'codigo', 'visitas', 'usadas', 'saldo', 'inicial', 'caduca', 'para', 'de', 'email', 'notas', 'movs', 'creado', 'activo', 'usuario', 'total', 'pagado', 'ref', 'matricula', 'comp', 'estado'],
   Ofertas:    ['id', 'titulo', 'texto', 'pct', 'hasta', 'activa', 'enviada', 'n', 'creado'],
   Solicitudes:['id', 'numero', 'fecha', 'cuenta', 'contacto', 'cliente', 'nombre', 'telefono', 'email', 'sel', 'vehiculo', 'resumen', 'lineas', 'manual', 'descuento', 'total', 'estado', 'fotos', 'chat', 'dia', 'propuesto', 'token', 'revisado', 'notas', 'carpeta', 'ofertas', 'evento', 'actualizado', 'vale', 'procedencia', 'vehiculoId', 'matricula', 'servicio', 'bono', 'reserva', 'horas', 'senal', 'factura', 'recordado', 'invita', 'invitaPagado'],
@@ -65,8 +66,8 @@ const SCHEMA = {
   Contabilidad:['id', 'fecha', 'tipo', 'categoria', 'concepto', 'proveedor', 'imponible', 'ivaPct', 'iva', 'total', 'deducible', 'ivaDed', 'metodo', 'justificante', 'notas', 'origen', 'ref', 'por', 'creado']
 };
 const NOCACHE = { Articulos: 1, Movimientos: 1, Cargas: 1, Ubicaciones: 1 };
-const JSON_COLS = { tipos: 1, acceso: 1, extras: 1, grupos: 1, notas: 1, fases: 1, maquina: 1, recibo: 1, archivado: 1, resuelta: 1, descansos: 1, geo: 1, auditoria: 1, servicios: 1, antes: 1, despues: 1, avisos: 1, conformidad: 1, base: 1, segun: 1, no: 1, crm: 1, tarifa: 1, lineas: 1, cobros: 1, datos: 1, anticipo: 1, sel: 1, descuento: 1, fotos: 1, chat: 1, respuestas: 1, movs: 1, vale: 1, comp: 1, colab: 1, bono: 1, colabSol: 1, reserva: 1, senal: 1 };
-const SCHEMA_V = '21';
+const JSON_COLS = { tipos: 1, acceso: 1, extras: 1, grupos: 1, notas: 1, fases: 1, maquina: 1, recibo: 1, archivado: 1, resuelta: 1, descansos: 1, geo: 1, auditoria: 1, servicios: 1, antes: 1, despues: 1, avisos: 1, conformidad: 1, base: 1, segun: 1, no: 1, crm: 1, tarifa: 1, lineas: 1, cobros: 1, datos: 1, anticipo: 1, sel: 1, descuento: 1, fotos: 1, chat: 1, respuestas: 1, movs: 1, vale: 1, comp: 1, colab: 1, bono: 1, colabSol: 1, reserva: 1, senal: 1, perm: 1 };
+const SCHEMA_V = '22';
 const ARCHIVABLES = ['Servicios', 'Tiempos', 'Incidencias', 'Fotos', 'Jornadas', 'Cambios', 'Actividad'];
 
 /* ------------------------------------------------------------------ */
@@ -837,7 +838,8 @@ function serviceOp_(d, u) {
       case 'edit': {
         const isAdmin = u.rol === 'admin';
         const open = read_('Tiempos').some(t => t.servicio === s.id && t.usuario === u.id && !t.fin);
-        if (!isAdmin && (s.cerrado || !open)) fail_('Solo puedes corregir la matrícula de un servicio en el que estás trabajando.');
+        const puede = open || !!(u.perm && u.perm.corregir);
+        if (!isAdmin && (s.cerrado || !puede)) fail_('Solo puedes corregir la matrícula de un servicio en el que estás trabajando.');
         const reason = clean_(x.reason, 300);
         if (!reason) fail_('Indica el motivo de la corrección.');
         const before = { matricula: s.matricula, chasis: s.chasis, marca: s.marca, modelo: s.modelo, alcance: s.alcance, vehiculo: s.vehiculo };

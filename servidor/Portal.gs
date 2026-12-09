@@ -203,6 +203,7 @@ function pRegister_(d) {
     }
     const a = { id: 'a-' + uid_().slice(0, 8), email: mail, nombre: nombre, telefono: tel, hash: pwHash_(pw, sal), sal: sal, tipo: 'particular', cliente: cl ? cl.id : '', contacto: contacto, rol: 'titular', ofertas: !!d.ofertas, bienvenida: '', tokenV: 1, activo: true, creado: iso_(), ultimo: iso_(), procedencia: o.texto };
     if (typeof refFind_ === 'function' && d.invita) { const r = refFind_(d.invita); if (r && r.email !== mail) a.invitadoPor = r.ref; }
+    if (d.tipoCuenta === 'empresa' && !cl) { a.empresaNombre = clean_(d.empresa, 120) || nombre; a.cif = upper_(d.cif, 20); a.enlazar = true; pmail_(ownerMail_(), '🏢 Nueva empresa en el área: ' + a.empresaNombre, 'Una empresa se ha dado de alta', ['<b>' + esc_(a.empresaNombre) + '</b>' + (a.cif ? ' · ' + esc_(a.cif) : '') + '<br>' + esc_(nombre) + ' · ' + esc_(tel) + ' · ' + esc_(mail), 'Ya puede pedir presupuestos y reservar. Si es una flota que ya trabaja con vosotros, enlázala en Clientes › Empresas para que vea sus vehículos y albaranes.'], 'Abrir en la app', APP.appUrl + '#/clientes'); }
     insert_('Cuentas', a);
     if (cl && fillFicha_(cl, a)) update_('Clientes', cl);
     read_('Solicitudes').filter(s => s.email === mail && !s.cuenta).forEach(s => {

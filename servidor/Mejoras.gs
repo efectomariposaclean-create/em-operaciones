@@ -16,7 +16,7 @@ function dirPanel_(d, u) {
     tipo: a.colab ? 'colaborador' : (a.tipo || 'particular'),
     cliente: a.cliente ? ((clientById_(clients, a.cliente) || {}).nombre || '') : '', clienteId: a.cliente || '',
     creado: a.creado || '', ultimo: a.ultimo || '', procedencia: procLabel_(a.procedencia), origen: clean_(a.procedencia, 200),
-    ofertas: !!a.ofertas, pendiente: !a.hash
+    ofertas: !!a.ofertas, pendiente: !a.hash, enlazar: !!a.enlazar, empresaNombre: a.empresaNombre || '', cif: a.cif || ''
   })).sort((x, y) => String(y.creado).localeCompare(String(x.creado)));
   const proc = {};
   cuentas.forEach(c => { proc[c.procedencia] = (proc[c.procedencia] || 0) + 1; });
@@ -206,7 +206,7 @@ function mktList_(d, u) {
   admin_(u);
   const desde = new Date(Date.now() - 45 * 864e5).toISOString();
   const pubs = read_('Publicaciones').sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-  const usados = {}; pubs.forEach(p => { if (p.servicio) usados[p.servicio] = 1; });
+  const usados = Object.assign({}, typeof mktMarks_ === 'function' ? mktMarks_() : {}); pubs.forEach(p => { if (p.servicio) usados[p.servicio] = 1; });
   const fotos = read_('Fotos'), clients = read_('Clientes');
   const ideas = read_('Servicios').filter(s => s.cerrado && String(s.cerrado) >= desde && !usados[s.id]).map(s => {
     const fs = fotos.filter(f => f.servicio === s.id && !f.incidencia && f.archivo);

@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.14.0';
+const VERSION = '4.15.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -476,6 +476,7 @@ function logout(msg) {
 
 function shell() {
   const r = route(), m = me();
+  if (typeof menu15 === 'function') menu15();
   const side = isClient() ? SIDE_CLIENT : (isAdmin() ? SIDE_ADMIN : SIDE_WORKER);
   const inc = isClient() ? D.incidents().filter(i => !i.resuelta).length : openIncidents().length;
   const tabs = isClient() ? TABS_CLIENT : isAdmin() ? TABS_ADMIN : [['inicio', 'home', 'Inicio'], ['servicios', 'rv', 'Servicios'], ['almacen', 'box', 'Almacén'], ['jornada', 'clock', 'Jornada'], ['mas', 'grid', 'Más']];
@@ -483,7 +484,7 @@ function shell() {
     const map = isClient() ? { servicio: 'inicio', historico: 'buscar' } : { servicio: 'servicios', nuevo: 'servicios', historico: 'buscar', contacto: 'comercial', ficha: 'clientes', repaso: 'almacen', solicitud: 'solicitudes' };
     return (map[r.name] || r.name) === name;
   };
-  const activeTab = name => active(name) || (name === 'mas' && ['incidencias', 'horario', 'buscar', 'albaranes', 'equipo', 'clientes', 'ajustes', 'sistema', 'historico', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing'].indexOf(r.name) >= 0);
+  const activeTab = name => active(name) || (name === 'mas' && ['incidencias', 'horario', 'buscar', 'albaranes', 'equipo', 'clientes', 'ajustes', 'sistema', 'historico', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing', 'persona', 'misdocs'].indexOf(r.name) >= 0);
   return '<div class="app">' +
     '<aside class="side"><div class="brand"><img src="icons/logo-header.png" alt=""><div><b>Efecto Mariposa</b><small>Operaciones</small></div></div>' +
     side.map(x => Array.isArray(x) ? '<a href="#/' + x[0] + '" class="' + (active(x[0]) ? 'on' : '') + '">' + icon(x[1]) + x[2] + ((x[0] === 'incidencias' || x[0] === 'avisos') && inc ? '<span class="badge">' + inc + '</span>' : '') + '</a>' : '<div class="grp">' + x + '</div>').join('') +
@@ -509,7 +510,7 @@ function render(fromSync) {
   const ae = document.activeElement;
   if (fromSync && ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName) && ae.closest('main') && lastRendered === location.hash) { updateStatus(); return; }
   if (fromSync && $('.scrim')) { updateStatus(); return; }
-  if (fromSync && ['nuevo', 'ajustes', 'cuenta', 'horario', 'albaranes', 'almacen', 'buscar', 'equipo', 'clientes', 'sistema', 'jornada', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing'].indexOf(r.name) >= 0 && lastRendered === location.hash) { updateStatus(); return; }
+  if (fromSync && ['nuevo', 'ajustes', 'cuenta', 'horario', 'albaranes', 'almacen', 'buscar', 'equipo', 'clientes', 'sistema', 'jornada', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing', 'persona', 'misdocs'].indexOf(r.name) >= 0 && lastRendered === location.hash) { updateStatus(); return; }
   const y = lastRendered === location.hash ? window.scrollY : 0;
   ROOT.innerHTML = shell();
   const view = isClient() ? (CVIEWS[r.name] || CVIEWS.inicio) : (VIEWS[r.name] || VIEWS.inicio);
@@ -3483,7 +3484,7 @@ function bankSheet(movs) {
 
 /* ---------- Agenda (Google Calendar) ---------- */
 function evDay(e) { return e.todoDia ? new Date(e.inicio).toISOString().slice(0, 10) : madridDay(e.inicio); }
-function evKind(e) { return /^Seguimiento/.test(e.titulo) ? 'seg' : /servicio|limpieza|k2|lavado|interior|exterior/i.test(e.titulo) ? 'srv' : 'otro'; }
+function evKind(e) { return /^Seguimiento/.test(e.titulo) ? 'segx' : /^Reuni/.test(e.titulo) ? 'seg' : /servicio|limpieza|k2|lavado|interior|exterior/i.test(e.titulo) ? 'srv' : 'otro'; }
 function monday(d) { const x = new Date(d + 'T12:00:00Z'), w = (x.getUTCDay() + 6) % 7; return shiftDay(d, -w); }
 VIEWS.agenda = function () {
   if (!isAdmin()) return VIEWS.inicio();
@@ -3497,7 +3498,7 @@ VIEWS.agenda = function () {
     '<div class="row grow" style="gap:6px;justify-content:flex-end"><button class="btn ghost sm" id="agp" aria-label="Anterior">' + icon('back', 's') + '</button><button class="btn ghost sm" id="agh">Hoy</button><button class="btn ghost sm" id="agn" aria-label="Siguiente">' + icon('chev', 's') + '</button><button class="btn green sm" id="agnew">' + icon('plus', 's') + '<span class="hide-s">Evento</span></button></div></div>' +
     '<h2 style="margin:12px 2px 8px">' + esc(title.charAt(0).toUpperCase() + title.slice(1)) + '</h2>' +
     '<div id="agl"><div class="card empty">Cargando tu calendario…</div></div>' +
-    '<div class="row small muted" style="gap:14px;margin-top:8px;flex-wrap:wrap"><span><i class="dot srv"></i>Servicios</span><span><i class="dot seg"></i>Seguimientos</span><span><i class="dot otro"></i>Otros</span></div>';
+    '<div class="row small muted" style="gap:14px;margin-top:8px;flex-wrap:wrap"><span><i class="dot srv"></i>Servicios</span><span><i class="dot seg"></i>Reuniones</span><span><i class="dot otro"></i>Otros</span></div>';
   return { title: 'Agenda', html: html, mount: async el => {
     const move = n => { if (step === 'mes') { const d = new Date(base.slice(0, 8) + '15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); S.ui.agDay = d.toISOString().slice(0, 10); } else S.ui.agDay = shiftDay(base, n * step); render(); };
     $('#agp', el).onclick = () => move(-1); $('#agn', el).onclick = () => move(1);
@@ -3509,6 +3510,7 @@ VIEWS.agenda = function () {
     const box = $('#agl'); if (!box) return;
     if (!r.ok) { box.innerHTML = empty('calendar', 'Calendar sin conectar', 'Ejecuta activarCrm() en el editor de Apps Script para autorizarlo.'); return; }
     const by = {};
+    r.eventos = r.eventos.filter(e => evKind(e) !== 'segx');   // v4.15: el calendario, solo citas; los seguimientos van a Pendientes
     r.eventos.forEach(e => (by[evDay(e)] = by[evDay(e)] || []).push(e));
     Object.keys(by).forEach(d => by[d].sort((a, b) => (a.todoDia ? 0 : 1) - (b.todoDia ? 0 : 1) || a.inicio.localeCompare(b.inicio)));
     const evRow = e => '<div class="ag-e ' + evKind(e) + '" data-e="' + esc(e.id) + '"><span class="ag-t">' + (e.todoDia ? 'Todo el día' : fTime(e.inicio) + '–' + fTime(e.fin)) + '</span><b class="grow ellipsis">' + esc(e.titulo) + '</b></div>';
@@ -4288,6 +4290,297 @@ function mgxBind(b) {
       });
   };
 }
+
+/* ================================================================== */
+/* v4.15 · Menú ordenado, Equipo con fichas, tareas y documentos,      */
+/* listados de clientes, marketing visual, agenda limpia y asistente   */
+/* flotante en cualquier página                                        */
+/* ================================================================== */
+const SRV415 = () => verGE(srvVer(), [4, 15, 0].join('.'));
+Object.assign(ICONS, {
+  idcard: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.5 16c.6-1.6 2-2.5 3.5-2.5s2.9.9 3.5 2.5M14 10h4M14 13h3"/>',
+  tasks2: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/>'
+});
+/* ---------- Menú por uso ---------- */
+let _menu15 = false;
+function menu15() {
+  if (_menu15 || !SRV415()) return; _menu15 = true;
+  SIDE_ADMIN.length = 0;
+  SIDE_ADMIN.push(['inicio', 'home', 'Inicio'], ['agenda', 'calendar', 'Agenda'], ['servicios', 'rv', 'Servicios'], ['solicitudes', 'mail', 'Presupuestos y reservas'], ['incidencias', 'alert', 'Incidencias'], ['almacen', 'box', 'Almacén'], ['jornada', 'clock', 'Mi jornada'],
+    'Clientes y ventas', ['comercial', 'target', 'Comercial'], ['clientes', 'building', 'Clientes'], ['facturas', 'euro', 'Facturas'],
+    'Marketing', ['marketing', 'mega', 'Marketing y redes'], ['monedero', 'gift', 'Bonos y ofertas'],
+    'Equipo', ['equipo', 'users', 'Equipo'], ['horario', 'clock', 'Control horario'],
+    'Dirección', ['panel', 'chart', 'Panel'], ['contabilidad', 'calc', 'Contabilidad'], ['albaranes', 'file', 'Albaranes'], ['buscar', 'search', 'Buscar e historial'], ['ia', 'chat', 'Inteligencia artificial'],
+    'Cuenta', ['ajustes', 'sliders', 'Ajustes'], ['sistema', 'shield', 'Sistema']);
+  SIDE_WORKER.splice(SIDE_WORKER.indexOf('Más') + 1, 0, ['misdocs', 'idcard', 'Mis documentos']);
+}
+menu15();
+VIEWS.mas = function () {
+  const L = isAdmin() ? SIDE_ADMIN : SIDE_WORKER, m = me(), skip = ['inicio', 'servicios', 'almacen', 'jornada'];
+  let html = '<div class="card row" style="gap:12px"><span class="av lg" style="width:44px;height:44px;font-size:15px">' + esc(initials(m.nombre)) + '</span><div class="grow"><b>' + esc(m.nombre) + '</b><div class="small muted">' + (isAdmin() ? 'Dirección' : 'Equipo') + '</div></div><button class="btn sm ghost" id="myd">Mis datos</button></div>';
+  let grp = null, items = [];
+  const flush = () => { if (items.length) html += (grp ? '<h3 class="mgh">' + esc(grp) + '</h3>' : '') + '<div class="card list menu" style="margin-top:6px;padding:4px 14px">' + items.map(x => '<a class="li" href="#/' + x[0] + '" style="text-decoration:none;color:inherit"><span class="ic">' + icon(x[1]) + '</span><b class="grow" style="font-weight:600">' + esc(x[2]) + '</b>' + icon('chev', 's') + '</a>').join('') + '</div>'; items = []; };
+  L.forEach(x => { if (typeof x === 'string') { flush(); grp = x; } else if (skip.indexOf(x[0]) < 0) items.push(x); });
+  flush();
+  html += '<div class="card list menu" style="margin-top:12px;padding:4px 14px"><div class="li" data-act="logout"><span class="ic" style="color:var(--bad)">' + icon('logout') + '</span><b class="grow" style="font-weight:600;color:var(--bad)">Cerrar sesión</b></div></div><p class="tiny muted" style="text-align:center;margin-top:16px">Efecto Mariposa · Operaciones · v' + VERSION + '</p>';
+  return { title: 'Más', html: html, mount: () => { const b = $('#myd'); if (b) b.onclick = profileSheet; } };
+};
+
+/* ---------- Equipo ---------- */
+const EQR = ['Dueño', 'Socio', 'Administración', 'Empleado'];
+VIEWS.equipo = function () {
+  if (!isAdmin()) return VIEWS.inicio();
+  const all = S.data.users.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const act = all.filter(u => !u.baja), bajas = all.filter(u => u.baja);
+  const own = act.filter(u => u.rol === 'admin'), team = act.filter(u => u.rol !== 'admin' && u.rol !== 'cliente'), cli = act.filter(u => u.rol === 'cliente');
+  const row = u => '<a class="li eqr" href="#/persona/' + esc(u.id) + '"><span class="av" style="width:42px;height:42px;font-size:14px">' + esc(initials(u.nombre)) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(u.nombre) + '</b><div class="small muted ellipsis">' + esc([u.eqRol || (u.rol === 'admin' ? 'Dueño' : u.rol === 'cliente' ? (u.empresa || 'Cliente') : 'Empleado'), u.telefono].filter(Boolean).join(' · ')) + '</div></div>' + (u.activo ? '' : '<span class="chip">Pausado</span>') + icon('chev', 's') + '</a>';
+  const html = '<div class="kpis k4"><div class="kpi"><small>Dueños</small><b>' + own.length + '</b></div><div class="kpi"><small>Equipo</small><b>' + team.length + '</b></div><div class="kpi"><small>Accesos de clientes</small><b>' + cli.length + '</b></div><a class="kpi" href="#/horario" style="text-decoration:none"><small>Control horario</small><b>' + icon('clock') + '</b></a></div>' +
+    '<button class="btn green wide" id="unew" style="margin-top:12px">' + icon('plus') + 'Añadir persona</button>' +
+    '<h3 class="mgh">Dueños y socios</h3><div class="card list" style="padding:2px 14px">' + (own.map(row).join('') || '<p class="small muted">Nadie.</p>') + '</div>' +
+    '<h3 class="mgh">Equipo</h3><div class="card list" style="padding:2px 14px">' + (team.map(row).join('') || '<p class="small muted" style="padding:10px 0">Aún no hay empleados.</p>') + '</div>' +
+    (cli.length ? '<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:650">Accesos de clientes (portal de empresa) · ' + cli.length + '</summary><div class="list">' + cli.map(row).join('') + '</div></details>' : '') +
+    (bajas.length ? '<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:650">Perfiles eliminados · ' + bajas.length + '</summary><div class="list">' + bajas.map(u => '<div class="li"><b class="grow">' + esc(u.nombre) + '</b><span class="chip">Baja</span></div>').join('') + '</div></details>' : '');
+  return { title: 'Equipo', back: true, html: html, mount: () => { $('#unew').onclick = () => editUser(null); } };
+};
+VIEWS.persona = function (r) {
+  if (!isAdmin()) return VIEWS.inicio();
+  const u = S.data.users.find(x => x.id === r.id); if (!u) return VIEWS.equipo();
+  const F = S.pf && S.pf.id === u.id ? S.pf : null;
+  if (!F) { api('equipoFicha', { id: u.id }).then(x => { S.pf = x; if (route().name === 'persona') render(); }).catch(e => toast(e.message, true)); return { title: u.nombre, back: true, html: '<div class="card empty">Cargando su ficha…</div>' }; }
+  const tel = F.telefono, wa = String(tel || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const dC = F.carnet ? Math.round((Date.parse(F.carnet + 'T12:00:00Z') - Date.now()) / 864e5) : null;
+  const H = F.horas, cont = F.horasContrato;
+  const pend = F.tareas.filter(t => t.estado !== 'Hecha'), hechas = F.tareas.filter(t => t.estado === 'Hecha');
+  const tRow = t => '<div class="li tkr' + (t.estado === 'Hecha' ? ' done' : '') + '" data-tk="' + esc(t.id) + '"><span class="tkc">' + (t.estado === 'Hecha' ? '✓' : '') + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(t.titulo) + '</b><div class="small muted">' + esc([t.tipo, t.fecha ? C.d(t.fecha) : 'Sin fecha'].join(' · ')) + '</div></div>' + icon('chev', 's') + '</div>';
+  const html = '<div class="card phero"><span class="av" style="width:64px;height:64px;font-size:22px">' + esc(initials(u.nombre)) + '</span><div class="grow" style="min-width:0"><h2 style="margin:0">' + esc(u.nombre) + '</h2><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><span class="chip info">' + esc(F.eqRol || 'Sin rol') + '</span>' + (H.trabajandoAhora ? '<span class="chip ok">● Trabajando ahora</span>' : '') + (u.activo ? '' : '<span class="chip">Pausado</span>') + '</div></div><button class="btn sm ghost" id="ped">' + icon('edit', 's') + 'Editar</button></div>' +
+    '<div class="card"><h2>' + icon('phone', 's') + ' Contacto</h2><div class="list">' +
+    '<div class="li"><div class="grow"><small class="muted">Teléfono</small><b style="display:block">' + esc(tel || '—') + '</b></div>' + (tel ? '<a class="btn sm ghost" href="tel:' + esc(tel) + '">Llamar</a><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' +
+    '<div class="li"><div class="grow"><small class="muted">Correo</small><b style="display:block;overflow-wrap:anywhere">' + esc(F.email || '—') + '</b></div>' + (F.email ? '<a class="btn sm ghost" href="mailto:' + esc(F.email) + '">Correo</a>' : '') + '</div>' +
+    '<div class="li"><div class="grow"><small class="muted">Carné de conducir</small><b style="display:block">' + (F.carnet ? 'Caduca el ' + esc(C.d(F.carnet)) : 'Sin fecha') + '</b></div>' + (dC != null && dC < 60 ? '<span class="chip ' + (dC < 0 ? 'bad' : 'warn') + '">' + (dC < 0 ? 'Caducado' : 'Caduca en ' + dC + ' días') + '</span>' : '') + '</div></div></div>' +
+    '<div class="card"><div class="row between"><h2>' + icon('clock', 's') + ' Horas</h2><a class="link small" href="#/horario">Control horario</a></div><div class="dpn">' +
+    '<div><b>' + String(H.semana).replace('.', ',') + ' h</b><span>esta semana' + (cont ? ' / ' + cont + ' h' : '') + '</span></div><div><b>' + String(H.mes).replace('.', ',') + ' h</b><span>este mes · ' + H.diasMes + ' días</span></div><div><b>' + String(H.mesAnterior).replace('.', ',') + ' h</b><span>mes anterior</span></div><div><b>' + (cont ? Math.round(100 * H.semana / cont) + ' %' : '—') + '</b><span>de su jornada</span></div></div>' +
+    (cont ? '<div class="hbar"><i style="width:' + Math.min(100, Math.round(100 * H.semana / cont)) + '%"></i></div>' : '') + '</div>' +
+    '<div class="card"><div class="row between"><h2>' + icon('tasks2', 's') + ' Tareas</h2><button class="btn sm green" id="tknew">' + icon('plus', 's') + 'Asignar</button></div><div class="list">' + (pend.length ? pend.map(tRow).join('') : '<p class="small muted" style="padding:8px 0">Sin tareas pendientes.</p>') + (hechas.length ? '<details style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Hechas esta semana · ' + hechas.length + '</summary>' + hechas.map(tRow).join('') + '</details>' : '') + '</div></div>' +
+    (u.rol !== 'cliente' ? '<div class="card"><h2>' + icon('shield', 's') + ' Qué puede ver y hacer</h2><p class="small" style="margin:6px 0 0">' + (u.rol === 'admin' ? 'Todo: es de dirección.' : 'Ve <b>Inicio, Servicios, Incidencias, Almacén, su jornada y sus documentos</b>, solo de los clientes que le asignes. <b>Nunca</b> ve facturas, contabilidad, precios, el panel ni los datos de la empresa.') + '</p>' +
+      (u.rol !== 'admin' ? '<label class="small" style="display:flex;gap:10px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="pcor"' + (F.perm.corregir ? ' checked' : '') + '><span><b>Puede corregir datos de los servicios</b> (matrícula o notas que haya puesto mal), aunque no esté fichado en ese servicio. Cada corrección queda registrada con el motivo.</span></label>' : '') + '</div>' : '') +
+    '<details class="card" id="pdocs"><summary style="cursor:pointer"><b>' + icon('idcard', 's') + ' Documentos</b> <span class="small muted">· contratos, nóminas, carné y DNI</span></summary><div id="pdocb"><p class="small muted">Abriendo su carpeta…</p></div></details>';
+  return { title: u.nombre, back: true, html: html, mount: el => {
+    $('#ped', el).onclick = () => personaEdit(u, F);
+    $('#tknew', el).onclick = () => tareaSheet({ para: u.id });
+    $$('[data-tk]', el).forEach(x => x.onclick = () => tareaSheet(F.tareas.find(t => t.id === x.dataset.tk)));
+    const pc = $('#pcor', el); if (pc) pc.onchange = async () => { if (await command(async () => { S.pf = await api('userExtra', { id: u.id, perm: { corregir: pc.checked } }); }, 'Permiso guardado')) render(); };
+    const dd = $('#pdocs', el); if (dd) dd.ontoggle = () => { if (dd.open) eqDocs(u); };
+  } };
+};
+function personaEdit(u, F) {
+  sheet('Datos de ' + u.nombre, '<label class="f" style="margin-top:0">Papel en la empresa</label><div class="chips" id="per">' + EQR.map(x => '<button type="button" data-er="' + x + '" class="' + (F.eqRol === x ? 'on' : '') + '">' + x + '</button>').join('') + '</div>' +
+    '<div class="two"><div><label class="f">Teléfono</label><input class="in" id="pt" type="tel" value="' + esc(F.telefono) + '"></div><div><label class="f">Correo</label><input class="in" id="pm" type="email" value="' + esc(F.email) + '"></div></div>' +
+    '<label class="f">Caducidad del carné de conducir</label><input class="in" type="date" id="pcar" value="' + esc(F.carnet) + '"><p class="tiny muted">Por si coge el vehículo de empresa y hay que identificar al conductor.</p>' +
+    '<div class="actions"><button class="btn ghost" id="pacc">PIN, horas y acceso</button><button class="btn" id="psv">Guardar</button></div>', (sh, close) => {
+      let er = F.eqRol; $$('[data-er]', sh).forEach(b => b.onclick = () => { er = b.dataset.er; $$('[data-er]', sh).forEach(x => x.classList.toggle('on', x === b)); });
+      $('#pacc', sh).onclick = () => { close(); editUser(u); };
+      $('#psv', sh).onclick = async () => { if (await command(async () => { S.pf = await api('userExtra', { id: u.id, eqRol: er, telefono: $('#pt', sh).value, email: $('#pm', sh).value, carnet: $('#pcar', sh).value }); Object.assign(u, { telefono: S.pf.telefono, email: S.pf.email, eqRol: S.pf.eqRol }); }, 'Guardado')) { close(); render(); } };
+    });
+}
+async function eqDocs(u) {
+  const box = $('#pdocb'); if (!box) return;
+  let x; try { x = await api('equipoDocs', { id: u.id }, 90000); } catch (e) { box.innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; return; }
+  box.innerHTML = '<a class="btn ghost wide" target="_blank" rel="noopener" href="' + esc(x.url) + '" style="margin-top:8px">' + icon('folder') + 'Abrir su carpeta en Drive</a>' + x.carpetas.map((f, i) => '<div style="margin-top:12px"><div class="row between"><b class="small">' + esc(f.nombre) + ' · ' + f.archivos.length + '</b><label class="btn sm ghost" style="margin:0">' + icon('upload', 's') + 'Subir<input type="file" data-eu="' + i + '" style="display:none" multiple></label></div>' + (f.archivos.length ? f.archivos.slice(0, 8).map(a => '<a class="li" target="_blank" rel="noopener" href="' + esc(a.url) + '" style="display:flex;text-decoration:none;color:inherit"><span class="grow ellipsis">' + esc(a.nombre) + '</span><span class="tiny muted">' + esc(fDate(a.fecha)) + '</span></a>').join('') : '<p class="tiny muted" style="margin:4px 0 0">Vacía.</p>') + '</div>').join('') + '<p class="tiny muted" style="margin-top:10px">' + esc(u.nombre.split(' ')[0]) + ' ve sus contratos, nóminas y carné desde «Mis documentos» (solo lectura).</p>';
+  $$('[data-eu]', box).forEach(inp => inp.onchange = async () => { const fol = x.carpetas[Number(inp.dataset.eu)].nombre; for (const f of Array.from(inp.files || [])) { if (f.size > 10 * 1024 * 1024) { toast(f.name + ': máximo 10 MB.', true); continue; } toast('Subiendo ' + f.name + '…'); try { await api('equipoSubir', { id: u.id, carpeta: fol, nombre: f.name, data: await fileToData(f) }, 120000); } catch (e) { toast(e.message, true); } } toast('Guardado en «' + fol + '»'); eqDocs(u); });
+}
+/* ---------- Tareas ---------- */
+function tareaSheet(t) {
+  t = t || {}; const nuevo = !t.id, team = S.data.users.filter(u => !u.baja && u.rol !== 'cliente');
+  const svs = D.services().filter(s => !s.cerrado).slice(-30);
+  sheet(nuevo ? 'Asignar tarea' : 'Tarea', '<label class="f" style="margin-top:0">Para</label><select class="in" id="tp">' + team.map(u => '<option value="' + esc(u.id) + '"' + (u.id === t.para ? ' selected' : '') + '>' + esc(u.nombre) + '</option>').join('') + '</select>' +
+    '<label class="f">Qué tiene que hacer</label><input class="in" id="tt" value="' + esc(t.titulo || '') + '" placeholder="Limpiar la camper de Ana">' +
+    '<div class="two"><div><label class="f">Tipo</label><select class="in" id="tty">' + ['Limpieza', 'Llamada', 'Recado', 'Otra'].map(x => '<option' + (x === (t.tipo || 'Limpieza') ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div><div><label class="f">Para el día</label><input class="in" type="date" id="tf" value="' + esc(t.fecha || '') + '"></div></div>' +
+    (svs.length ? '<label class="f">Servicio (opcional)</label><select class="in" id="ts"><option value="">—</option>' + svs.map(s => '<option value="' + esc(s.id) + '"' + (s.id === t.servicio ? ' selected' : '') + '>' + esc([s.matricula || s.chasis, s.vehiculo, (D.client(s.cliente) || {}).nombre].filter(Boolean).join(' · ')) + '</option>').join('') + '</select>' : '') +
+    '<label class="f">Detalles</label><textarea class="in" id="td" rows="3">' + esc(t.detalle || '') + '</textarea>' +
+    '<div class="actions">' + (!nuevo ? '<button class="btn danger ghost" id="tdl">' + icon('trash', 's') + '</button><button class="btn ghost" id="tok">' + (t.estado === 'Hecha' ? 'Reabrir' : '✓ Hecha') + '</button>' : '') + '<button class="btn" id="tsv">' + (nuevo ? 'Asignar' : 'Guardar') + '</button></div><p class="tiny muted">Le llega un correo y la ve en su Inicio.</p>', (sh, close) => {
+      const body = st => ({ id: t.id, para: $('#tp', sh).value, titulo: $('#tt', sh).value, tipo: $('#tty', sh).value, fecha: $('#tf', sh).value, servicio: ($('#ts', sh) || {}).value || '', detalle: $('#td', sh).value, estado: st || t.estado });
+      const done = async () => { S.pf = S.pf && (await api('equipoFicha', { id: S.pf.id })); S.tk = null; close(); render(); };
+      $('#tsv', sh).onclick = async () => { if (await command(() => api('tareaSave', { t: body() }), nuevo ? 'Tarea asignada' : 'Guardada')) done(); };
+      const ok = $('#tok', sh); if (ok) ok.onclick = async () => { if (await command(() => api('tareaSave', { t: body(t.estado === 'Hecha' ? 'Pendiente' : 'Hecha') }), 'Hecho')) done(); };
+      const dl = $('#tdl', sh); if (dl) dl.onclick = async () => { if (await command(() => api('tareaSave', { t: { id: t.id }, borrar: true }), 'Borrada')) done(); };
+    });
+}
+/* Mis tareas en el Inicio (equipo y dirección) */
+const _ini15 = VIEWS.inicio;
+VIEWS.inicio = function (r) {
+  const v = _ini15(r);
+  if (!v || !v.html || !SRV415() || isClient()) return v;
+  v.html = '<div id="mytk">' + (S.tk ? tkHtml(S.tk) : '') + '</div>' + v.html;
+  const m = v.mount; v.mount = el => { if (m) m(el); tkLoad(); };
+  return v;
+};
+async function tkLoad() { try { S.tk = await api('tareasList', {}); } catch (e) { return; } const b = $('#mytk'); if (b) { b.innerHTML = tkHtml(S.tk); tkBind(b); } }
+function tkHtml(L) {
+  const p = L.filter(t => t.estado !== 'Hecha'); if (!p.length) return '';
+  return '<div class="card tkcard"><div class="row between"><h2>' + icon('tasks2', 's') + ' Mis tareas</h2><span class="chip warn">' + p.length + '</span></div><div class="list">' + p.map(t => '<div class="li"><button class="tkc" data-tkd="' + esc(t.id) + '" aria-label="Marcar como hecha"></button><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(t.titulo) + '</b><div class="small muted">' + esc([t.tipo, t.fecha ? C.d(t.fecha) : '', t.porNombre ? 'de ' + t.porNombre : ''].filter(Boolean).join(' · ')) + (t.detalle ? '<br>' + esc(t.detalle) : '') + '</div></div>' + (t.servicio ? '<a class="btn sm ghost" href="#/servicio/' + esc(t.servicio) + '">Ver</a>' : '') + '</div>').join('') + '</div></div>';
+}
+function tkBind(b) { $$('[data-tkd]', b).forEach(x => x.onclick = async () => { x.classList.add('on'); try { await api('tareaSave', { t: { id: x.dataset.tkd, estado: 'Hecha' } }); toast('¡Hecha!'); tkLoad(); } catch (e) { x.classList.remove('on'); toast(e.message, true); } }); }
+/* Mis documentos (cada persona, solo lectura) */
+VIEWS.misdocs = function () {
+  const box = '<div id="mdb"><div class="card empty">Cargando tus documentos…</div></div>';
+  return { title: 'Mis documentos', back: true, html: box, mount: async () => {
+    let L; try { L = await api('misDocs', {}, 90000); } catch (e) { $('#mdb').innerHTML = empty('alert', 'No disponible', e.message); return; }
+    $('#mdb').innerHTML = L.map(c => '<div class="card"><h2>' + esc(c.nombre) + '</h2>' + (c.archivos.length ? '<div class="list">' + c.archivos.map(a => '<div class="li"><span class="grow ellipsis">' + esc(a.nombre) + '</span><span class="tiny muted">' + esc(fDate(a.fecha)) + '</span><button class="btn sm ghost" data-md="' + esc(a.id) + '">' + icon('download', 's') + '</button></div>').join('') + '</div>' : '<p class="small muted" style="margin:4px 0 0">Nada todavía.</p>') + '</div>').join('') + '<p class="tiny muted">Los sube dirección. Si falta algo, pídeselo.</p>';
+    $$('[data-md]').forEach(b => b.onclick = async () => { b.disabled = true; try { const x = await api('misDocGet', { id: b.dataset.md }, 90000); const a = document.createElement('a'); a.href = x.data; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast(e.message, true); } b.disabled = false; });
+  } };
+};
+
+/* ---------- Clientes: pestañas ---------- */
+const _cli15 = VIEWS.clientes;
+VIEWS.clientes = function (r) {
+  if (!SRV415() || !S.crm) return _cli15(r);
+  const tab = S.ui.clTab || 'part';
+  ['part', 'emp', 'col'].forEach(k => { S.ui['cl_' + k] = k === tab; });
+  const v = _cli15(r); if (!v || !v.html) return v;
+  const isCol = c => c.colab && c.colab.activo;
+  const cs = S.crm.clientes.filter(c => c.activo && matchCli(c, S.ui.clQ));
+  const pros = C.activos().filter(c => !S.ui.clQ || norm([c.nombre, c.telefono, c.email].join(' ')).indexOf(norm(S.ui.clQ)) >= 0);
+  const inac = cs.filter(c => c.ultimo && (Date.now() - Date.parse(String(c.ultimo).slice(0, 10) + 'T12:00:00Z')) / 864e5 > 180).sort((a, b) => String(a.ultimo).localeCompare(String(b.ultimo)));
+  const pendE = ((S.dpx && S.dpx.cuentas) || []).filter(c => c.enlazar);
+  const T = [['part', 'Particulares', cs.filter(c => c.tipo !== 'empresa' && !(isCol(c) && c.colab.solo)).length], ['emp', 'Empresas', cs.filter(c => c.tipo === 'empresa').length + pendE.length], ['col', 'Colaboradores', cs.filter(isCol).length], ['pros', 'Prospectos', pros.length], ['inac', 'Inactivos', inac.length]];
+  let extra = '';
+  if (tab === 'pros') extra = '<div class="card list" style="padding:2px 14px;margin-top:10px">' + (pros.length ? pros.slice(0, 120).map(c => rowLink('contacto/' + c.id, esc(c.nombre), esc([c.tipo, c.fase, c.proxAccion ? c.proxAccion + (c.proxFecha ? ' · ' + C.dShort(c.proxFecha) : '') : ''].filter(Boolean).join(' · ')), faseChip(c.fase))).join('') : '<p class="small muted" style="padding:12px 0">Nadie.</p>') + '</div><a class="btn ghost wide" href="#/comercial" style="margin-top:10px">Abrir Comercial</a>';
+  if (tab === 'inac') extra = '<p class="small muted" style="margin:10px 2px 0">Clientes que llevan más de 6 meses sin venir. Un mensaje a tiempo los recupera.</p><div class="card list" style="padding:2px 14px;margin-top:8px">' + (inac.length ? inac.map(c => { const d = Math.round((Date.now() - Date.parse(String(c.ultimo).slice(0, 10) + 'T12:00:00Z')) / 864e5), wa = String(c.telefono || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'); return '<div class="li"><a class="grow" href="#/ficha/' + esc(c.id) + '" style="text-decoration:none;color:inherit;min-width:0"><b class="ellipsis" style="display:block">' + esc(c.nombre) + '</b><span class="small muted">Último servicio ' + esc(C.dShort(c.ultimo)) + ' · hace ' + Math.round(d / 30) + ' meses</span></a>' + (c.telefono ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola ' + String(c.contacto || c.nombre).split(' ')[0] + ', soy Enrique de Efecto Mariposa 🦋 Hace tiempo que no dejamos tu vehículo como nuevo. ¿Te reservo un hueco este mes? Esta semana tengo días libres.') + '">' + icon('whatsapp', 's') + 'Recuperar</a>' : '') + '</div>'; }).join('') : '<p class="small muted" style="padding:12px 0">Ninguno: ¡todos vuelven! 👏</p>') + '</div>';
+  const pendHtml = tab === 'emp' && pendE.length ? '<div class="banner warn" style="display:block;margin-top:10px"><b>' + pendE.length + ' empresa' + (pendE.length > 1 ? 's se han' : ' se ha') + ' dado de alta en el área</b><p class="small" style="margin:4px 0 0">Ya pueden pedir y reservar. Si es una flota que ya trabaja con vosotros, enlázala para que vea sus vehículos, fotos y albaranes.</p>' + pendE.map(a => '<div class="row" style="gap:8px;margin-top:8px;border-top:1px solid rgba(0,0,0,.08);padding-top:8px"><div class="grow"><b>' + esc(a.empresaNombre || a.nombre) + '</b><div class="small">' + esc([a.cif, a.nombre, a.telefono, a.email].filter(Boolean).join(' · ')) + '</div></div><button class="btn sm" data-enl="' + esc(a.id) + '">Enlazar</button></div>').join('') + '</div>' : '';
+  v.html = '<div class="cltabs"><div class="chips cltb">' + T.map(t => '<button type="button" data-clt="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + ' · ' + t[2] + '</button>').join('') + '</div></div><div class="clwrap" data-tab="' + tab + '">' + (pendHtml + v.html.replace('<div class="kpis k4" style="margin-top:10px">', '<div class="kpis k4 clk" style="margin-top:10px">')) + extra + '</div>';
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    $$('[data-clt]', el).forEach(b => b.onclick = () => { S.ui.clTab = b.dataset.clt; render(); });
+    $$('[data-enl]', el).forEach(b => b.onclick = () => enlazarSheet(pendE.find(a => a.id === b.dataset.enl)));
+    if (tab === 'emp' && !S.dpx) api('dirPanel', {}, 90000).then(x => { S.dpx = x; if (x.cuentas.some(c => c.enlazar)) render(); }).catch(() => {});
+  };
+  return v;
+};
+function enlazarSheet(a) {
+  const emps = S.crm.clientes.filter(c => c.activo && c.tipo === 'empresa').sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+  sheet('Enlazar ' + (a.empresaNombre || a.nombre), '<p class="small" style="margin-top:0">' + esc([a.nombre, a.telefono, a.email].filter(Boolean).join(' · ')) + '</p><label class="f">¿Es una de vuestras empresas?</label><select class="in" id="eel"><option value="">No: crear empresa nueva «' + esc(a.empresaNombre || a.nombre) + '»</option>' + emps.map(c => '<option value="' + esc(c.id) + '">' + esc(c.nombre) + '</option>').join('') + '</select><p class="tiny muted">Tendrá acceso de responsable: vehículos, fotos, incidencias, albaranes y facturas de esa empresa. Le llega un correo.</p><div class="actions"><button class="btn ghost" id="enr">Dejar sin enlazar</button><button class="btn" id="enok">Enlazar</button></div>', (sh, close) => {
+    $('#enok', sh).onclick = async () => { if (await command(async () => { await api('cuentaEnlazar', { id: a.id, cliente: $('#eel', sh).value }); S.dpx = await api('dirPanel', {}, 90000); await loadCrm(true); }, 'Empresa enlazada')) { close(); render(); } };
+    $('#enr', sh).onclick = async () => { if (await command(async () => { await api('cuentaEnlazar', { id: a.id, rechazar: true }); S.dpx = await api('dirPanel', {}, 90000); }, 'Hecho')) { close(); render(); } };
+  });
+}
+
+/* ---------- Marketing y redes (visual) ---------- */
+VIEWS.marketing = function () {
+  if (!isAdmin()) return VIEWS.inicio();
+  if (!SRV415()) return { title: 'Marketing y redes', back: true, html: '<div class="banner warn">' + icon('alert') + '<span>Pega el servidor nuevo (v4.15) en Apps Script.</span></div>' };
+  const M = S.mkt, ST = S.mks, tab = S.ui.mkt2 || 'resumen';
+  if (!M || !ST) { Promise.all([api('mktList', {}, 90000), api('mktStats', {}, 90000)]).then(x => { S.mkt = x[0]; S.mks = x[1]; if (route().name === 'marketing') render(); }).catch(e => toast(e.message, true)); return { title: 'Marketing y redes', back: true, html: '<div class="card empty">Cargando…</div>' }; }
+  const hoy = madridDay(), mes = hoy.slice(0, 7), wk = weekStart(hoy);
+  const pub = M.pubs.filter(p => p.estado === 'Publicada'), semana = pub.filter(p => p.fecha >= wk).length, enMes = pub.filter(p => p.fecha.slice(0, 7) === mes).length;
+  const sols = ST.procedencia.reduce((t, p) => t + p.solicitudes, 0), contr = ST.procedencia.reduce((t, p) => t + p.contratadas, 0);
+  const T = [['resumen', 'chart', 'Resumen'], ['fotos', 'image', 'Fotos de servicios'], ['plan', 'calendar', 'Publicaciones'], ['redes', 'mega', 'Redes y ofertas']];
+  const bars = (L, val, lab, max, cls) => { const mx = max || Math.max(1, ...L.map(val)); return L.map(x => '<div class="hb"><span class="hl">' + lab(x) + '</span><div class="ht"><i class="' + (cls || '') + '" style="width:' + Math.round(100 * val(x) / mx) + '%"></i></div><b>' + val(x) + '</b></div>').join(''); };
+  let body = '';
+  if (tab === 'resumen') {
+    const mxS = Math.max(ST.objetivo + 1, ...ST.semanas.map(s => s.n)), R = ST.revision;
+    body = '<div class="kpis k4"><div class="kpi ' + (semana < ST.objetivo ? 'alert' : '') + '"><small>Esta semana</small><b>' + semana + ' / ' + ST.objetivo + '</b><small class="tiny muted">publicaciones</small></div><div class="kpi"><small>Este mes</small><b>' + enMes + '</b><small class="tiny muted">publicadas</small></div><div class="kpi"><small>Solicitudes 90 días</small><b>' + sols + '</b><small class="tiny muted">' + (sols ? Math.round(100 * contr / sols) + ' % contratan' : '—') + '</small></div><div class="kpi"><small>Reciben ofertas</small><b>' + ST.suscritos + '</b><small class="tiny muted">de ' + ST.cuentas + ' cuentas</small></div></div>' +
+      '<div class="card mrev"><div class="row between"><h2>' + icon('spark', 's') + ' Revisión de tu marketing</h2><button class="btn sm green" id="mrv">' + (R ? 'Revisar de nuevo' : 'Revisar ahora') + '</button></div>' +
+      (R ? '<div class="mrh"><span class="mrn" style="--p:' + (R.nota * 10) + '"><b>' + R.nota + '</b><small>/10</small></span><div><b>' + esc(R.titular) + '</b><div class="tiny muted">' + esc(fDate(R.fecha, true)) + '</div></div></div><div class="mrg">' + (R.bien.length ? '<div><h3>Va bien</h3><ul>' + R.bien.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') + (R.mejorar.length ? '<div><h3>A mejorar</h3><ul>' + R.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') + '</div>' + (R.acciones.length ? '<h3>Qué hacer estas 2 semanas</h3><ol class="small">' + R.acciones.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '') : '<p class="small muted" style="margin:6px 0 0">Pulsa el botón cuando quieras: miro publicaciones, de dónde vienen las solicitudes y las ofertas, y te digo qué funciona y qué hacer.</p>') + '</div>' +
+      '<div class="grid2"><div class="card"><h2>Publicaciones por semana</h2><div class="vbars">' + ST.semanas.map(s => '<div class="vb"><div class="vt"><i style="height:' + Math.round(100 * s.n / mxS) + '%" class="' + (s.n >= ST.objetivo ? 'ok' : '') + '"></i><em style="bottom:' + Math.round(100 * ST.objetivo / mxS) + '%"></em></div><b>' + s.n + '</b><small>' + esc(C.dShort(s.desde)) + '</small></div>').join('') + '</div><p class="tiny muted">La línea es tu objetivo (' + ST.objetivo + ' por semana).</p></div>' +
+      '<div class="card"><h2>De dónde vienen los clientes</h2><p class="tiny muted" style="margin:0 0 6px">Solicitudes de los últimos 90 días · en verde, las contratadas</p>' + (ST.procedencia.length ? ST.procedencia.slice(0, 7).map(p => '<div class="hb"><span class="hl">' + esc(p.canal) + '</span><div class="ht"><i style="width:' + Math.round(100 * p.solicitudes / Math.max(1, ST.procedencia[0].solicitudes)) + '%"></i><i class="ok" style="width:' + Math.round(100 * p.contratadas / Math.max(1, ST.procedencia[0].solicitudes)) + '%;margin-top:-10px"></i></div><b>' + p.contratadas + '/' + p.solicitudes + '</b></div>').join('') : '<p class="small muted">Aún no hay solicitudes.</p>') + '</div></div>' +
+      '<div class="grid2"><div class="card"><h2>Por red (90 días)</h2>' + (Object.keys(ST.redes).length ? bars(Object.keys(ST.redes).map(k => ({ k: k, n: ST.redes[k] })), x => x.n, x => esc(x.k)) : '<p class="small muted">Apunta tus publicaciones en «Publicaciones» para verlas aquí.</p>') + '</div>' +
+      '<div class="card"><h2>Últimas ofertas</h2>' + (ST.ofertas.length ? ST.ofertas.map(o => '<div class="li"><div class="grow"><b>' + esc(o.titulo) + '</b><div class="small muted">' + (o.pct ? '−' + o.pct + ' % · ' : '') + (o.enviada ? 'enviada a ' + o.n + ' personas' : 'sin enviar') + '</div></div><span class="chip ' + (o.activa ? 'ok' : '') + '">' + (o.activa ? 'Activa' : 'Cerrada') + '</span></div>').join('') : '<p class="small muted">Aún no hay ofertas.</p>') + '<a class="btn sm ghost" href="#/monedero" style="margin-top:8px">Crear oferta</a></div></div>';
+  } else if (tab === 'fotos') {
+    body = '<div class="note small">Elige las fotos de antes y después que estén bien y guárdalas en la carpeta <b>Marketing › Antes y después</b> de tu Drive: desde ahí hacemos el montaje para Instagram y TikTok. Las que no te gusten, descártalas y no vuelven a salir.</div>' + (S.mkFold ? '<a class="btn ghost wide" target="_blank" rel="noopener" href="' + esc(S.mkFold) + '" style="margin-top:10px">' + icon('folder') + 'Abrir la carpeta de Marketing</a>' : '') +
+      (M.ideas.length ? '<div class="cols" style="margin-top:12px">' + M.ideas.map(i => '<div class="card mki" data-mi="' + esc(i.id) + '"><div class="photos mksel" style="grid-template-columns:1fr 1fr">' + i.antes.concat(i.despues).slice(0, 6).map(f => '<label class="mkph">' + photoTile(f) + '<input type="checkbox" data-mf="' + esc(f.id) + '" checked><span class="mkck">✓</span></label>').join('') + '</div><b style="display:block;margin-top:8px">' + esc(i.vehiculo || 'Vehículo') + '</b><div class="small muted">' + esc(i.tipo) + ' · ' + esc(C.d(i.fecha)) + (i.empresa ? ' · ' + esc(i.empresa) : '') + '</div><div class="row" style="gap:6px;margin-top:8px"><button class="btn sm green grow" data-mg="' + esc(i.id) + '">' + icon('folder', 's') + 'Guardar en Marketing</button><button class="btn sm ghost" data-md2="' + esc(i.id) + '">Descartar</button></div></div>').join('') + '</div>' : empty('image', 'No hay fotos nuevas', 'Cuando el equipo haga fotos «Antes» y «Después» en un servicio, aparecerán aquí durante 45 días.'));
+  } else if (tab === 'plan') {
+    const prog = M.pubs.filter(p => p.estado === 'Programada').sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const G = [['Programadas', prog], ['Borradores', M.pubs.filter(p => p.estado === 'Idea')], ['Publicadas', pub.slice(0, 30)]];
+    const RED = { Instagram: '📸', Facebook: '👍', TikTok: '🎵', Google: '📍', WhatsApp: '💬', Otra: '✳️' };
+    body = '<button class="btn ghost wide" id="mknew2">' + icon('plus') + 'Apuntar publicación</button>' + G.map(g => '<div class="sec"><h2>' + g[0] + '</h2><span class="small muted">' + g[1].length + '</span></div>' + (g[1].length ? '<div class="card"><div class="list">' + g[1].map(p => '<div class="li" data-mkp="' + esc(p.id) + '" style="cursor:pointer"><span style="font-size:20px">' + (RED[p.red] || '✳️') + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(String(p.texto).split('\n')[0] || '(sin texto)') + '</b><div class="small muted">' + esc(p.red) + ' · ' + esc(C.d(p.fecha)) + '</div></div>' + icon('chev', 's') + '</div>').join('') + '</div></div>' : '<p class="small muted" style="margin:0 2px">Nada aquí.</p>')).join('');
+  } else {
+    const Lk = LS.get('mktLinks', { Instagram: 'https://www.instagram.com/', TikTok: 'https://www.tiktok.com/', Metricool: 'https://app.metricool.com/', 'Google Business': 'https://business.google.com/' });
+    body = '<div class="card"><h2>Tus redes</h2><div class="list">' + Object.keys(Lk).map(k => '<a class="li" target="_blank" rel="noopener" href="' + esc(Lk[k]) + '" style="display:flex;gap:8px;text-decoration:none;color:inherit"><b class="grow">' + esc(k) + '</b>' + icon('chev', 's') + '</a>').join('') + '</div></div>' +
+      '<div class="card"><h2>Objetivo semanal</h2><div class="row" style="gap:8px"><input class="in num" id="mkobj" type="number" min="1" max="14" value="' + ST.objetivo + '" style="max-width:90px"><button class="btn sm" id="mkobs">Guardar</button></div></div>' +
+      '<a class="card plink" href="#/monedero">' + icon('gift') + '<div class="grow"><b>Bonos y ofertas</b><div class="small muted">Crear y enviar ofertas a los ' + ST.suscritos + ' clientes que las aceptan</div></div>' + icon('chev', 's') + '</a>';
+  }
+  const html = '<div class="iatabs">' + T.map(t => '<button data-mk2="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + icon(t[1], 's') + t[2] + '</button>').join('') + '</div><div style="margin-top:12px">' + body + '</div>';
+  return { title: 'Marketing y redes', back: true, html: html, mount: el => {
+    loadThumbs(el);
+    const reload = async () => { S.mkt = await api('mktList', {}, 90000); S.mks = await api('mktStats', {}, 90000); };
+    $$('[data-mk2]', el).forEach(b => b.onclick = () => { S.ui.mkt2 = b.dataset.mk2; render(); });
+    const rv = $('#mrv', el); if (rv) rv.onclick = async () => { rv.disabled = true; rv.textContent = 'Revisando…'; try { const x = await api('mktRevision', {}, 120000); S.mks.revision = x; render(); } catch (e) { toast(e.message, true); rv.disabled = false; rv.textContent = 'Revisar ahora'; } };
+    $$('[data-mg]', el).forEach(b => b.onclick = async () => { const card = b.closest('[data-mi]'); const ids = $$('[data-mf]', card).filter(i => i.checked).map(i => i.dataset.mf); if (!ids.length) return toast('Marca al menos una foto.', true); b.disabled = true; b.textContent = 'Guardando…'; try { const x = await api('mktIdea', { servicio: b.dataset.mg, accion: 'guardar', ids: ids }, 120000); S.mkFold = x.carpeta; toast(x.n + ' fotos guardadas en Marketing'); await reload(); render(); } catch (e) { toast(e.message, true); b.disabled = false; } });
+    $$('[data-md2]', el).forEach(b => b.onclick = async () => { if (await command(async () => { await api('mktIdea', { servicio: b.dataset.md2, accion: 'descartar' }); await reload(); }, 'Descartada')) render(); });
+    const nb = $('#mknew2', el); if (nb) nb.onclick = () => pubSheet({});
+    $$('[data-mkp]', el).forEach(b => b.onclick = () => pubSheet(M.pubs.find(p => p.id === b.dataset.mkp)));
+    const ob = $('#mkobs', el); if (ob) ob.onclick = async () => { if (await command(async () => { await api('mktSave', { objetivo: $('#mkobj', el).value }); await reload(); }, 'Objetivo guardado')) render(); };
+  } };
+};
+
+/* ---------- Agenda: calendario + pendientes al lado ---------- */
+const _ag15 = VIEWS.agenda;
+VIEWS.agenda = function (r) {
+  const v = _ag15(r);
+  if (!v || !v.html || !isAdmin() || !SRV415()) return v;
+  v.html = '<div class="agwrap"><div class="agmain">' + v.html + '</div><aside class="agside"><div class="card"><div class="row between"><h2>' + icon('tasks2', 's') + ' Pendientes</h2><span class="chip" id="agn">…</span></div><p class="tiny muted" style="margin:2px 0 6px">Llamadas, correos, seguimientos y tareas. Lo presencial va al calendario.</p><div id="agp2"><p class="small muted">Cargando…</p></div></div></aside></div>';
+  const m = v.mount;
+  v.mount = async el => { if (S.agp) agDraw(S.agp); agPend(); if (m) await m(el); };
+  return v;
+};
+async function agPend() {
+  let x; try { x = await api('agendaPendientes', {}, 60000); } catch (e) { const b = $('#agp2'); if (b) b.innerHTML = '<p class="small muted">' + esc(e.message) + '</p>'; return; }
+  S.agp = x; agDraw(x);
+}
+function agDraw(x) {
+  const b = $('#agp2'), n = $('#agn'); if (!b) return;
+  const hoy = x.hoy, G = [['Atrasado', i => i.fecha && i.fecha < hoy, 'bad'], ['Hoy', i => i.fecha === hoy, 'warn'], ['Próximos días', i => i.fecha > hoy, ''], ['Sin fecha', i => !i.fecha, '']];
+  if (n) n.textContent = x.items.filter(i => !i.fecha || i.fecha <= hoy).length;
+  const ic = k => k === 'tarea' ? 'tasks2' : k === 'cliente' ? 'building' : 'target';
+  b.innerHTML = x.items.length ? G.map(g => { const L = x.items.filter(g[1]); return L.length ? '<div class="agg"><b class="small ' + g[2] + '">' + g[0] + ' · ' + L.length + '</b>' + L.slice(0, 40).map(i => { const wa = String(i.tel || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'); return '<div class="agi" data-pk="' + i.kind + '" data-pi="' + esc(i.id) + '"><span class="ic">' + icon(ic(i.kind), 's') + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(i.nombre) + '</b><span class="small muted">' + esc(i.accion) + (i.fecha && g[0] !== 'Hoy' ? ' · ' + esc(C.dShort(i.fecha)) : '') + '</span></div>' + (i.tel ? '<a class="ib" href="tel:' + esc(i.tel) + '" aria-label="Llamar">' + icon('phone', 's') + '</a><a class="ib" target="_blank" rel="noopener" href="https://wa.me/' + wa + '" aria-label="WhatsApp">' + icon('whatsapp', 's') + '</a>' : '') + '</div>'; }).join('') + '</div>' : ''; }).join('') : '<p class="small muted">Nada pendiente. 👌</p>';
+  $$('[data-pi]', b).forEach(e => e.onclick = ev => { if (ev.target.closest('a')) return; const k = e.dataset.pk, id = e.dataset.pi; if (k === 'contacto') go('contacto/' + id); else if (k === 'cliente') go('ficha/' + id); else api('tareasList', { todas: true }).then(L => tareaSheet(L.find(t => t.id === id) || { id: id })); });
+}
+
+/* ---------- Asistente de dirección flotante (en cualquier página) ---------- */
+const DIRSUG = { contabilidad: ['¿Está bien la contabilidad de este mes?', '¿Qué gastos no tienen justificante?'], facturas: ['¿Qué facturas tengo sin cobrar?', '¿Cuánto llevo facturado este mes?'], panel: ['¿Cómo va el mes?', '¿Qué es lo más urgente hoy?'], equipo: ['¿Cómo va el equipo esta semana?', '¿Quién tiene tareas pendientes?'], marketing: ['¿Qué publico esta semana?', '¿De dónde me vienen los clientes?'], servicios: ['¿Qué servicios están en curso?', '¿Hay incidencias abiertas?'], almacen: ['¿Qué producto tengo que comprar?'], comercial: ['¿A quién llamo hoy?', '¿Qué presupuestos están sin respuesta?'], agenda: ['¿Qué tengo esta semana?'] };
+function dirFab() {
+  if (!isAdmin() || !SRV415() || document.getElementById('dirfab')) return;
+  document.body.insertAdjacentHTML('beforeend', '<button id="dirfab" aria-label="Asistente de dirección">' + icon('spark') + '</button><div id="dirpan" hidden><div class="dph"><span class="ic">' + icon('spark') + '</span><div class="grow"><b>Tu asistente</b><small id="dpctx"></small></div><button class="ib" id="dpx" aria-label="Cerrar">' + icon('x') + '</button></div><div class="dpb" id="dpb"></div><div class="dpi"><input class="in" id="dpt" placeholder="Pregúntame o pídeme algo…" autocomplete="off" enterkeyhint="send"><button class="btn" id="dps" aria-label="Enviar">' + icon('send') + '</button></div></div>');
+  const pan = $('#dirpan');
+  $('#dirfab').onclick = () => { pan.hidden = !pan.hidden; if (!pan.hidden) { dirDraw(); setTimeout(() => $('#dpt').focus(), 50); } };
+  $('#dpx').onclick = () => { pan.hidden = true; };
+  const send = () => { const t = $('#dpt'); const q = t.value; t.value = ''; dirSend2(q); };
+  $('#dps').onclick = send; $('#dpt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+}
+function dirDraw() {
+  const X = DIRX(), b = $('#dpb'); if (!b) return;
+  const pg = route().name, md2 = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+  $('#dpctx').textContent = 'Estás en: ' + (pg === 'inicio' ? 'Inicio' : pg.charAt(0).toUpperCase() + pg.slice(1));
+  const sug = (DIRSUG[pg] || ['¿Qué tengo que hacer hoy?', '¿A quién llamo esta semana?']);
+  b.innerHTML = (X.msgs.length ? '' : '<p class="small muted">Te ayudo con lo que estás viendo: revisar la contabilidad, cobros, equipo, servicios o marketing. Lo que te proponga hacer lo confirmas tú.</p>') +
+    X.msgs.slice(-20).map((m, mi0) => { const mi = X.msgs.length - Math.min(20, X.msgs.length) + mi0; return '<div class="axm ' + (m.r === 'u' ? 'yo' : 'ia') + '">' + md2(m.t) + '</div>' + (m.acc && m.acc.length ? m.acc.map((a, ai) => dirActCard(a, mi + '.' + ai)).join('') : ''); }).join('') +
+    (X.busy ? '<div class="axm ia"><span class="asdots"><i></i><i></i><i></i></span></div>' : '') +
+    '<div class="chips" style="margin-top:8px">' + sug.map(q => '<button type="button" data-dsq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>';
+  b.scrollTop = b.scrollHeight;
+  $$('[data-dsq]', b).forEach(x => x.onclick = () => dirSend2(x.dataset.dsq));
+  $$('[data-dxa],[data-dxn]', b).forEach(x => x.onclick = async () => {
+    const [mi, ai] = (x.dataset.dxa || x.dataset.dxn).split('.').map(Number), a = X.msgs[mi].acc[ai];
+    if (x.dataset.dxn) { a._no = true; return dirDraw(); }
+    x.disabled = true;
+    if (await command(() => dirDo(a), a.tipo === 'whatsapp' ? 'WhatsApp abierto' : a.tipo === 'norma' ? 'Aprendido' : 'Hecho')) { a._ok = true; dirDraw(); } else x.disabled = false;
+  });
+}
+async function dirSend2(q) {
+  const X = DIRX(); q = String(q || '').trim(); if (!q || X.busy) return;
+  X.msgs.push({ r: 'u', t: q }); X.busy = true; dirDraw();
+  try { const r = await api('dirAi', { msgs: X.msgs.map(m => ({ r: m.r, t: m.t })), pagina: route().name }, 120000); X.msgs.push({ r: 'a', t: r.texto, acc: r.acciones || [] }); }
+  catch (e) { X.msgs.push({ r: 'a', t: e.message, acc: [], err: true }); }
+  X.busy = false; dirDraw();
+  if (route().name === 'ia') render();
+}
+const _dirDo0 = dirDo;
+dirDo = async function (a) { if (a.tipo === 'norma') { await api('dirNorma', { texto: a.texto }); return; } return _dirDo0(a); };
+const _dac0 = dirActCard;
+dirActCard = function (a, i) { if (a.tipo !== 'norma') return _dac0(a, i); const st = a._ok ? '<span class="chip ok">Aprendido</span>' : a._no ? '<span class="chip">Descartado</span>' : '<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm green" data-dxa="' + i + '">' + icon('check', 's') + 'Recordarlo siempre</button><button class="btn sm ghost" data-dxn="' + i + '">No</button></div>'; return '<div class="dxa"><b>Nueva norma para el asistente</b><p class="small" style="margin:4px 0 0">«' + esc(a.texto || '') + '»</p>' + st + '</div>'; };
+dirSend = async function (q) { return dirSend2(q); };
+window.addEventListener('hashchange', () => { setTimeout(() => { dirFab(); const p = $('#dirpan'); if (p && !p.hidden) dirDraw(); }, 60); });
+setTimeout(dirFab, 1500);
 
 start();
 

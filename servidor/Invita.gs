@@ -84,4 +84,3 @@ function pAsisRescate_(d, u, req) {
 Object.assign(PORTAL_OPEN, { cInvita: 1, pAsisLlamar: 1, pAsisRescate: 1 });
 Object.assign(PORTAL_ACTIONS, { cInvita: cInvita_, pAsisLlamar: pAsisLlamar_, pAsisRescate: pAsisRescate_ });
 
-var EM_FIN = '4.14.0';

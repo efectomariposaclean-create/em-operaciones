@@ -758,8 +758,10 @@ function dirAi_(d, u) {
     '{"tipo":"prospecto","nombre":"...","telefono":"...","vehiculo":"...","tipoCliente":"Particular|Empresa","accion":"...","fecha":"AAAA-MM-DD","nota":"..."} · ' +
     '{"tipo":"gasto","fecha":"AAAA-MM-DD","concepto":"...","proveedor":"...","total":0,"ivaPct":21,"categoria":"una de: ' + CAT_CONT.join(', ') + '"} · ' +
     '{"tipo":"whatsapp","telefono":"...","nombre":"...","texto":"mensaje listo para enviar, cercano y firmado como Enrique"}. ' +
+    '{"tipo":"norma","texto":"instrucción que Enrique quiere que recuerdes siempre"} (cuando te diga «apréndete», «a partir de ahora», «recuerda que»). ' +
+    'Si Enrique te pide revisar algo (contabilidad, incidencias, equipo, stock), usa los datos de EXTRA y di con claridad qué está bien y qué falla, con nombres e importes. Las «normasDeEnrique» de EXTRA mandan sobre todo lo demás. ' +
     'Usa siempre los id exactos del JSON. Fechas relativas («el lunes», «mañana») conviértelas a fecha real a partir de hoy. ' +
-    'Devuelve SOLO JSON {"texto":"tu respuesta (puede tener listas cortas con guiones)","acciones":[]}.\n\nEmpresa: ' + (e.nombre || 'Efecto Mariposa Clean') + '.\n=== CRM (' + day_() + ') ===\n' + JSON.stringify(dirSnap_());
+    'Devuelve SOLO JSON {"texto":"tu respuesta (puede tener listas cortas con guiones)","acciones":[]}.\n\nEmpresa: ' + (e.nombre || 'Efecto Mariposa Clean') + '.\n=== CRM (' + day_() + ') ===\n' + JSON.stringify(dirSnap_()) + (typeof dirExtra_ === 'function' ? '\n=== EXTRA ===\n' + JSON.stringify(dirExtra_(d.pagina)) : '');
   const contents = H.map(m => ({ role: m.r, parts: [{ text: m.t }] }));
   const call = json => iaFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: json ? { temperature: 0.2, responseMimeType: 'application/json' } : { temperature: 0.2 } });
   let r = call(true);
@@ -767,7 +769,7 @@ function dirAi_(d, u) {
   if (!r || r.code >= 300 || !r.text) r = call(false);
   if (!r || r.code >= 300 || !r.text) fail_('Google no ha respondido. ' + (props_().getProperty('IA_ERR') || ''));
   const j = iaJson_(r.text) || { texto: r.text, acciones: [] };
-  const T = ['nota', 'proxima', 'prospecto', 'gasto', 'whatsapp'];
+  const T = ['nota', 'proxima', 'prospecto', 'gasto', 'whatsapp', 'norma'];
   const acciones = (Array.isArray(j.acciones) ? j.acciones : []).filter(a => a && T.indexOf(a.tipo) >= 0).slice(0, 8).map(a => {
     const o = { tipo: a.tipo };
     ['kind', 'id', 'nombre', 'texto', 'canal', 'accion', 'telefono', 'vehiculo', 'tipoCliente', 'nota', 'concepto', 'proveedor', 'categoria'].forEach(k => { if (a[k] !== undefined) o[k] = clean_(a[k], 1200); });
@@ -790,6 +792,8 @@ function calFollow_(eventId, fecha, accion, nombre, tel) {
   try {
     let ev = eventId ? cal.getEventById(eventId) : null;
     if (!fecha) { if (ev) ev.deleteEvent(); return ''; }
+    // v4.15: el calendario es solo para citas presenciales; los seguimientos van a «Pendientes» de la agenda de la app
+    if (props_().getProperty('SEG_EN_CALENDAR') !== '1') { if (ev) { try { ev.deleteEvent(); } catch (e) {} } return ''; }
     const title = 'Seguimiento · ' + nombre + (accion ? ': ' + accion : '');
     const day = new Date(fecha + 'T12:00:00Z');
     const desc = 'Creado desde EM Operaciones.' + (tel ? '\nTeléfono: ' + tel : '');
