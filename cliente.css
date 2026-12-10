@@ -304,3 +304,22 @@ img.veh.vph{display:block;object-fit:contain;filter:drop-shadow(0 10px 12px rgba
 .hero{background:linear-gradient(180deg,rgba(10,31,51,.55) 0%,rgba(10,31,51,.78) 60%,rgba(10,31,51,.95) 100%),url(img/portada.webp) center 60%/cover no-repeat,var(--navy)}
 .hero h1{text-shadow:0 2px 14px rgba(0,0,0,.45)}
 .lift{position:relative;z-index:1}
+/* ===== v4.27 · Ordenador: diseño de escritorio ===== */
+@media (min-width:960px){
+  /* Entrada (inicio sin sesión, entrar, crear cuenta): portada apaisada a pantalla completa + panel a la derecha */
+  #app:has(> .hero){max-width:none;margin:0;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(440px,560px);min-height:100vh;padding-bottom:0}
+  #app:has(> .hero) > .hero{grid-column:1;grid-row:1/span 30;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left;padding:56px 64px 80px;
+    background:linear-gradient(180deg,rgba(10,31,51,.10) 0%,rgba(10,31,51,.25) 45%,rgba(10,31,51,.88) 100%),url(img/portada.webp) center 60%/cover no-repeat,var(--navy)}
+  #app:has(> .hero) > .hero h1{font-size:46px;line-height:1.08;max-width:640px;margin-top:18px}
+  #app:has(> .hero) > .hero p{font-size:18px;max-width:560px;color:#e6edf2}
+  #app:has(> .hero) > .hero .lg img{height:64px}
+  #app:has(> .hero) > :not(.hero){grid-column:2}
+  #app:has(> .hero) > .pad{margin-top:0!important;padding:56px 44px;align-self:center;width:100%;box-sizing:border-box}
+  #app:has(> .hero) > .pad .card{box-shadow:0 24px 60px -30px rgba(16,45,72,.35)}
+  /* Área con sesión: más ancha, sobre fondo de marca, sin aspecto de móvil */
+  body:not(:has(#app > .hero)){background:linear-gradient(180deg,rgba(16,45,72,.80),rgba(16,45,72,.55) 220px,#eef2f5 221px,#eef2f5) ,url(img/portada.webp) center 55%/100% auto no-repeat fixed}
+  body:not(:has(#app > .hero)) #app{max-width:920px;margin:28px auto 0;background:var(--bg,#f4f6f8);border-radius:28px 28px 0 0;box-shadow:0 30px 80px -40px rgba(10,31,51,.6);min-height:calc(100vh - 28px)}
+  .bnav{max-width:640px}
+  .bar .in2{max-width:880px}
+}
+@media (min-width:960px){#app:has(> .hero) > .pad{grid-row:1/span 30}}
