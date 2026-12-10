@@ -294,9 +294,12 @@ body{background:radial-gradient(60% 34% at 100% 0%,rgba(226,185,100,.20),transpa
 .seg2t button.on{background:#fff;color:var(--navy);box-shadow:0 2px 8px rgba(16,45,72,.1)}
 .vth.c{background:#eef6f0}
 /* ===== v4.27 · fotos reales de vehículos (PNG/WebP con fondo transparente) ===== */
-img.veh.vph{display:block;width:100%;height:auto;object-fit:contain;filter:drop-shadow(0 10px 12px rgba(10,31,51,.22)) drop-shadow(0 2px 3px rgba(10,31,51,.18))}
+img.veh.vph{display:block;object-fit:contain;filter:drop-shadow(0 10px 12px rgba(10,31,51,.22)) drop-shadow(0 2px 3px rgba(10,31,51,.18))}
 .vhero img.veh.vph{filter:drop-shadow(0 18px 22px rgba(0,0,0,.45)) drop-shadow(0 3px 4px rgba(0,0,0,.3))}
-.vth img.veh.vph,.gi img.veh.vph,.wv img.veh.vph{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 5px rgba(10,31,51,.25))}
+.vth img.veh.vph,.gi img.veh.vph,.wv img.veh.vph{filter:drop-shadow(0 4px 5px rgba(10,31,51,.25))}
+.stage img.veh.vph{width:100%;max-width:340px;height:auto;max-height:210px}
+.vhero .vs img.veh.vph{width:100%;max-width:320px;height:auto;max-height:190px}
+.dhero img.veh.vph{width:38%;max-width:150px;height:auto;max-height:110px}
 /* v4.27 · portada con foto real, textura y profundidad */
 .hero{background:linear-gradient(180deg,rgba(10,31,51,.55) 0%,rgba(10,31,51,.78) 60%,rgba(10,31,51,.95) 100%),url(img/portada.webp) center 60%/cover no-repeat,var(--navy)}
 .hero h1{text-shadow:0 2px 14px rgba(0,0,0,.45)}
