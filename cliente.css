@@ -323,3 +323,6 @@ img.veh.vph{display:block;object-fit:contain;filter:drop-shadow(0 10px 12px rgba
   .bar .in2{max-width:880px}
 }
 @media (min-width:960px){#app:has(> .hero) > .pad{grid-row:1/span 30}}
+/* Sin zoom: el doble toque no amplía y los campos no hacen zoom al escribir (16 px en móvil) */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(max-width:820px){input,select,textarea{font-size:16px!important}}

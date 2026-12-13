@@ -1,3 +1,13 @@
+/* Sin zoom: la app no se amplía ni con los dedos, ni con doble toque, ni con Ctrl + rueda / Ctrl + / - en el ordenador */
+(function () {
+  const stop = e => { e.preventDefault(); };
+  document.addEventListener('gesturestart', stop, { passive: false });
+  document.addEventListener('gesturechange', stop, { passive: false });
+  document.addEventListener('gestureend', stop, { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  document.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0', 'Add', 'Subtract'].indexOf(e.key) >= 0) e.preventDefault(); });
+})();
 /* Efecto Mariposa · Área de clientes (presupuesto en 1 minuto, Mi solicitud, cuenta) */
 (function () {
 'use strict';
