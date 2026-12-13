@@ -150,4 +150,3 @@ ACTIONS.login = login28_;
 ACTIONS.changePin = changePin28_;
 Object.assign(ACTIONS, { cerrarTodo: cerrarTodo_, seguridad: seguridad_ });
 
-var EM_FIN = '4.28.0';

@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.28.0';
+const VERSION = '4.29.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -5696,6 +5696,143 @@ VIEWS.ajustes = function (r) {
     }).catch(e => { sb.innerHTML = '<p class="small muted">' + esc(e.message) + '</p>'; });
   };
   return v;
+};
+
+/* ================================================================== */
+/* v4.29 · Pendientes: mi lista de tareas internas (solo dirección)    */
+/* ================================================================== */
+const SRV429 = () => verGE(srvVer(), [4, 29, 0].join('.'));
+const PEN_AREAS = [['Seguridad', '#b23b3b'], ['Web y Google', '#2a6fdb'], ['Captación', '#1f7a58'], ['Reuniones', '#7b52c2'], ['App', '#102d48'], ['Redes', '#d1507f'], ['Administración', '#a8842f']];
+const PEN_QUIEN = ['Enrique', 'María', 'Claude'];
+const penColor = a => (PEN_AREAS.find(x => x[0] === a) || [0, '#7a8a96'])[1];
+const penDiaTxt = d => { if (!d) return 'Cuando pueda'; const x = new Date(d + 'T12:00:00'); const w = x.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', ''); return w + ' ' + d.slice(8, 10) + '/' + d.slice(5, 7); };
+const penAddDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+S.pen = S.pen || LS.get('pen', null);
+let _penP = null;
+function penLoad(force) {
+  if (_penP && !force) return _penP;
+  _penP = api('penList', {}, 60000).then(L => { S.pen = L; LS.set('pen', L); return L; }).catch(e => { _penP = null; throw e; });
+  return _penP;
+}
+function penRow(t, opts) {
+  const hoy = C.hoy(), late = t.dia && t.dia < hoy && !t.hecho;
+  return '<div class="penr' + (t.hecho ? ' done' : '') + (late ? ' late' : '') + '" data-pid="' + esc(t.id) + '">' +
+    '<button type="button" class="penck" data-pck="' + esc(t.id) + '" aria-label="' + (t.hecho ? 'Desmarcar' : 'Marcar como hecha') + '">' + (t.hecho ? icon('check', 's') : '') + '</button>' +
+    '<div class="pent" data-ped="' + esc(t.id) + '"><b>' + esc(t.tarea) + '</b><div class="penm">' +
+    (t.area ? '<span class="pena" style="--c:' + penColor(t.area) + '">' + esc(t.area) + '</span>' : '') +
+    (t.quien ? '<span>👤 ' + esc(t.quien) + '</span>' : '') + (t.donde ? '<span>📍 ' + esc(t.donde) + '</span>' : '') +
+    ((opts && opts.dia) || late ? '<span' + (late ? ' class="penlate"' : '') + '>' + (late ? '⏰ ' : '📅 ') + esc(penDiaTxt(t.dia)) + '</span>' : '') +
+    (t.notas ? '<span title="' + esc(t.notas) + '">📝</span>' : '') + '</div></div></div>';
+}
+function penBind(el, redraw) {
+  $$('[data-pck]', el).forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const t = (S.pen || []).find(x => x.id === b.dataset.pck); if (!t) return;
+    t.hecho = !t.hecho; LS.set('pen', S.pen); redraw();
+    if (t.hecho) toast('¡Hecha! ✓');
+    try { await api('penSave', { id: t.id, hecho: t.hecho }); } catch (er) { t.hecho = !t.hecho; LS.set('pen', S.pen); redraw(); toast(er.message, true); }
+  });
+  $$('[data-ped]', el).forEach(b => b.onclick = () => penSheet((S.pen || []).find(x => x.id === b.dataset.ped), redraw));
+}
+function penSheet(t, redraw) {
+  const nuevo = !t; t = t || { tarea: '', dia: '', area: '', quien: 'Enrique', donde: '', notas: '' };
+  const hoy = C.hoy(), man = penAddDays(hoy, 1);
+  let dia = t.dia || '', area = t.area || '', quien = t.quien || '';
+  sheet(nuevo ? 'Nueva tarea' : 'Editar tarea',
+    '<textarea class="in" id="ptt" rows="2" placeholder="¿Qué hay que hacer?">' + esc(t.tarea) + '</textarea>' +
+    '<label class="f">Día</label><div class="chips" id="pdd">' + [['', 'Cuando pueda'], [hoy, 'Hoy'], [man, 'Mañana']].map(x => '<button type="button" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '<input type="date" class="in pendate" id="pdt" value="' + esc(dia) + '"></div>' +
+    '<label class="f">Área</label><div class="chips" id="pda">' + PEN_AREAS.map(a => '<button type="button" data-v="' + esc(a[0]) + '" style="--c:' + a[1] + '" class="penchip">' + esc(a[0]) + '</button>').join('') + '</div>' +
+    '<label class="f">Quién</label><div class="chips" id="pdq">' + PEN_QUIEN.map(q => '<button type="button" data-v="' + q + '">' + q + '</button>').join('') + '</div>' +
+    '<label class="f">Dónde se hace</label><input class="in" id="pdw" value="' + esc(t.donde) + '" placeholder="Chat de la web, con Luis, WhatsApp…">' +
+    '<label class="f">Notas</label><textarea class="in" id="pdn" rows="2" placeholder="Opcional">' + esc(t.notas) + '</textarea>' +
+    '<div class="actions">' + (nuevo ? '' : '<button class="btn ghost danger" id="pdel">' + icon('trash', 's') + 'Eliminar</button>') + '<button class="btn" id="pok">' + (nuevo ? 'Añadir' : 'Guardar') + '</button></div>', (sh, close) => {
+      const sel = () => {
+        $$('#pdd [data-v]', sh).forEach(b => b.classList.toggle('on', b.dataset.v === dia)); $('#pdt', sh).value = dia;
+        $$('#pda [data-v]', sh).forEach(b => b.classList.toggle('on', b.dataset.v === area));
+        $$('#pdq [data-v]', sh).forEach(b => b.classList.toggle('on', b.dataset.v === quien));
+      };
+      $$('#pdd [data-v]', sh).forEach(b => b.onclick = () => { dia = b.dataset.v; sel(); });
+      $('#pdt', sh).onchange = e => { dia = e.target.value; sel(); };
+      $$('#pda [data-v]', sh).forEach(b => b.onclick = () => { area = area === b.dataset.v ? '' : b.dataset.v; sel(); });
+      $$('#pdq [data-v]', sh).forEach(b => b.onclick = () => { quien = quien === b.dataset.v ? '' : b.dataset.v; sel(); });
+      sel(); if (nuevo) setTimeout(() => $('#ptt', sh).focus(), 80);
+      $('#pok', sh).onclick = async () => {
+        const tarea = $('#ptt', sh).value.trim(); if (!tarea) return toast('Escribe la tarea.', true);
+        const d = { tarea: tarea, dia: dia, area: area, quien: quien, donde: $('#pdw', sh).value, notas: $('#pdn', sh).value }; if (!nuevo) d.id = t.id;
+        let r; if (await command(async () => { r = await api('penSave', d); }, nuevo ? 'Tarea añadida' : 'Guardado')) {
+          S.pen = S.pen || []; const i = S.pen.findIndex(x => x.id === r.id); if (i >= 0) S.pen[i] = r; else S.pen.push(r); LS.set('pen', S.pen); close(); redraw();
+        }
+      };
+      const dl = $('#pdel', sh); if (dl) dl.onclick = async () => { if (!(await confirmSheet('¿Eliminar esta tarea?', t.tarea, 'Eliminar', true))) return; if (await command(() => api('penDel', { ids: [t.id] }), 'Eliminada')) { S.pen = (S.pen || []).filter(x => x.id !== t.id); LS.set('pen', S.pen); close(); redraw(); } };
+    });
+}
+/* Apartado «Pendientes» */
+VIEWS.pendientes = function (r) {
+  if (!isDir()) { location.hash = '#/inicio'; return { title: 'Pendientes', html: '' }; }
+  if (!SRV429()) return { title: 'Pendientes', back: true, html: '<div class="card empty">Actualiza el servidor a la versión 4.29 para usar Pendientes.</div>' };
+  const st = LS.get('penf', { tab: 'hoy', area: '', quien: '' });
+  const html = '<div class="pentabs seg" id="ptab">' + [['hoy', 'Hoy'], ['semana', 'Esta semana'], ['sin', 'Sin fecha'], ['todas', 'Todas'], ['hechas', 'Hechas']].map(x => '<button data-t="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+    '<div class="row" style="gap:8px;margin:10px 0"><select class="in" id="pfa"><option value="">Todas las áreas</option>' + PEN_AREAS.map(a => '<option>' + esc(a[0]) + '</option>').join('') + '</select><select class="in" id="pfq"><option value="">Todos</option>' + PEN_QUIEN.map(q => '<option>' + q + '</option>').join('') + '</select></div>' +
+    '<div id="plist"><div class="card empty">Cargando…</div></div><button class="penfab" id="padd" aria-label="Añadir tarea">' + icon('plus') + '</button>';
+  return { title: 'Pendientes', html: html, mount: el => {
+    const hoy = C.hoy(), fin = penAddDays(hoy, 6);
+    const draw = () => {
+      $$('#ptab [data-t]', el).forEach(b => b.classList.toggle('on', b.dataset.t === st.tab)); $('#pfa', el).value = st.area; $('#pfq', el).value = st.quien;
+      const box = $('#plist', el); if (!S.pen) return;
+      let L = S.pen.filter(t => (!st.area || t.area === st.area) && (!st.quien || t.quien === st.quien));
+      const pend = L.filter(t => !t.hecho);
+      let out = '';
+      const grupo = (titulo, arr, cls) => arr.length ? '<div class="pengr' + (cls ? ' ' + cls : '') + '"><h3>' + titulo + '<span>' + arr.length + '</span></h3><div class="card penc">' + arr.map(t => penRow(t)).join('') + '</div></div>' : '';
+      const porDia = arr => { const D = {}; arr.forEach(t => { (D[t.dia] = D[t.dia] || []).push(t); }); return Object.keys(D).sort().map(d => grupo((d === hoy ? 'Hoy · ' : '') + penDiaTxt(d), D[d], d === hoy ? 'today' : '')).join(''); };
+      const atras = pend.filter(t => t.dia && t.dia < hoy);
+      if (st.tab === 'hoy') out = grupo('Atrasadas', atras, 'late') + grupo('Hoy · ' + penDiaTxt(hoy), pend.filter(t => t.dia === hoy), 'today');
+      else if (st.tab === 'semana') out = grupo('Atrasadas', atras, 'late') + porDia(pend.filter(t => t.dia && t.dia >= hoy && t.dia <= fin));
+      else if (st.tab === 'sin') out = grupo('Cuando pueda', pend.filter(t => !t.dia));
+      else if (st.tab === 'todas') out = grupo('Atrasadas', atras, 'late') + porDia(pend.filter(t => t.dia && t.dia >= hoy)) + grupo('Cuando pueda', pend.filter(t => !t.dia));
+      else { const H = L.filter(t => t.hecho).sort((a, b) => String(b.actualizado).localeCompare(String(a.actualizado))); out = H.length ? '<div class="row between" style="margin:4px 2px 8px"><span class="small muted">' + H.length + ' hechas</span><button class="btn sm ghost danger" id="pclr">' + icon('trash', 's') + 'Borrar todas las hechas</button></div><div class="card penc">' + H.map(t => penRow(t, { dia: true })).join('') + '</div>' : ''; }
+      const resto = st.tab === 'hoy' ? pend.filter(t => t.dia && t.dia > hoy).length : 0;
+      box.innerHTML = out || '<div class="card empty penempty">' + (st.tab === 'hechas' ? 'Todavía no has marcado ninguna.' : '🎉 Nada pendiente aquí.') + (resto ? '<br><span class="small muted">Tienes ' + resto + ' para los próximos días.</span>' : '') + '</div>';
+      penBind(box, draw);
+      const clr = $('#pclr', box); if (clr) clr.onclick = async () => { const ids = L.filter(t => t.hecho).map(t => t.id); if (!(await confirmSheet('¿Borrar ' + ids.length + ' tareas hechas?', 'Se eliminan también de la hoja de Google.', 'Borrar', true))) return; if (await command(() => api('penDel', { ids: ids }), 'Borradas')) { S.pen = S.pen.filter(t => ids.indexOf(t.id) < 0); LS.set('pen', S.pen); draw(); } };
+    };
+    $$('#ptab [data-t]', el).forEach(b => b.onclick = () => { st.tab = b.dataset.t; LS.set('penf', st); draw(); });
+    $('#pfa', el).onchange = e => { st.area = e.target.value; LS.set('penf', st); draw(); };
+    $('#pfq', el).onchange = e => { st.quien = e.target.value; LS.set('penf', st); draw(); };
+    $('#padd', el).onclick = () => penSheet(null, draw);
+    draw(); penLoad(true).then(draw).catch(e => { if (!S.pen) $('#plist', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+  } };
+};
+/* Tarjeta «Pendientes de hoy» en Inicio */
+const _ini29 = VIEWS.inicio;
+VIEWS.inicio = function (r) {
+  const v = _ini29(r);
+  if (!v || !v.html || !isDir() || !SRV429()) return v;
+  const card = '<div class="card penhoy" id="penhoy"><div class="row between"><h2>✅ Pendientes de hoy</h2><a class="small" href="#/pendientes">Ver todos ›</a></div><div id="penhl"><p class="small muted" style="margin:6px 0 0">Cargando…</p></div></div>';
+  let i = v.html.indexOf('id="atender"'); if (i >= 0) i = v.html.lastIndexOf('<', i); else i = v.html.indexOf('<div class="card');
+  v.html = i >= 0 ? v.html.slice(0, i) + card + v.html.slice(i) : card + v.html;
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    const draw = () => {
+      const box = $('#penhl', el); if (!box || !S.pen) return;
+      const hoy = C.hoy(), L = S.pen.filter(t => !t.hecho && t.dia && t.dia <= hoy).sort((a, b) => a.dia < b.dia ? -1 : 1);
+      const hechasHoy = S.pen.filter(t => t.hecho && t.dia === hoy).length, sin = S.pen.filter(t => !t.hecho && !t.dia).length;
+      box.innerHTML = (L.length ? '<div class="penc">' + L.slice(0, 8).map(t => penRow(t)).join('') + '</div>' + (L.length > 8 ? '<p class="small muted" style="margin:6px 0 0">y ' + (L.length - 8) + ' más…</p>' : '') : '<p class="small" style="margin:6px 0 0">🎉 Nada pendiente para hoy' + (hechasHoy ? ' (' + hechasHoy + ' hechas)' : '') + '.</p>') +
+        '<div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="small muted grow">' + (sin ? sin + ' «cuando pueda»' : '') + '</span><button class="btn sm ghost" id="penq">' + icon('plus', 's') + 'Añadir</button></div>';
+      penBind(box, draw);
+      $('#penq', box).onclick = () => penSheet(null, draw);
+    };
+    draw(); penLoad(true).then(draw).catch(() => { const b = $('#penhl', el); if (b && !S.pen) b.innerHTML = '<p class="small muted">No se han podido cargar.</p>'; });
+  };
+  return v;
+};
+/* Menú: «Pendientes» justo debajo de Inicio y Agenda (solo dirección) */
+const _menu29 = menu15;
+menu15 = function () {
+  _menu29();
+  if (!SRV429() || SIDE_ADMIN.some(x => Array.isArray(x) && x[0] === 'pendientes')) return;
+  const i = SIDE_ADMIN.findIndex(x => Array.isArray(x) && x[0] === 'agenda');
+  SIDE_ADMIN.splice(i >= 0 ? i + 1 : 1, 0, ['pendientes', 'tasks', 'Pendientes']);
 };
 
 start();
