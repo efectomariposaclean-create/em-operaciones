@@ -383,4 +383,3 @@ COM_ACCIONES.fichaEmpresa = 1; COM_ACCIONES.consejoEmpresa = 1;
 
 
 
-var EM_FIN = '4.26.0';

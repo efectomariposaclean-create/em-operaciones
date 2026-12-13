@@ -3,7 +3,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.26.0';
+const VERSION = '4.28.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -438,8 +438,11 @@ function renderLogin(msg) {
     if (pin.length < 6) { lmsg.textContent = 'El PIN tiene entre 6 y 8 números.'; return; }
     lmsg.style.color = 'var(--muted)'; lmsg.textContent = 'Comprobando…';
     try {
-      const r = await api('login', { pin: pin, device: device });
+      let r = await api('login', { pin: pin, device: device, ua: navigator.userAgent });
+      if (r.otp) r = await pedirCodigo(pin, r.destino);
+      if (!r || !r.token) { pin = ''; draw(); lmsg.textContent = ''; return; }
       S.token = r.token; LS.set('token', S.token);
+      if (r.pinCorto) setTimeout(() => toast('Por seguridad, cambia tu PIN a 8 números en Ajustes.', true), 2500);
       lmsg.textContent = 'Cargando tus datos…';
       const data = await api('sync', {});
       S.data = data; persistSnap(); S.lastSync = Date.now();
@@ -450,6 +453,25 @@ function renderLogin(msg) {
       pin = ''; draw();
       lmsg.style.color = ''; lmsg.textContent = e.net ? 'Sin conexión. Comprueba tu cobertura.' : e.message;
     }
+  }
+  function pedirCodigo(p, destino) {
+    return new Promise(res => {
+      const box = ROOT.querySelector('.pinbox'), old = box.innerHTML;
+      box.innerHTML = '<div class="otpbox"><div class="otpi">🔒</div><h2>Comprueba tu correo</h2><p class="small muted">Es la primera vez que entras desde este dispositivo. Te hemos enviado un código de 6 números a <b>' + esc(destino || 'tu correo') + '</b>.</p>' +
+        '<input class="in otpin" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">' +
+        '<button class="btn wide" id="otpok" style="margin-top:12px">Verificar y entrar</button><button class="btn ghost wide" id="otpno" style="margin-top:8px">Cancelar</button><p class="msg" id="omsg"></p></div>';
+      const inp = $('#otp', box), om = $('#omsg', box); setTimeout(() => inp.focus(), 50);
+      const fin = v => { box.innerHTML = old; res(v); };
+      const go = async () => {
+        const c = inp.value.replace(/\D/g, ''); if (c.length !== 6) { om.textContent = 'Son 6 números.'; return; }
+        om.style.color = 'var(--muted)'; om.textContent = 'Comprobando…';
+        try { const r = await api('login', { pin: p, device: device, ua: navigator.userAgent, codigo: c }); fin(r); }
+        catch (e) { om.style.color = ''; om.textContent = e.message; inp.value = ''; }
+      };
+      $('#otpok', box).onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+      inp.oninput = () => { if (inp.value.replace(/\D/g, '').length === 6) go(); };
+      $('#otpno', box).onclick = () => fin(null);
+    });
   }
   ROOT.querySelector('.keypad').addEventListener('click', e => {
     const b = e.target.closest('[data-k]'); if (!b) return;
@@ -4783,8 +4805,9 @@ render = function (fromSync) {
   } catch (e) {
     console.error(e);
     const mn = $('#main');
-    const box = '<div class="card" style="margin:16px"><h2>Algo no ha cargado bien</h2><p class="small muted">' + esc(e.message || String(e)) + '</p><div class="row" style="gap:8px;margin-top:10px"><a class="btn ghost" href="#/inicio">Ir a Inicio</a><button class="btn" onclick="location.reload()">Recargar</button></div></div>';
+    const box = '<div class="card" style="margin:16px"><h2>Algo no ha cargado bien</h2><p class="small muted">' + esc(e.message || String(e)) + '</p><div class="row" style="gap:8px;margin-top:10px"><a class="btn ghost" href="#/inicio">Ir a Inicio</a><button class="btn" data-reload>Recargar</button></div></div>';
     if (mn) mn.innerHTML = box; else ROOT.innerHTML = box;
+    const rl = document.querySelector('[data-reload]'); if (rl) rl.onclick = () => location.reload();
   }
   const s2 = $('.side'); if (s2 && sy) s2.scrollTop = sy;
 };
@@ -5634,6 +5657,36 @@ async function empresaLoad(el, cl) {
   });
 }
 function mdLite(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').map(l => /^\s*[-•]\s+/.test(l) ? '<li>' + l.replace(/^\s*[-•]\s+/, '') + '</li>' : l ? '<p>' + l + '</p>' : '').join('').replace(/(<li>.*?<\/li>)+/g, x => '<ul>' + x + '</ul>'); }
+
+/* ================================================================== */
+/* v4.28 · Seguridad: dispositivos, actividad, cerrar todas las sesiones */
+/* ================================================================== */
+const SRV428 = () => verGE(srvVer(), [4, 28, 0].join('.'));
+const _ajustes28 = VIEWS.ajustes;
+VIEWS.ajustes = function (r) {
+  const v = _ajustes28(r);
+  if (!v || !v.html || !SRV428() || !me()) return v;
+  const box = '<div class="card segu"><div class="row between"><h2>🔒 Seguridad</h2>' + (isDir() ? '<span class="chip ok">Dos pasos activado</span>' : '') + '</div>' +
+    (isDir() ? '<div id="segb"><p class="small muted" style="margin:6px 0 0">Cargando…</p></div>' : '<p class="small muted" style="margin:6px 0 0">Si pierdes el móvil o crees que alguien conoce tu PIN, cierra todas tus sesiones y cambia el PIN.</p>') +
+    '<button class="btn ghost wide" id="segall" style="margin-top:10px">' + icon('logout') + 'Cerrar sesión en todos mis dispositivos</button></div>';
+  v.html = v.html.replace('<button class="btn danger wide" style="margin-top:12px" data-act="logout">', box + '<button class="btn danger wide" style="margin-top:12px" data-act="logout">');
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    const all = $('#segall', el); if (all) all.onclick = async () => { if (!(await confirmSheet('¿Cerrar sesión en todos tus dispositivos?', 'Tendrás que volver a entrar con tu PIN en cada móvil u ordenador' + (isDir() ? ', y con el código del correo en los que no sean de confianza.' : '.'), 'Cerrar todas', true))) return; try { await api('cerrarTodo', {}); } catch (e) {} LS.del('token'); S.token = ''; location.reload(); };
+    const sb = $('#segb', el); if (!sb) return;
+    api('seguridad', {}, 60000).then(D2 => {
+      const f = x => x ? new Date(x).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+      sb.innerHTML = '<div class="segst"><div><span>Copia diaria</span><b>' + f(D2.ultimaCopia) + '</b></div><div><span>Copia semanal</span><b>' + f(D2.ultimaSemanal) + '</b></div><div><span>PIN fallidos (30 min)</span><b' + (D2.fallos >= 10 ? ' style="color:var(--bad)"' : '') + '>' + D2.fallos + ' / ' + D2.bloqueo + '</b></div></div>' +
+        '<h3 class="segh">Mis dispositivos de confianza</h3>' + (D2.dispositivos.length ? D2.dispositivos.map(x => '<div class="segli">📱 <b>' + esc(x.q) + '</b><span>desde ' + f(x.f) + '</span></div>').join('') : '<p class="small muted" style="margin:4px 0">Ninguno todavía: el próximo acceso pedirá código.</p>') +
+        '<h3 class="segh">Actividad reciente</h3>' + D2.actividad.slice(0, 6).map(a => '<div class="segli"><b>' + esc(a.q) + '</b> ' + esc(a.a) + '<span>' + f(a.f) + '</span></div>').join('') +
+        '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sm ghost" id="segact">Ver toda la actividad</button><button class="btn sm ghost" id="segeq">Cerrar sesiones de alguien del equipo</button></div>';
+      $('#segact', sb).onclick = () => sheet('Actividad reciente', '<input class="in" id="saf" placeholder="Buscar persona o acción…"><div id="sal" style="margin-top:8px"></div>', sh => { const draw = () => { const q = norm($('#saf', sh).value); $('#sal', sh).innerHTML = D2.actividad.filter(a => !q || norm(a.q + ' ' + a.a).indexOf(q) >= 0).map(a => '<div class="segli"><b>' + esc(a.q) + '</b> ' + esc(a.a) + '<span>' + f(a.f) + '</span></div>').join('') || '<p class="small muted">Nada.</p>'; }; $('#saf', sh).oninput = draw; draw(); });
+      $('#segeq', sb).onclick = () => sheet('Cerrar sesiones', '<p class="small muted" style="margin-top:0">Útil si alguien pierde el móvil o deja la empresa (para bajas definitivas, desactívalo en Equipo).</p>' + D2.equipo.filter(x => x.id !== me().id).map(x => '<div class="li" style="display:flex;align-items:center;gap:8px"><span class="grow"><b>' + esc(x.nombre) + '</b><br><span class="tiny muted">' + esc(x.rol) + '</span></span><button class="btn sm ghost" data-cx="' + esc(x.id) + '">Cerrar sesiones</button></div>').join(''), (sh, close) => { $$('[data-cx]', sh).forEach(b => b.onclick = async () => { if (await command(() => api('cerrarTodo', { id: b.dataset.cx }), 'Sesiones cerradas')) b.disabled = true; }); });
+    }).catch(e => { sb.innerHTML = '<p class="small muted">' + esc(e.message) + '</p>'; });
+  };
+  return v;
+};
 
 start();
 
