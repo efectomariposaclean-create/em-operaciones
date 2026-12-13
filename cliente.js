@@ -274,7 +274,8 @@ function viewInstalar() {
   const sa = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   let dev = LS.get('instDev', ios ? 'ios' : and ? 'and' : 'pc');
   const draw = () => {
-    const P = { ios: ['iPhone o iPad', [['Abre esta página en <b>Safari</b>.'], ['Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha ⬆️).'], ['Elige <b>Añadir a pantalla de inicio</b> y pulsa <b>Añadir</b>. ¡Ya tienes la mariposa en tu móvil! 🦋']]],
+    const crios = /CriOS/i.test(ua), inapp = /FBAN|FBAV|Instagram|WhatsApp|Line\//i.test(ua);
+    const P = { ios: ['iPhone o iPad', inapp ? [['Estás dentro de otra app (WhatsApp, Instagram…). Pulsa los <b>tres puntos ⋯</b> o el icono de la brújula y elige <b>Abrir en Safari</b>.'], ['En Safari, pulsa <b>Compartir</b> (el cuadrado con la flecha ⬆️).'], ['Elige <b>Añadir a pantalla de inicio</b> y pulsa <b>Añadir</b>. 🦋']] : crios ? [['Estás en <b>Chrome</b>: no hace falta descargar nada de la App Store.'], ['Pulsa el botón <b>Compartir</b> ⬆️, arriba a la derecha en la barra de la dirección.'], ['Elige <b>Añadir a pantalla de inicio</b> y pulsa <b>Añadir</b>. Si no te sale, abre esta misma página en <b>Safari</b> y hazlo desde ahí. 🦋']] : [['Abre esta página en <b>Safari</b>. No hay que descargar nada de la App Store.'], ['Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha ⬆️).'], ['Elige <b>Añadir a pantalla de inicio</b> y pulsa <b>Añadir</b>. ¡Ya tienes la mariposa en tu móvil! 🦋']]],
       and: ['Android', [['Abre esta página en <b>Chrome</b>.'], ['Pulsa <b>Instalar</b> aquí abajo, o el menú ⋮ → <b>Instalar aplicación</b>.'], ['Confirma: aparece el icono en tu pantalla de inicio.']]],
       pc: ['Ordenador', [['Abre esta página en <b>Chrome</b> o <b>Edge</b>.'], ['Pulsa <b>Instalar</b> aquí abajo, o el icono de instalar en la barra de direcciones.'], ['Se abre en su propia ventana y la tienes en el escritorio.']]] };
     const p = P[dev];
