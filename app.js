@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.33.0';
+const VERSION = '4.34.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -5921,8 +5921,9 @@ function o30Timeline(p, opts) {
   const fuera = p.fuera.length ? '<div class="o30fuera">🚗 Fuera de casa: ' + p.fuera.map(f => f[0] + '–' + f[1]).join(', ') + '</div>' : '';
   const libres = p.libres.filter(f => true).map(f => f[0] + '–' + f[1]);
   const avisos = (p.avisos || []).map(a => '<div class="o30fam">⚠️ <b>' + esc(a.titulo) + '</b> <small>' + esc(a.hora) + '</small><span>' + esc(a.texto) + '</span></div>').join('');
+  const hechos = (p.hechos || []).length ? '<div class="o30hechos">✅ <b>Hecho hoy (' + p.hechos.length + ')</b>' + p.hechos.map(h => '<span>' + esc(h.titulo) + '</span>').join('') + '</div>' : '';
   return avisos + fuera + '<div class="o30tl">' + (L.length ? L.map(row).join('') : '<p class="small muted">Nada planificado.</p>') + '</div>' +
-    (p.nocabe.length ? '<div class="o30no"><b>⏭ No cabe hoy (' + p.nocabe.length + ')</b>' + p.nocabe.map(x => '<div class="li"><span>' + esc(x.titulo) + '</span><small>' + esc(O30.min(x.min) + (x.pasa ? ' · pasa al ' + penDiaTxt(x.pasa) : '')) + '</small></div>').join('') + '<p class="tiny muted">Al terminar tu jornada, lo que no hayas hecho pasa solo al siguiente día laborable.</p></div>' : '') +
+    (p.nocabe.length ? '<div class="o30no"><b>⏭ No cabe hoy (' + p.nocabe.length + ')</b>' + p.nocabe.map(x => '<div class="li"><span>' + esc(x.titulo) + '</span><small>' + esc(O30.min(x.min) + (x.pasa ? ' · pasa al ' + penDiaTxt(x.pasa) : '')) + '</small></div>').join('') + '<p class="tiny muted">Al terminar tu jornada, lo que no hayas hecho pasa solo al siguiente día laborable.</p></div>' : '') + hechos +
     (libres.length && !opts.corto ? '<p class="tiny muted" style="margin-top:6px">Huecos libres: ' + esc(libres.join(', ')) + '</p>' : '');
 }
 function o30Bind(el, redraw) {
@@ -5955,7 +5956,7 @@ function o30Urg(h, el) {
 }
 function o30Hero(x) {
   const h = new Date().getHours(), m = me(), saludo = h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
-  return '<div class="o30hero"><div><small>' + esc(O30.diaTxt(x.plan.dia)) + '</small><h1>' + saludo + ', ' + esc(String(m.nombre || '').split(' ')[0]) + '</h1><p>' + (x.plan.descanso ? 'Hoy toca descansar 🌿' : 'Tu jornada: ' + esc(x.plan.ventana[0] + ' – ' + x.plan.ventana[1])) + (x.plan.todoDia.length ? ' · ' + esc(x.plan.todoDia.join(', ')) : '') + '</p></div><a class="btn sm ghost" href="#/midia">' + icon('calendar', 's') + 'Semana y ajustes</a></div>';
+  return '<div class="o30hero"><div><small>' + esc(O30.diaTxt(x.plan.dia)) + '</small><h1>' + saludo + ', ' + esc(String(m.nombre || '').split(' ')[0]) + '</h1><p>' + (x.plan.descanso ? 'Hoy toca descansar 🌿' : 'Tu jornada: ' + esc(x.plan.ventana[0] + ' – ' + x.plan.ventana[1]) + (x.plan.desde && x.plan.desde > x.plan.ventana[0] && x.plan.desde < x.plan.ventana[1] ? ' · plan recolocado desde las ' + esc(x.plan.desde) : '')) + (x.plan.todoDia.length ? ' · ' + esc(x.plan.todoDia.join(', ')) : '') + '</p></div><a class="btn sm ghost" href="#/midia">' + icon('calendar', 's') + 'Semana y ajustes</a></div>';
 }
 /* Inicio de dirección: Mi día arriba del todo */
 const _ini30 = VIEWS.inicio;

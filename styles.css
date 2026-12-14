@@ -795,3 +795,7 @@ img,svg,video,canvas,iframe{max-width:100%}
 /* v4.33 · calendario familiar */
 .o30fam{background:#fff4ea;border:1px solid #f3c9a3;border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:13.5px;line-height:1.4}
 .o30fam small{color:#9a5a22;margin-left:4px}.o30fam span{display:block;color:#7a4a1f;font-size:12.5px;margin-top:2px}
+
+/* v4.34 · hecho hoy */
+.o30hechos{margin-top:10px;background:#eef6f0;border-radius:12px;padding:9px 12px;font-size:13px;color:#1d5b36}
+.o30hechos b{display:block;margin-bottom:4px}.o30hechos span{display:block;text-decoration:line-through;color:#5c7a66;padding:2px 0}

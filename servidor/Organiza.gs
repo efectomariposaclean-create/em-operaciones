@@ -17,7 +17,7 @@ Object.assign(SCHEMA, {
 });
 
 /* Herramientas y Contenido también los escribe la revisión diaria (desde fuera de la app): se leen sin caché */
-Object.assign(NOCACHE, { Herramientas: 1, Contenido: 1 });
+Object.assign(NOCACHE, { Herramientas: 1, Contenido: 1, Borradores: 1 });   // Borradores también los prepara Claude desde fuera
 
 const PLAN_DEF = { lv: ['09:15', '16:00'], fs: ['09:00', '14:00'], captacion: 90, prep: 45, margen: 10, base: 'San Martín de la Vega, Madrid', solMin: 20, viajeDef: 30 };
 const PLAN_TAG = '[EM-AUTO]';
@@ -189,7 +189,12 @@ function planDia_(day, u, opt) {
 
   const hayFijos = oc.fijos.some(f => f.ini < w[1] && f.fin > w[0]);
   const descanso = festivo || (!lab && !hayFijos && !items.some(i => i.tipo === 'tarea' || i.tipo === 'solicitudes'));
-  let libres = plRestar_(w[0], w[1], oc.busy);
+  // Hoy se planifica desde ahora: lo que no hiciste por la mañana se recoloca en lo que queda de jornada
+  const ahoraM = opt.ahora != null ? Math.ceil(opt.ahora / 5) * 5 : (day === day_() ? Math.ceil(locMin_(new Date()) / 5) * 5 : null);
+  const desde = ahoraM != null ? Math.max(w[0], ahoraM) : w[0];
+  let libres = plRestar_(desde, w[1], oc.busy);
+  const hechosHoy = items.filter(i => i.tipo === 'tarea' && i.hecho);
+  if (ahoraM != null) { for (let k = items.length - 1; k >= 0; k--) if (items[k].tipo === 'tarea' && items[k].hecho) items.splice(k, 1); }
   const colocados = [], nocabe = [];
   if (festivo) items.forEach(it => { if (!it.opcional && it.tipo === 'tarea') nocabe.push(Object.assign({}, it, { pasa: plNextLab_(day) })); });
   if (!descanso) items.forEach(it0 => {
@@ -216,7 +221,8 @@ function planDia_(day, u, opt) {
     libres: libres.map(x => [m2hm_(x[0]), m2hm_(x[1])]),
     min: { jornada: w[1] - w[0], ocupado: ocupado, planificado: planificado, libre: Math.max(0, w[1] - w[0] - ocupado - planificado), fuera: oc.fuera.reduce((t, x) => t + (x[1] - x[0]), 0) },
     todoDia: evs.filter(e => e.dia === day && e.todoDia && !e.auto && !e.casa && (!e.fam || e.ocupa) && !/^seguimiento\b/i.test(e.titulo)).map(e => e.fam ? '🏡 ' + e.titulo : e.titulo),
-    festivo: festivo,
+    festivo: festivo, desde: m2hm_(desde),
+    hechos: (ahoraM != null ? hechosHoy : []).map(i => ({ titulo: i.titulo, ref: i.ref })),
     avisos: evs.filter(e => e.dia === day && e.fam && e.quien === '?').map(e => ({ titulo: e.titulo, hora: e.todoDia ? 'todo el día' : m2hm_(e.ini) + '–' + m2hm_(e.fin), texto: '¿Quién va? No pone si es [Enrique], [María] o [Los dos]: lo cuento como que vas tú. Cámbialo en la app de casa si no.' }))
   };
 }
@@ -651,6 +657,7 @@ function contenido_(d, u) {
 
 /* ---------- Migración y alta de tareas automáticas ---------- */
 function organizaMigrate_() {
+  try { ['Contactos', 'Borradores', 'Solicitudes'].forEach(bump_); } catch (e) {}   // v4.34: refresca lo que se cambió desde fuera de la app
   try { penSheet_(); penHeader_(); } catch (e) { console.error(e); }
   if (typeof obj27Seed_ === 'function' && !props_().getProperty('OBJ_PLAN_2027')) { try { props_().setProperty('OBJ_PLAN_2027', JSON.stringify(obj27Seed_())); } catch (e) { console.error(e); } }
   if (typeof herSeed_ === 'function' && !props_().getProperty('HER_SEED')) { try { const L = herSeed_(); if (L.length && sheet_('Herramientas').getLastRow() < 2) insertMany_('Herramientas', L.map(h => Object.assign({ id: 'h' + uid_().slice(0, 8), activa: true, actualizado: iso_() }, h))); props_().setProperty('HER_SEED', iso_()); } catch (e) { console.error(e); } }
@@ -1038,4 +1045,4 @@ calSync_ = function (dias) {
   return r;
 };
 
-var EM_FIN = '4.33.0';
+var EM_FIN = '4.34.0';
