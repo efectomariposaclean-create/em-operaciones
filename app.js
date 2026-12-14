@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.29.0';
+const VERSION = '4.30.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -545,7 +545,7 @@ function render(fromSync) {
   const ae = document.activeElement;
   if (fromSync && ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName) && ae.closest('main') && lastRendered === location.hash) { updateStatus(); return; }
   if (fromSync && $('.scrim')) { updateStatus(); return; }
-  if (fromSync && ['nuevo', 'ajustes', 'cuenta', 'horario', 'albaranes', 'almacen', 'buscar', 'equipo', 'clientes', 'sistema', 'jornada', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing', 'persona', 'misdocs', 'miagenda'].indexOf(r.name) >= 0 && lastRendered === location.hash) { updateStatus(); return; }
+  if (fromSync && ['nuevo', 'ajustes', 'cuenta', 'horario', 'albaranes', 'almacen', 'buscar', 'equipo', 'clientes', 'sistema', 'jornada', 'panel', 'comercial', 'contacto', 'ficha', 'facturas', 'contabilidad', 'contaia', 'ia', 'agenda', 'repaso', 'solicitudes', 'solicitud', 'monedero', 'marketing', 'persona', 'misdocs', 'miagenda', 'pendientes', 'midia', 'captacion', 'dinero', 'herramientas', 'objetivos', 'contenido'].indexOf(r.name) >= 0 && lastRendered === location.hash) { updateStatus(); return; }
   const y = lastRendered === location.hash ? window.scrollY : 0;
   ROOT.innerHTML = shell();
   const view = isClient() ? (CVIEWS[r.name] || CVIEWS.inicio) : (VIEWS[r.name] || VIEWS.inicio);
@@ -5722,6 +5722,8 @@ function penRow(t, opts) {
     (t.area ? '<span class="pena" style="--c:' + penColor(t.area) + '">' + esc(t.area) + '</span>' : '') +
     (t.quien ? '<span>👤 ' + esc(t.quien) + '</span>' : '') + (t.donde ? '<span>📍 ' + esc(t.donde) + '</span>' : '') +
     ((opts && opts.dia) || late ? '<span' + (late ? ' class="penlate"' : '') + '>' + (late ? '⏰ ' : '📅 ') + esc(penDiaTxt(t.dia)) + '</span>' : '') +
+    (t.min ? '<span>⏱ ' + (t.min >= 60 ? (Math.floor(t.min / 60) + ' h' + (t.min % 60 ? ' ' + t.min % 60 : '')) : t.min + ' min') + '</span>' : '') +
+    (t.prioridad === 'Alta' ? '<span class="penprio">Alta</span>' : '') + (t.aplazada ? '<span class="penapl" title="Veces que ha pasado al día siguiente">↻ ' + t.aplazada + '</span>' : '') +
     (t.notas ? '<span title="' + esc(t.notas) + '">📝</span>' : '') + '</div></div></div>';
 }
 function penBind(el, redraw) {
@@ -5737,12 +5739,14 @@ function penBind(el, redraw) {
 function penSheet(t, redraw) {
   const nuevo = !t; t = t || { tarea: '', dia: '', area: '', quien: 'Enrique', donde: '', notas: '' };
   const hoy = C.hoy(), man = penAddDays(hoy, 1);
-  let dia = t.dia || '', area = t.area || '', quien = t.quien || '';
+  let dia = t.dia || '', area = t.area || '', quien = t.quien || '', prio = t.prioridad || 'Media', mins = t.min || '';
   sheet(nuevo ? 'Nueva tarea' : 'Editar tarea',
     '<textarea class="in" id="ptt" rows="2" placeholder="¿Qué hay que hacer?">' + esc(t.tarea) + '</textarea>' +
     '<label class="f">Día</label><div class="chips" id="pdd">' + [['', 'Cuando pueda'], [hoy, 'Hoy'], [man, 'Mañana']].map(x => '<button type="button" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '<input type="date" class="in pendate" id="pdt" value="' + esc(dia) + '"></div>' +
     '<label class="f">Área</label><div class="chips" id="pda">' + PEN_AREAS.map(a => '<button type="button" data-v="' + esc(a[0]) + '" style="--c:' + a[1] + '" class="penchip">' + esc(a[0]) + '</button>').join('') + '</div>' +
     '<label class="f">Quién</label><div class="chips" id="pdq">' + PEN_QUIEN.map(q => '<button type="button" data-v="' + q + '">' + q + '</button>').join('') + '</div>' +
+    (typeof SRV430 === 'function' && SRV430() ? '<label class="f">Prioridad</label><div class="chips" id="pdp">' + [['Alta', '🔴 Alta'], ['Media', '🟡 Media'], ['Baja', '⚪ Baja']].map(x => '<button type="button" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+      '<label class="f">Tiempo que lleva</label><div class="chips" id="pdm">' + [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 h'], [90, '1 h 30'], [120, '2 h'], [180, '3 h']].map(x => '<button type="button" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' : '') +
     '<label class="f">Dónde se hace</label><input class="in" id="pdw" value="' + esc(t.donde) + '" placeholder="Chat de la web, con Luis, WhatsApp…">' +
     '<label class="f">Notas</label><textarea class="in" id="pdn" rows="2" placeholder="Opcional">' + esc(t.notas) + '</textarea>' +
     '<div class="actions">' + (nuevo ? '' : '<button class="btn ghost danger" id="pdel">' + icon('trash', 's') + 'Eliminar</button>') + '<button class="btn" id="pok">' + (nuevo ? 'Añadir' : 'Guardar') + '</button></div>', (sh, close) => {
@@ -5750,7 +5754,11 @@ function penSheet(t, redraw) {
         $$('#pdd [data-v]', sh).forEach(b => b.classList.toggle('on', b.dataset.v === dia)); $('#pdt', sh).value = dia;
         $$('#pda [data-v]', sh).forEach(b => b.classList.toggle('on', b.dataset.v === area));
         $$('#pdq [data-v]', sh).forEach(b => b.classList.toggle('on', b.dataset.v === quien));
+        $$('#pdp [data-v]', sh).forEach(b => b.classList.toggle('on', b.dataset.v === prio));
+        $$('#pdm [data-v]', sh).forEach(b => b.classList.toggle('on', Number(b.dataset.v) === Number(mins)));
       };
+      $$('#pdp [data-v]', sh).forEach(b => b.onclick = () => { prio = b.dataset.v; sel(); });
+      $$('#pdm [data-v]', sh).forEach(b => b.onclick = () => { mins = Number(mins) === Number(b.dataset.v) ? '' : Number(b.dataset.v); sel(); });
       $$('#pdd [data-v]', sh).forEach(b => b.onclick = () => { dia = b.dataset.v; sel(); });
       $('#pdt', sh).onchange = e => { dia = e.target.value; sel(); };
       $$('#pda [data-v]', sh).forEach(b => b.onclick = () => { area = area === b.dataset.v ? '' : b.dataset.v; sel(); });
@@ -5758,7 +5766,7 @@ function penSheet(t, redraw) {
       sel(); if (nuevo) setTimeout(() => $('#ptt', sh).focus(), 80);
       $('#pok', sh).onclick = async () => {
         const tarea = $('#ptt', sh).value.trim(); if (!tarea) return toast('Escribe la tarea.', true);
-        const d = { tarea: tarea, dia: dia, area: area, quien: quien, donde: $('#pdw', sh).value, notas: $('#pdn', sh).value }; if (!nuevo) d.id = t.id;
+        const d = { tarea: tarea, dia: dia, area: area, quien: quien, donde: $('#pdw', sh).value, notas: $('#pdn', sh).value }; if ($('#pdp', sh)) { d.prioridad = prio; d.min = mins; } if (!nuevo) d.id = t.id;
         let r; if (await command(async () => { r = await api('penSave', d); }, nuevo ? 'Tarea añadida' : 'Guardado')) {
           S.pen = S.pen || []; const i = S.pen.findIndex(x => x.id === r.id); if (i >= 0) S.pen[i] = r; else S.pen.push(r); LS.set('pen', S.pen); close(); redraw();
         }
@@ -5806,7 +5814,7 @@ VIEWS.pendientes = function (r) {
 const _ini29 = VIEWS.inicio;
 VIEWS.inicio = function (r) {
   const v = _ini29(r);
-  if (!v || !v.html || !isDir() || !SRV429()) return v;
+  if (!v || !v.html || !isDir() || !SRV429() || (typeof SRV430 === 'function' && SRV430())) return v;
   const card = '<div class="card penhoy" id="penhoy"><div class="row between"><h2>✅ Pendientes de hoy</h2><a class="small" href="#/pendientes">Ver todos ›</a></div><div id="penhl"><p class="small muted" style="margin:6px 0 0">Cargando…</p></div></div>';
   let i = v.html.indexOf('id="atender"'); if (i >= 0) i = v.html.lastIndexOf('<', i); else i = v.html.indexOf('<div class="card');
   v.html = i >= 0 ? v.html.slice(0, i) + card + v.html.slice(i) : card + v.html;
@@ -5833,6 +5841,360 @@ menu15 = function () {
   if (!SRV429() || SIDE_ADMIN.some(x => Array.isArray(x) && x[0] === 'pendientes')) return;
   const i = SIDE_ADMIN.findIndex(x => Array.isArray(x) && x[0] === 'agenda');
   SIDE_ADMIN.splice(i >= 0 ? i + 1 : 1, 0, ['pendientes', 'tasks', 'Pendientes']);
+};
+
+/* ================================================================== */
+/* v4.30 · Centro de mando de dirección: Mi día, Captación, Dinero,    */
+/* Herramientas, Objetivos y Contenido. Menú por secciones.            */
+/* ================================================================== */
+const SRV430 = () => verGE(srvVer(), [4, 30, 0].join('.'));
+Object.assign(ICONS, {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/><path d="M16 13h2"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'
+});
+const O30 = {
+  hm: m => ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2),
+  min: m => { m = Math.round(Number(m) || 0); if (m < 60) return m + ' min'; const h = Math.floor(m / 60), r = m % 60; return h + ' h' + (r ? ' ' + r : ''); },
+  horas: m => (Math.round((Number(m) || 0) / 6) / 10).toLocaleString('es-ES') + ' h',
+  mes: i => ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][i],
+  mesL: i => ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][i],
+  diaTxt: d => { const x = new Date(d + 'T12:00:00Z'), t = x.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); return t.charAt(0).toUpperCase() + t.slice(1); },
+  tipo: { reunion: ['Reunión', '#7b52c2', '🤝'], servicio: ['Servicio', '#1f7a58', '🚐'], evento: ['Cita', '#2a6fdb', '📌'], viaje: ['Viaje', '#8a9ba4', '🚗'], captacion: ['Captación', '#ac812e', '🎯'], prep: ['Preparar', '#7b52c2', '📝'], solicitudes: ['Clientes', '#d1507f', '💬'], tarea: ['Tarea', '#102d48', '✅'] },
+  k: n => { n = Number(n) || 0; return Math.abs(n) >= 1000 ? (Math.round(n / 100) / 10).toLocaleString('es-ES') + ' k€' : Math.round(n) + ' €'; }
+};
+/* ---------- Gráficas en SVG (sin librerías) ---------- */
+function o30Bars(rows, opt) {
+  opt = opt || {}; const sm = window.innerWidth < 640, W = sm ? 380 : 640, H = opt.h || (sm ? 230 : 220), P = { l: 44, r: 10, t: 14, b: 26 }, n = rows.length, iw = W - P.l - P.r, ih = H - P.t - P.b;
+  const max = Math.max(1, ...rows.map(r => Math.max(...(r.v || []).map(Number), Number(r.obj) || 0, Number(r.min) || 0))) * 1.08;
+  const y = v => P.t + ih - (Math.max(0, v) / max) * ih, bw = iw / n, series = (rows[0].v || []).length, gw = Math.min(30, bw * 0.72), sw = gw / series;
+  let g = '';
+  [0, .25, .5, .75, 1].forEach(f => { const v = max * f, yy = y(v); g += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + yy + '" y2="' + yy + '" class="o30grid"/><text x="' + (P.l - 6) + '" y="' + (yy + 4) + '" class="o30ax" text-anchor="end">' + O30.k(v) + '</text>'; });
+  rows.forEach((r, i) => {
+    const cx = P.l + bw * i + bw / 2, x0 = cx - gw / 2;
+    (r.v || []).forEach((v, k) => { const hh = Math.max(0, P.t + ih - y(v)); g += '<rect x="' + (x0 + sw * k + 1) + '" y="' + y(v) + '" width="' + Math.max(2, sw - 2) + '" height="' + hh + '" rx="3" fill="' + (opt.colors || ['#1f7a58', '#c8553d'])[k] + '"' + (r.hoy ? '' : ' opacity="' + (r.futuro ? .35 : .92) + '"') + '><title>' + esc(r.label + ': ' + C.eur0(v)) + '</title></rect>'; });
+    if (r.obj) g += '<line x1="' + (cx - bw * .42) + '" x2="' + (cx + bw * .42) + '" y1="' + y(r.obj) + '" y2="' + y(r.obj) + '" class="o30obj"><title>Objetivo ' + esc(C.eur0(r.obj)) + '</title></line>';
+    if (r.min) g += '<circle cx="' + cx + '" cy="' + y(r.min) + '" r="3" class="o30min"><title>Mínimo para no perder ' + esc(C.eur0(r.min)) + '</title></circle>';
+    g += '<text x="' + cx + '" y="' + (H - 8) + '" class="o30ax' + (r.hoy ? ' on' : '') + '" text-anchor="middle">' + esc(r.label) + '</text>';
+  });
+  if (opt.line) { const pts = rows.map((r, i) => [P.l + bw * i + bw / 2, y(r.line)]).filter((p, i) => rows[i].line != null); if (pts.length > 1) g += '<polyline points="' + pts.map(p => p.join(',')).join(' ') + '" class="o30line"/>' + pts.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.6" class="o30dot"/>').join(''); }
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="o30chart" role="img" aria-label="' + esc(opt.aria || 'Gráfica') + '">' + g + '</svg>';
+}
+function o30Ring(pct, label, sub, color) {
+  const p = Math.max(0, Math.min(100, pct || 0)), r = 44, c = 2 * Math.PI * r;
+  return '<div class="o30ring"><svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="' + r + '" class="bg"/>' + (p > 0 ? '<circle cx="55" cy="55" r="' + r + '" class="fg" style="stroke:' + (color || 'var(--green)') + '" stroke-dasharray="' + (c * p / 100) + ' ' + c + '" transform="rotate(-90 55 55)"/>' : '') + '</svg><div><b>' + Math.round(pct || 0) + '%</b><span>' + esc(label) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div></div>';
+}
+function o30HBars(L, colors) {
+  const max = Math.max(1, ...L.map(x => x.importe)), tot = L.reduce((t, x) => t + x.importe, 0) || 1;
+  return '<div class="o30hb">' + L.map((x, i) => '<div class="r"><div class="row between"><span>' + esc(x.nombre) + '</span><b>' + C.eur0(x.importe) + ' <small>' + Math.round(x.importe / tot * 100) + '%</small></b></div><i><em style="width:' + (x.importe / max * 100) + '%;background:' + (colors ? colors[i % colors.length] : 'var(--green)') + '"></em></i></div>').join('') + '</div>';
+}
+const O30_PAL = ['#1f7a58', '#ac812e', '#2a6fdb', '#7b52c2', '#d1507f', '#102d48', '#c8553d', '#8a9ba4'];
+function o30Tile(val, lab, cls, sub) { return '<div class="o30t' + (cls ? ' ' + cls : '') + '"><b>' + val + '</b><span>' + esc(lab) + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; }
+
+/* ---------- Datos de Mi día (con caché para que Inicio pinte al momento) ---------- */
+S.midia = S.midia || LS.get('midia', null);
+let _o30t = 0, _o30p = null;
+function o30Load(force) {
+  if (_o30p && !force) return _o30p;
+  if (!force && S.midia && Date.now() - _o30t < 60000) return Promise.resolve(S.midia);
+  _o30p = api('miDia', { resumen: true }, 60000).then(x => { S.midia = x; LS.set('midia', x); _o30t = Date.now(); _o30p = null; return x; }).catch(e => { _o30p = null; throw e; });
+  return _o30p;
+}
+function o30Timeline(p, opts) {
+  opts = opts || {};
+  if (p.descanso) return '<div class="o30rest">🌿 <b>Día de descanso y familia.</b><span>No hay reuniones ni nada importante retrasado.</span></div>';
+  const ahora = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })(), hoy = p.dia === C.hoy();
+  const L = p.bloques.filter(b => b.tipo !== 'viaje' || opts.viajes !== false);
+  const pend = (S.pen || []);
+  const row = b => {
+    const t = O30.tipo[b.tipo] || O30.tipo.tarea, pt = b.tipo === 'tarea' ? pend.find(x => x.id === b.ref) : null, hecho = pt ? pt.hecho : b.hecho;
+    const now = hoy && ahora >= b.ini && ahora < b.fin;
+    return '<div class="o30b t-' + b.tipo + (hecho ? ' done' : '') + (now ? ' now' : '') + (b.opcional ? ' opt' : '') + '" style="--c:' + t[1] + '"' + (b.enlace ? ' data-go="' + esc(b.enlace) + '"' : '') + (b.tipo === 'tarea' ? ' data-ped="' + esc(b.ref) + '"' : '') + '>' +
+      '<div class="h"><b>' + esc(b.h0) + '</b><span>' + esc(b.h1) + '</span></div><i class="bar"></i>' +
+      '<div class="c"><div class="row" style="gap:6px;align-items:flex-start">' + (b.tipo === 'tarea' ? '<button type="button" class="penck sm" data-pck="' + esc(b.ref) + '" aria-label="Hecha">' + (hecho ? icon('check', 's') : '') + '</button>' : '<span class="em">' + t[2] + '</span>') +
+      '<div class="grow"><b>' + esc(b.titulo) + '</b><div class="small muted">' + [t[0] + ' · ' + O30.min(b.fin - b.ini), b.detalle, b.lugar ? '📍 ' + b.lugar : '', b.viaje && b.tipo !== 'viaje' ? '🚗 ' + O30.min(b.viaje) + ' de viaje' + (b.estimado ? ' (aprox.)' : '') : '', b.atrasada ? '⏰ retrasada' : '', b.aplazada ? '↻ ' + b.aplazada : ''].filter(Boolean).map(esc).join(' · ') + '</div></div>' +
+      (b.prioridad === 'Alta' && b.tipo === 'tarea' ? '<span class="penprio">Alta</span>' : '') + '</div></div></div>';
+  };
+  const fuera = p.fuera.length ? '<div class="o30fuera">🚗 Fuera de casa: ' + p.fuera.map(f => f[0] + '–' + f[1]).join(', ') + '</div>' : '';
+  const libres = p.libres.filter(f => true).map(f => f[0] + '–' + f[1]);
+  return fuera + '<div class="o30tl">' + (L.length ? L.map(row).join('') : '<p class="small muted">Nada planificado.</p>') + '</div>' +
+    (p.nocabe.length ? '<div class="o30no"><b>⏭ No cabe hoy (' + p.nocabe.length + ')</b>' + p.nocabe.map(x => '<div class="li"><span>' + esc(x.titulo) + '</span><small>' + esc(O30.min(x.min) + (x.pasa ? ' · pasa al ' + penDiaTxt(x.pasa) : '')) + '</small></div>').join('') + '<p class="tiny muted">Al terminar tu jornada, lo que no hayas hecho pasa solo al siguiente día laborable.</p></div>' : '') +
+    (libres.length && !opts.corto ? '<p class="tiny muted" style="margin-top:6px">Huecos libres: ' + esc(libres.join(', ')) + '</p>' : '');
+}
+function o30Bind(el, redraw) {
+  $$('[data-go]', el).forEach(b => b.onclick = e => { if (e.target.closest('[data-pck]')) return; location.hash = b.dataset.go; });
+  penBind(el, redraw);
+}
+function o30Kpis(x) {
+  const p = x.plan, h = x.hoy || {}, mes = h.mes || {}, pct = mes.objetivo ? Math.round(mes.ingresos / mes.objetivo * 100) : null;
+  const tareas = p.bloques.filter(b => b.tipo === 'tarea' && !b.opcional).length;
+  return '<div class="o30tiles">' +
+    o30Tile(O30.horas(p.min.libre), 'libres hoy', p.min.libre < 30 ? 'warn' : 'ok', 'de ' + O30.horas(p.min.jornada) + ' de jornada') +
+    o30Tile(tareas + (p.nocabe.length ? ' <small>+' + p.nocabe.length + '</small>' : ''), 'tareas que caben', p.nocabe.length ? 'warn' : '', p.nocabe.length ? p.nocabe.length + ' pasan a otro día' : 'todo cabe') +
+    o30Tile(p.min.fuera ? O30.horas(p.min.fuera) : 'En casa', 'fuera de casa', '', p.fuera.length ? p.fuera.map(f => f[0] + '–' + f[1]).join(', ') : 'sin desplazamientos') +
+    o30Tile(C.eur0(mes.ingresos), 'facturado este mes', pct != null && pct < 50 ? 'warn' : 'ok', mes.objetivo ? pct + ' % de ' + C.eur0(mes.objetivo) : 'sin IVA') + '</div>';
+}
+function o30Noche(h) {
+  if (!h) return '';
+  const c = h.cuenta || {}, b = h.borradores || {};
+  const it = [['Captación', '🎯', 'búsqueda nocturna'], ['Recordatorio', '🔔', 'recordatorios enviados'], ['Reactivación', '♻️', 'clientes invitados a volver'], ['Urgente', '🔴', 'empresas nuevas'], ['Cobro', '💳', 'cobros próximos'], ['Cierre', '⏭', 'cierre del día']].filter(x => c[x[0]]);
+  const cap = (h.items || []).find(x => x.tipo === 'Captación');
+  return '<div class="card o30noche"><div class="row between"><h2>🌙 Mientras no estabas</h2><span class="tiny muted">desde ' + esc(new Date(h.desde).toLocaleString('es-ES', { weekday: 'short', hour: '2-digit', minute: '2-digit' })) + '</span></div>' +
+    (it.length ? '<div class="o30chips">' + it.map(x => '<span>' + x[1] + ' <b>' + c[x[0]] + '</b> ' + x[2] + '</span>').join('') + '</div>' : '<p class="small muted" style="margin-top:6px">Noche tranquila: no ha entrado nada nuevo.</p>') +
+    (cap ? '<p class="small" style="margin-top:6px">' + esc(cap.texto) + '</p>' : '') +
+    '<div class="o30cta">' + (b.captacion ? '<a class="btn sm" href="#/captacion">✉️ Revisar ' + b.captacion + (b.captacion > 1 ? ' correos' : ' correo') + ' de captación</a>' : '') + (b.solicitudes ? '<a class="btn sm ghost" href="#/captacion">💬 ' + b.solicitudes + (b.solicitudes > 1 ? ' respuestas preparadas' : ' respuesta preparada') + '</a>' : '') + '</div>' +
+    ((h.cobros || []).length || (h.pocosCreditos || []).length ? '<div class="o30chips warnc">' + (h.cobros || []).map(x => '<span>💳 ' + esc(x.nombre) + ' · ' + C.eur(x.coste) + ' · ' + esc(penDiaTxt(x.dia)) + '</span>').join('') + (h.pocosCreditos || []).map(x => '<span>⚠️ ' + esc(x.nombre) + ': quedan ≈ ' + x.quedan + ' ' + esc(x.unidad || '') + '</span>').join('') + '</div>' : '') + '</div>';
+}
+function o30Urg(h, el) {
+  if (!h || !(h.urgentes || []).length) return '';
+  return '<div class="card o30urg"><div class="row between"><h2>🔴 Urgente · empresas nuevas</h2><button class="btn sm ghost" data-urgok>Visto</button></div>' + h.urgentes.map(u => '<a class="li" href="' + esc(u.enlace || '#/comercial') + '"><span>' + esc(u.texto) + '</span><small>' + esc(new Date(u.fecha).toLocaleString('es-ES', { weekday: 'short', hour: '2-digit', minute: '2-digit' })) + '</small></a>').join('') + '</div>';
+}
+function o30Hero(x) {
+  const h = new Date().getHours(), m = me(), saludo = h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
+  return '<div class="o30hero"><div><small>' + esc(O30.diaTxt(x.plan.dia)) + '</small><h1>' + saludo + ', ' + esc(String(m.nombre || '').split(' ')[0]) + '</h1><p>' + (x.plan.descanso ? 'Hoy toca descansar 🌿' : 'Tu jornada: ' + esc(x.plan.ventana[0] + ' – ' + x.plan.ventana[1])) + (x.plan.todoDia.length ? ' · ' + esc(x.plan.todoDia.join(', ')) : '') + '</p></div><a class="btn sm ghost" href="#/midia">' + icon('calendar', 's') + 'Semana y ajustes</a></div>';
+}
+/* Inicio de dirección: Mi día arriba del todo */
+const _ini30 = VIEWS.inicio;
+VIEWS.inicio = function (r) {
+  const v = _ini30(r);
+  if (!v || !v.html || !isDir() || !SRV430()) return v;
+  v.title = 'Mi día';
+  v.html = v.html.replace(/<div class="row between" style="margin:2px 2px 12px"><div><h1>[^<]*<\/h1><p class="muted small">[^<]*<\/p><\/div><\/div>/, '');
+  v.html = '<div id="o30day">' + (S.midia ? o30DayHtml(S.midia) : '<div class="card empty">Preparando tu día…</div>') + '</div>' + v.html;
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    const draw = () => { const b = $('#o30day', el); if (!b || !S.midia) return; b.innerHTML = o30DayHtml(S.midia); o30DayBind(b, draw); };
+    draw();
+    Promise.all([o30Load(), penLoad().catch(() => null)]).then(draw).catch(e => { const b = $('#o30day', el); if (b && !S.midia) b.innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+  };
+  return v;
+};
+function o30DayHtml(x) {
+  return o30Hero(x) + o30Urg(x.hoy) + o30Kpis(x) +
+    '<div class="card o30plan"><div class="row between"><h2>🗓️ Tu plan de hoy</h2><div class="row" style="gap:6px"><button class="btn sm ghost" data-o30add>' + icon('plus', 's') + 'Tarea</button><a class="small" href="#/pendientes">Pendientes ›</a></div></div>' + o30Timeline(x.plan, { corto: true }) + '</div>' + o30Noche(x.hoy);
+}
+function o30DayBind(b, draw) {
+  o30Bind(b, () => { draw(); o30Load(true).then(draw).catch(() => {}); });
+  const a = $('[data-o30add]', b); if (a) a.onclick = () => penSheet(null, () => { o30Load(true).then(draw).catch(() => {}); });
+  const u = $('[data-urgok]', b); if (u) u.onclick = async () => { if (await command(() => api('hoyVisto', { urgentes: true }), 'Marcado como visto')) { S.midia.hoy.urgentes = []; draw(); } };
+  if (S.midia && S.midia.hoy && !b._visto) { b._visto = 1; setTimeout(() => api('hoyVisto', {}).catch(() => {}), 4000); }
+}
+
+/* ---------- Mi día: semana, otro día y ajustes del horario ---------- */
+VIEWS.midia = function () {
+  if (!isDir() || !SRV430()) return { title: 'Mi día', back: true, html: '<div class="card empty">Actualiza el servidor a la versión 4.30.</div>' };
+  const st = { dia: S.o30dia || C.hoy() };
+  return { title: 'Mi día y semana', back: true, html: '<div id="o30w"><div class="card empty">Cargando…</div></div><div id="o30d"></div>', mount: el => {
+    const pintaSemana = w => {
+      const max = Math.max(1, ...w.dias.map(d => d.min.jornada));
+      $('#o30w', el).innerHTML = '<div class="card"><div class="row between"><h2>Tu semana</h2><button class="btn sm ghost" id="o30cfg">' + icon('sliders', 's') + 'Horario y ajustes</button></div><div class="o30week">' + w.dias.map(d => {
+        const tot = d.min.jornada || 1, oc = d.min.ocupado / tot * 100, pl = d.min.planificado / tot * 100;
+        return '<button class="o30wd' + (d.dia === st.dia ? ' on' : '') + (d.descanso ? ' rest' : '') + '" data-d="' + d.dia + '"><small>' + esc(penDiaTxt(d.dia).replace(/\/\d+$/, '')) + '</small><i style="height:' + Math.round(d.min.jornada / max * 100) + '%">' + (d.descanso ? '' : '<em class="oc" style="height:' + oc + '%"></em><em class="pl" style="height:' + pl + '%"></em>') + '</i><b>' + (d.descanso ? '🌿' : O30.horas(d.min.libre)) + '</b><span>' + (d.descanso ? 'descanso' : 'libres') + (d.nocabe ? ' · ⚠️' + d.nocabe : '') + '</span></button>';
+      }).join('') + '</div><div class="o30leg"><span><i style="background:#7b52c2"></i>Citas y viajes</span><span><i style="background:#ac812e"></i>Trabajo planificado</span><span><i style="background:#e2e8eb"></i>Libre</span></div></div>';
+      $$('[data-d]', el).forEach(b => b.onclick = () => { st.dia = b.dataset.d; S.o30dia = st.dia; $$('[data-d]', el).forEach(x => x.classList.toggle('on', x === b)); dia(); });
+      $('#o30cfg', el).onclick = () => o30Cfg(() => { semana(); dia(); });
+    };
+    const dia = async () => {
+      const box = $('#o30d', el); box.innerHTML = '<div class="card empty">Cargando…</div>';
+      try { const x = await api('miDia', { dia: st.dia }, 60000); await penLoad().catch(() => null); const draw = () => { box.innerHTML = '<div class="card"><h2 style="margin-bottom:8px">' + esc(O30.diaTxt(st.dia)) + '</h2>' + o30Timeline(x.plan) + '</div>'; o30Bind(box, draw); }; draw(); }
+      catch (e) { box.innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; }
+    };
+    const semana = () => api('miSemana', { desde: C.hoy() }, 60000).then(pintaSemana).catch(e => { $('#o30w', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+    semana(); dia();
+  } };
+};
+function o30Cfg(done) {
+  const c = (S.midia && S.midia.cfg) || { lv: ['09:15', '16:00'], fs: ['09:00', '14:00'], captacion: 90, prep: 45, margen: 10, base: 'San Martín de la Vega, Madrid' };
+  sheet('Horario y ajustes', '<p class="small muted">La app usa esto para repartir tu día y para marcar tu calendario de Google («Trabajando en casa» y los viajes), así la app de casa sabe cuándo estás trabajando.</p>' +
+    '<label class="f">Lunes a viernes</label><div class="row" style="gap:8px"><input class="in" type="time" id="c1" value="' + esc(c.lv[0]) + '"><input class="in" type="time" id="c2" value="' + esc(c.lv[1]) + '"></div>' +
+    '<label class="f">Sábado y domingo (solo reuniones y lo importante retrasado)</label><div class="row" style="gap:8px"><input class="in" type="time" id="c3" value="' + esc(c.fs[0]) + '"><input class="in" type="time" id="c4" value="' + esc(c.fs[1]) + '"></div>' +
+    '<div class="row" style="gap:8px"><div class="grow"><label class="f">Captación al día (min)</label><input class="in" type="number" id="c5" value="' + esc(c.captacion) + '"></div><div class="grow"><label class="f">Preparar reunión (min)</label><input class="in" type="number" id="c6" value="' + esc(c.prep) + '"></div></div>' +
+    '<div class="row" style="gap:8px"><div class="grow"><label class="f">Margen antes de salir (min)</label><input class="in" type="number" id="c7" value="' + esc(c.margen) + '"></div><div class="grow"><label class="f">Sales desde</label><input class="in" id="c8" value="' + esc(c.base) + '"></div></div>' +
+    '<p class="tiny muted" style="margin-top:8px">Truco: en la descripción de una reunión del calendario escribe <b>[preparar 90]</b> para darle 90 minutos de preparación, o <b>[sin preparar]</b> si no hace falta.</p>' +
+    '<div class="actions"><button class="btn ghost" id="csync">' + icon('refresh', 's') + 'Recalcular calendario</button><button class="btn" id="cok">Guardar</button></div>', (sh, close) => {
+      $('#cok', sh).onclick = async () => {
+        const d = { lv: [$('#c1', sh).value, $('#c2', sh).value], fs: [$('#c3', sh).value, $('#c4', sh).value], captacion: $('#c5', sh).value, prep: $('#c6', sh).value, margen: $('#c7', sh).value, base: $('#c8', sh).value };
+        let r; if (await command(async () => { r = await api('planCfgSave', d, 90000); }, 'Guardado y calendario actualizado')) { if (S.midia) S.midia.cfg = r.cfg; o30Load(true).catch(() => {}); close(); if (done) done(); }
+      };
+      $('#csync', sh).onclick = async () => { let r; if (await command(async () => { r = await api('calSyncAhora', {}, 90000); }, '')) toast('Calendario al día · ' + r.creados + ' marcas nuevas'); };
+    });
+}
+
+/* ---------- Captación: correos preparados para aprobar ---------- */
+VIEWS.captacion = function () {
+  if (!isDir() || !SRV430()) return { title: 'Captación', back: true, html: '<div class="card empty">Actualiza el servidor a la versión 4.30.</div>' };
+  const st = { tab: 'pend' };
+  return { title: 'Captación', html: '<div id="cpx"><div class="card empty">Cargando…</div></div>', mount: el => {
+    let x = S.o30bor || null;
+    const draw = () => {
+      if (!x) return;
+      const e = x.embudo || {}, P = x.pendientes;
+      const cap = P.filter(b => b.tipo !== 'Solicitud'), sol = P.filter(b => b.tipo === 'Solicitud');
+      $('#cpx', el).innerHTML = '<div class="o30tiles">' + o30Tile(e.nuevas, 'empresas por contactar', '', 'en tu lista') + o30Tile(e.contactadas, 'contactadas', '', 'esperando respuesta') + o30Tile(e.presupuesto, 'con presupuesto', '', '') + o30Tile(e.ganadas, 'ganadas', 'ok', '') + '</div>' +
+        '<div class="card"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h2>🎯 Correos preparados</h2><p class="small muted">' + (x.ultimaBusqueda ? 'Última búsqueda: ' + esc(new Date(x.ultimaBusqueda.fecha).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + ' · ' + x.ultimaBusqueda.n + ' empresas nuevas' : 'Cada noche Aurora busca empresas nuevas y te deja aquí el correo listo.') + '</p></div><div class="row" style="gap:6px"><button class="btn sm ghost" id="cpgen">' + icon('spark', 's') + 'Preparar 5 más</button></div></div>' +
+        '<div class="seg pentabs" style="margin-top:10px"><button data-t="pend" class="' + (st.tab === 'pend' ? 'on' : '') + '">Para revisar (' + P.length + ')</button><button data-t="hechos" class="' + (st.tab === 'hechos' ? 'on' : '') + '">Enviados y descartados</button></div></div>' +
+        (st.tab === 'pend' ? (sol.length ? '<h3 class="o30h3">💬 Respuestas a clientes (' + sol.length + ')</h3>' + sol.map(cpCard).join('') : '') + (cap.length ? '<h3 class="o30h3">✉️ Empresas (' + cap.length + ')</h3>' + cap.map(cpCard).join('') : '') + (!P.length ? '<div class="card empty">🎉 Todo revisado. Esta noche llegan más.</div>' : '')
+          : '<div class="card"><div class="list">' + (x.hechos.length ? x.hechos.map(b => '<div class="li"><div class="grow"><b>' + esc(b.nombre) + '</b><div class="small muted">' + esc(b.asunto) + '</div></div><span class="chip ' + (b.estado === 'Enviado' ? 'ok' : '') + '">' + esc(b.estado) + '</span></div>').join('') : '<p class="small muted">Aún nada.</p>') + '</div></div>');
+      $$('[data-t]', el).forEach(b => b.onclick = () => { st.tab = b.dataset.t; draw(); });
+      $('#cpgen', el).onclick = async () => { let r; if (await command(async () => { r = await api('borGenerar', { n: 5 }, 280000); }, '')) { toast(r.nuevos + r.reintentos ? 'Preparados ' + (r.nuevos + r.reintentos) + ' correos' : 'No quedan empresas nuevas con correo: busca más en Comercial'); load(); } };
+      $$('[data-send]', el).forEach(b => b.onclick = async () => {
+        const id = b.dataset.send, card = b.closest('.cpc');
+        const d = { id: id, asunto: ($('[data-as]', card) || {}).value, texto: $('[data-tx]', card).value };
+        if (await command(() => api('borSend', d, 60000), 'Enviado ✓')) { x.pendientes = x.pendientes.filter(z => z.id !== id); S.o30bor = x; draw(); }
+      });
+      $$('[data-skip]', el).forEach(b => b.onclick = async () => { const id = b.dataset.skip; if (await command(() => api('borDescartar', { id: id }), 'Descartado')) { x.pendientes = x.pendientes.filter(z => z.id !== id); S.o30bor = x; draw(); } });
+    };
+    const load = () => api('borList', {}, 60000).then(r => { x = r; S.o30bor = r; draw(); }).catch(e => { if (!x) $('#cpx', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+    draw(); load();
+  } };
+};
+function cpCard(b) {
+  const sol = b.tipo === 'Solicitud';
+  return '<div class="card cpc"><div class="row between" style="gap:8px;align-items:flex-start"><div class="grow"><b>' + esc(b.nombre) + '</b><div class="small muted">' + [b.ubicacion, b.email, b.telefono ? '📞 ' + b.telefono : '', b.motivo && !sol ? b.motivo : ''].filter(Boolean).map(esc).join(' · ') + '</div></div><span class="chip ' + (b.tipo === 'Reintento' ? 'warn' : sol ? 'info' : 'ok') + '">' + esc(b.tipo === 'Captación' ? 'Nueva' : b.tipo) + '</span></div>' +
+    (sol ? '<p class="small" style="margin:8px 0 4px">' + esc(b.asunto) + ' · <a href="#/solicitud/' + esc(b.ref) + '">abrir solicitud ›</a></p>' : '<label class="f">Asunto</label><input class="in" data-as value="' + esc(b.asunto) + '">') +
+    '<label class="f">' + (sol ? 'Mensaje (se envía por el chat de su solicitud)' : 'Correo') + '</label><textarea class="in cptx" data-tx rows="8">' + esc(b.texto) + '</textarea>' +
+    '<div class="actions">' + (b.telefono ? '<a class="btn ghost" href="tel:' + esc(String(b.telefono).replace(/\s/g, '')) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<button class="btn ghost" data-skip="' + esc(b.id) + '">Descartar</button><button class="btn" data-send="' + esc(b.id) + '">' + icon('send', 's') + 'Enviar</button></div></div>';
+}
+
+/* ---------- Dinero ---------- */
+VIEWS.dinero = function () {
+  if (!isDir() || !SRV430()) return { title: 'Dinero', back: true, html: '<div class="card empty">Actualiza el servidor a la versión 4.30.</div>' };
+  const st = { anio: S.o30anio || C.hoy().slice(0, 4) };
+  return { title: 'Dinero', html: '<div id="dnx"><div class="card empty">Cargando…</div></div>', mount: el => {
+    const draw = x => {
+      const hoy = C.hoy(), mesHoy = x.anio === hoy.slice(0, 4) ? Number(hoy.slice(5, 7)) : 13;
+      const rows = x.meses.map((m, i) => ({ label: O30.mes(i), v: [m.ingresos, m.gastos], obj: x.objetivos ? x.objetivos[i] : 0, line: i + 1 <= mesHoy ? m.beneficio : null, hoy: i + 1 === mesHoy, futuro: i + 1 > mesHoy }));
+      const iva = x.iva;
+      $('#dnx', el).innerHTML = '<div class="row between" style="margin:0 2px 10px"><div class="seg pentabs">' + [Number(hoy.slice(0, 4)) - 1, Number(hoy.slice(0, 4)), Number(hoy.slice(0, 4)) + 1].map(a => '<button data-a="' + a + '" class="' + (String(a) === x.anio ? 'on' : '') + '">' + a + '</button>').join('') + '</div><a class="small" href="#/contabilidad">Contabilidad ›</a></div>' +
+        '<div class="o30tiles">' + o30Tile(C.eur0(x.ingresos), 'ingresos ' + x.anio, 'ok', 'sin IVA' + (x.objetivoAnual ? ' · ' + Math.round(x.ingresos / x.objetivoAnual * 100) + ' % del objetivo' : '')) + o30Tile(C.eur0(x.gastos), 'gastos', 'bad', 'sin IVA') + o30Tile(C.eur0(x.beneficio), 'beneficio', x.beneficio < 0 ? 'bad' : 'ok', x.margen != null ? 'margen ' + x.margen + ' %' : '') + o30Tile(C.eur0(x.pendienteCobro), 'pendiente de cobro', x.pendienteCobro ? 'warn' : '', '<a href="#/facturas">ver facturas</a>') + '</div>' +
+        '<div class="card"><div class="row between"><h2>Ingresos y gastos, mes a mes</h2><div class="o30leg"><span><i style="background:#1f7a58"></i>Ingresos</span><span><i style="background:#c8553d"></i>Gastos</span><span><i class="ln"></i>Beneficio</span>' + (x.objetivos ? '<span><i class="ob"></i>Objetivo</span>' : '') + '</div></div>' + o30Bars(rows, { line: true, aria: 'Ingresos y gastos por mes' }) + '</div>' +
+        '<div class="o30grid2"><div class="card"><h2>📖 Lectura del año</h2><ul class="o30ul">' + x.lectura.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' +
+        (x.ia ? '<div class="o30ia"><b>' + icon('spark', 's') + ' Aurora</b><ul>' + x.ia.vinetas.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul><small>' + esc(new Date(x.ia.fecha).toLocaleDateString('es-ES')) + '</small></div>' : '') + '<button class="btn sm ghost" id="dnia" style="margin-top:8px">' + icon('spark', 's') + (x.ia ? 'Actualizar la lectura de Aurora' : 'Pedir lectura a Aurora') + '</button></div>' +
+        '<div class="card o30iva"><h2>🧾 IVA del ' + iva.trimestre + 'º trimestre</h2><div class="o30ivar"><div><span>Cobrado a clientes</span><b>' + C.eur(iva.repercutido) + '</b></div><div><span>Pagado en gastos</span><b>− ' + C.eur(iva.soportado) + '</b></div><div class="tot"><span>A pagar</span><b>' + C.eur(Math.max(0, iva.aPagar)) + '</b></div></div><p class="small muted">Plazo: hasta el ' + esc(C.d(iva.plazo)) + '. Apártalo ya para que no te pille.' + (x.porRevisar ? ' <a href="#/contabilidad">' + x.porRevisar + ' gastos por revisar</a> pueden cambiar la cifra.' : '') + '</p></div></div>' +
+        '<div class="o30grid2"><div class="card"><h2>💶 De dónde viene el dinero</h2>' + (x.fuentes.length ? o30HBars(x.fuentes, O30_PAL) : '<p class="small muted">Sin facturas este año.</p>') + '</div>' +
+        '<div class="card"><h2>💸 En qué se va</h2>' + (x.gastosGrupo.length ? o30HBars(x.gastosGrupo, ['#c8553d', '#ac812e', '#7b52c2', '#2a6fdb', '#d1507f', '#102d48', '#8a9ba4', '#1f7a58']) : '<p class="small muted">Sin gastos apuntados.</p>') + '<a class="btn sm ghost" href="#/contabilidad" style="margin-top:8px">' + icon('plus', 's') + 'Apuntar un gasto</a></div></div>';
+      $$('[data-a]', el).forEach(b => b.onclick = () => { st.anio = b.dataset.a; S.o30anio = st.anio; load(); });
+      $('#dnia', el).onclick = async () => { let r; if (await command(async () => { r = await api('dineroIa', { anio: st.anio }, 90000); }, '')) { x.ia = r; draw(x); } };
+    };
+    const load = () => { const c = (S.o30din || {})[st.anio]; if (c) draw(c); return api('dinero', { anio: st.anio }, 60000).then(x => { S.o30din = Object.assign(S.o30din || {}, { [st.anio]: x }); draw(x); }).catch(e => { if (!c) $('#dnx', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; }); };
+    load();
+  } };
+};
+
+/* ---------- Herramientas y créditos ---------- */
+VIEWS.herramientas = function () {
+  if (!isDir() || !SRV430()) return { title: 'Herramientas', back: true, html: '<div class="card empty">Actualiza el servidor a la versión 4.30.</div>' };
+  return { title: 'Herramientas y créditos', html: '<div id="hrx"><div class="card empty">Cargando…</div></div><button class="penfab" id="hradd" aria-label="Añadir herramienta">' + icon('plus') + '</button>', mount: el => {
+    const draw = x => {
+      const hoy = C.hoy(), A = x.herramientas.filter(h => h.activa), I = x.herramientas.filter(h => !h.activa);
+      const prox = A.filter(h => h.proximoCobro && h.coste > 0).sort((a, b) => a.proximoCobro.localeCompare(b.proximoCobro))[0];
+      $('#hrx', el).innerHTML = '<div class="o30tiles">' + o30Tile(C.eur(x.totalMes), 'al mes en herramientas', '', 'IVA incluido · fijas') + o30Tile(C.eur0(x.totalAnio), 'al año', '', A.length + ' activas') + o30Tile(prox ? esc(penDiaTxt(prox.proximoCobro)) : '—', 'próximo cobro', prox && C.days(prox.proximoCobro) <= 5 ? 'warn' : '', prox ? esc(prox.nombre) + ' · ' + C.eur(prox.coste) : '') + '</div>' +
+        '<div class="o30tools">' + A.map(h => hrCard(h, hoy)).join('') + '</div>' + (I.length ? '<h3 class="o30h3">Dadas de baja</h3><div class="o30tools off">' + I.map(h => hrCard(h, hoy)).join('') + '</div>' : '') +
+        '<p class="tiny muted" style="margin:10px 2px">Claude revisa cada mañana los recibos que llegan a tu correo y los créditos de HeyGen, y los deja aquí al día.</p>';
+      $$('[data-h]', el).forEach(b => b.onclick = () => hrSheet(x.herramientas.find(h => h.id === b.dataset.h), load));
+    };
+    const load = () => { if (S.o30her) draw(S.o30her); return api('herList', {}, 60000).then(x => { S.o30her = x; draw(x); }).catch(e => { if (!S.o30her) $('#hrx', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; }); };
+    $('#hradd', el).onclick = () => hrSheet(null, load);
+    load();
+  } };
+};
+function hrCard(h, hoy) {
+  const dias = h.proximoCobro ? C.days(h.proximoCobro) : null, ini = String(h.nombre || '?').replace(/[^A-Za-zÁÉÍÓÚÑ0-9]/g, '').slice(0, 2).toUpperCase();
+  return '<button class="card hrc" data-h="' + esc(h.id) + '"><div class="row" style="gap:10px;align-items:flex-start"><span class="hrav">' + esc(ini) + '</span><div class="grow" style="text-align:left"><b>' + esc(h.nombre) + '</b><div class="small muted">' + esc(h.uso || h.categoria || '') + '</div></div></div>' +
+    '<div class="hrm"><span class="hrp">' + (h.periodo === 'Gratis' ? 'Gratis' : h.periodo === 'Por uso' ? 'Pago por uso' : !h.coste ? 'Falta el precio' : C.eur(h.coste) + ' / ' + (h.periodo === 'Anual' ? 'año' : 'mes')) + '</span>' + (h.proximoCobro ? '<span class="' + (dias != null && dias <= 5 ? 'warn' : '') + '">💳 ' + esc(penDiaTxt(h.proximoCobro)) + (dias != null && dias >= 0 && dias <= 31 ? ' · en ' + dias + ' d' : '') + '</span>' : '') + '</div>' +
+    (h.creditos != null ? '<div class="hrcr"><div class="row between"><span>' + Number(h.creditos).toLocaleString('es-ES') + ' créditos</span>' + (h.unidadesQuedan != null ? '<b>≈ ' + h.unidadesQuedan + ' ' + esc(h.unidad || '') + '</b>' : '') + '</div><i><em style="width:' + Math.min(100, h.unidadesQuedan != null ? h.unidadesQuedan / Math.max(h.unidadesQuedan, 50) * 100 : 50) + '%"></em></i></div>' : '') + '</button>';
+}
+function hrSheet(h, done) {
+  const nuevo = !h; h = h || { nombre: '', categoria: '', uso: '', coste: '', periodo: 'Mensual', proximoCobro: '', creditos: null, porUnidad: '', unidad: '', web: '', notas: '', activa: true };
+  sheet(nuevo ? 'Nueva herramienta' : h.nombre,
+    '<label class="f">Nombre</label><input class="in" id="hn" value="' + esc(h.nombre) + '" placeholder="HeyGen, Canva…">' +
+    '<label class="f">Para qué la usamos</label><input class="in" id="hu" value="' + esc(h.uso) + '">' +
+    '<div class="row" style="gap:8px"><div class="grow"><label class="f">Coste (IVA incl.)</label><input class="in" id="hc" inputmode="decimal" value="' + esc(h.coste === '' ? '' : String(h.coste).replace('.', ',')) + '"></div><div class="grow"><label class="f">Cada</label><select class="in" id="hp">' + ['Mensual', 'Anual', 'Por uso', 'Gratis'].map(p => '<option' + (p === h.periodo ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div></div>' +
+    '<label class="f">Próximo cobro</label><input class="in" type="date" id="hd" value="' + esc(h.proximoCobro || '') + '">' +
+    '<div class="row" style="gap:8px"><div class="grow"><label class="f">Créditos que quedan</label><input class="in" id="hk" inputmode="numeric" value="' + esc(h.creditos == null ? '' : h.creditos) + '"></div><div class="grow"><label class="f">Créditos por unidad</label><input class="in" id="hq" inputmode="decimal" value="' + esc(h.porUnidad || '') + '"></div><div class="grow"><label class="f">Unidad</label><input class="in" id="hx" value="' + esc(h.unidad || '') + '" placeholder="vídeos, imágenes…"></div></div>' +
+    '<label class="f">Notas</label><textarea class="in" id="hno" rows="2">' + esc(h.notas || '') + '</textarea>' + (h.web ? '<p class="small" style="margin-top:6px"><a href="' + esc(h.web) + '" target="_blank" rel="noopener">Abrir ' + esc(h.nombre) + ' ›</a></p>' : '') +
+    '<div class="actions">' + (nuevo ? '' : '<button class="btn ghost ' + (h.activa ? 'danger' : '') + '" id="hoff">' + (h.activa ? 'Dar de baja' : 'Reactivar') + '</button>') + '<button class="btn" id="hok">' + (nuevo ? 'Añadir' : 'Guardar') + '</button></div>', (sh, close) => {
+      const save = async extra => {
+        const d = Object.assign({ nombre: $('#hn', sh).value, uso: $('#hu', sh).value, coste: $('#hc', sh).value, periodo: $('#hp', sh).value, proximoCobro: $('#hd', sh).value, creditos: $('#hk', sh).value, porUnidad: $('#hq', sh).value, unidad: $('#hx', sh).value, notas: $('#hno', sh).value }, extra || {});
+        if (!nuevo) d.id = h.id;
+        if (await command(() => api('herSave', d), 'Guardado')) { close(); S.o30her = null; done(); }
+      };
+      $('#hok', sh).onclick = () => save();
+      const off = $('#hoff', sh); if (off) off.onclick = () => save({ activa: !h.activa });
+    });
+}
+
+/* ---------- Objetivos ---------- */
+VIEWS.objetivos = function () {
+  if (!isDir() || !SRV430()) return { title: 'Objetivos', back: true, html: '<div class="card empty">Actualiza el servidor a la versión 4.30.</div>' };
+  return { title: 'Objetivos', html: '<div id="obx"><div class="card empty">Cargando…</div></div>', mount: el => {
+    const draw = x => {
+      const pct = x.totalObjetivo ? x.totalReal / x.totalObjetivo * 100 : 0, hasta = x.mesActual || 0;
+      const acumObj = x.plan.slice(0, hasta).reduce((t, m) => t + (m.objetivo || 0), 0), acumReal = x.real.slice(0, hasta).reduce((t, m) => t + m.facturado, 0);
+      const rows = x.plan.map((m, i) => ({ label: O30.mes(i), v: [x.real[i].facturado], obj: m.objetivo, min: m.minimo, hoy: i + 1 === hasta, futuro: i + 1 > hasta && hasta > 0 }));
+      const mes = hasta ? x.plan[hasta - 1] : x.plan[0], rm = hasta ? x.real[hasta - 1] : x.real[0];
+      $('#obx', el).innerHTML = '<div class="card o30objtop">' + o30Ring(pct, 'del objetivo ' + x.anio, C.eur0(x.totalReal) + ' de ' + C.eur0(x.totalObjetivo), pct >= (acumObj / (x.totalObjetivo || 1) * 100) ? 'var(--green)' : 'var(--gold)') +
+        '<div class="grow"><h2>' + (hasta ? 'Así vamos en ' + O30.mesL(hasta - 1) : 'Plan ' + x.anio) + '</h2>' + (hasta ? '<p class="small muted">Acumulado: ' + C.eur0(acumReal) + ' de ' + C.eur0(acumObj) + ' previstos hasta este mes.</p>' : '<p class="small muted">El año aún no ha empezado: aquí verás cada mes lo facturado frente al plan, que se rellena solo con tus facturas.</p>') +
+        '<div class="o30mini">' + [['K2', 'k2'], ['Particulares', 'part'], ['Otras flotas', 'flota']].map(k => { const ob = mes[k[1]] || 0, re = rm[k[1]] || 0; return '<div><span>' + k[0] + '</span><b>' + re + ' / ' + ob + '</b><i><em style="width:' + Math.min(100, ob ? re / ob * 100 : 0) + '%"></em></i></div>'; }).join('') + '</div><p class="tiny muted">Limpiezas de ' + (hasta ? O30.mesL(hasta - 1) : 'enero') + ': hechas / previstas · temporada ' + esc((mes.temporada || '').toLowerCase()) + '</p></div></div>' +
+        '<div class="card"><div class="row between"><h2>Facturado frente al plan</h2><div class="o30leg"><span><i style="background:#1f7a58"></i>Facturado</span><span><i class="ob"></i>Objetivo</span><span><i class="mn"></i>Mínimo para no perder</span></div></div>' + o30Bars(rows, { colors: ['#1f7a58'], aria: 'Facturado frente al objetivo' }) + '</div>' +
+        '<div class="card"><div class="row between"><h2>🎯 Metas del año</h2><button class="btn sm ghost" id="obed">' + icon('edit', 's') + 'Cambiar</button></div><div class="o30metas">' + x.metas.map(m => { const p = m.meta ? Math.min(100, m.real / m.meta * 100) : 0; return '<div><span>' + esc(m.titulo) + '</span><b>' + String(m.real).replace('.', ',') + ' <small>/ ' + String(m.meta).replace('.', ',') + '</small></b><i><em style="width:' + p + '%;background:' + (p >= 100 ? 'var(--green)' : p >= 50 ? 'var(--gold)' : '#c8553d') + '"></em></i></div>'; }).join('') + '</div></div>' +
+        '<details class="card"><summary><b>Ver el plan mes a mes</b></summary><div class="o30tab"><table><tr><th>Mes</th><th>Temporada</th><th>Objetivo</th><th>Real</th><th>K2</th><th>Part.</th><th>Flotas</th><th>Mínimo</th></tr>' + x.plan.map((m, i) => '<tr' + (i + 1 === hasta ? ' class="on"' : '') + '><td>' + O30.mes(i) + '</td><td>' + esc(m.temporada || '') + '</td><td>' + C.eur0(m.objetivo) + '</td><td>' + C.eur0(x.real[i].facturado) + '</td><td>' + x.real[i].k2 + '/' + (m.k2 || 0) + '</td><td>' + x.real[i].part + '/' + (m.part || 0) + '</td><td>' + x.real[i].flota + '/' + (m.flota || 0) + '</td><td>' + C.eur0(m.minimo) + '</td></tr>').join('') + '</table></div></details>';
+      $('#obed', el).onclick = () => sheet('Metas del año', x.metas.map(m => '<label class="f">' + esc(m.titulo) + '</label><input class="in" data-m="' + m.k + '" inputmode="decimal" value="' + String(m.meta).replace('.', ',') + '">').join('') + '<div class="actions"><button class="btn" id="mok">Guardar</button></div>', (sh, close) => {
+        $('#mok', sh).onclick = async () => { const d = { anio: x.anio }; $$('[data-m]', sh).forEach(i => d[i.dataset.m] = i.value); let r; if (await command(async () => { r = await api('objMetasSave', d); }, 'Guardado')) { close(); draw(r); } };
+      });
+    };
+    api('objPanel', {}, 60000).then(draw).catch(e => { $('#obx', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+  } };
+};
+
+/* ---------- Contenido de redes (la revisión diaria lo trae de Metricool) ---------- */
+VIEWS.contenido = function () {
+  if (!isDir() || !SRV430()) return { title: 'Contenido', back: true, html: '<div class="card empty">Actualiza el servidor a la versión 4.30.</div>' };
+  return { title: 'Contenido de redes', html: '<div id="ctx"><div class="card empty">Cargando…</div></div>', mount: el => {
+    api('contenido', { dias: 14 }, 60000).then(x => {
+      const dias = []; for (let i = 0; i < 14; i++) dias.push(penAddDays(x.desde, i));
+      const red = r => /insta/i.test(r) ? ['IG', '#d1507f'] : /tiktok/i.test(r) ? ['TT', '#102d48'] : /face/i.test(r) ? ['FB', '#2a6fdb'] : /google/i.test(r) ? ['G', '#1f7a58'] : [String(r || '·').slice(0, 2), '#8a9ba4'];
+      const n = x.items.length;
+      $('#ctx', el).innerHTML = '<div class="o30tiles">' + o30Tile(n, 'publicaciones en 14 días', n >= 6 ? 'ok' : 'warn', 'objetivo: 3 por semana') + o30Tile(x.items.filter(i => /insta/i.test(i.red)).length, 'Instagram', '', '') + o30Tile(x.items.filter(i => /tiktok/i.test(i.red)).length, 'TikTok', '', '') + '</div>' +
+        '<div class="card"><div class="o30cal">' + dias.map(d => { const L = x.items.filter(i => i.fecha === d); return '<div class="' + (d === C.hoy() ? 'on' : '') + (L.length ? '' : ' vac') + '"><small>' + esc(penDiaTxt(d)) + '</small>' + L.map(i => { const r = red(i.red); return '<span class="ctp" style="--c:' + r[1] + '" title="' + esc(i.texto || i.titulo || '') + '"><em>' + r[0] + '</em>' + esc((i.hora ? i.hora + ' · ' : '') + (i.formato ? i.formato + ' · ' : '') + (i.titulo || '')) + '</span>'; }).join('') + '</div>'; }).join('') + '</div>' +
+        '<p class="tiny muted" style="margin-top:8px">' + (x.actualizado ? 'Actualizado ' + esc(new Date(x.actualizado).toLocaleString('es-ES')) + '. ' : '') + 'Claude revisa Metricool cada mañana y lo trae aquí. Para programar, sigue usando Metricool o pídeselo a Claude.</p></div>';
+    }).catch(e => { $('#ctx', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+  } };
+};
+
+/* ---------- Menú de dirección por secciones ---------- */
+const _menu30 = menu15;
+menu15 = function () {
+  _menu30();
+  if (!SRV430() || SIDE_ADMIN._v30) return;
+  const old = SIDE_ADMIN.filter(x => Array.isArray(x));
+  const nuevo = [
+    'Hoy', ['inicio', 'sun', 'Mi día'], ['pendientes', 'tasks', 'Pendientes'], ['agenda', 'calendar', 'Agenda'],
+    'Negocio', ['captacion', 'send', 'Captación'], ['comercial', 'target', 'Leads y comercial'], ['clientes', 'building', 'Clientes'], ['solicitudes', 'mail', 'Presupuestos y reservas'], ['servicios', 'rv', 'Servicios'], ['incidencias', 'alert', 'Incidencias'],
+    'Dinero', ['dinero', 'wallet', 'Dinero'], ['facturas', 'euro', 'Facturas'], ['contabilidad', 'calc', 'Contabilidad'],
+    'Marketing', ['contenido', 'film', 'Contenido de redes'], ['marketing', 'mega', 'Marketing y redes'], ['monedero', 'gift', 'Bonos y ofertas'], ['herramientas', 'card', 'Herramientas y créditos'],
+    'Objetivos', ['objetivos', 'flag', 'Objetivos'], ['panel', 'chart', 'Panel'],
+    'Equipo', ['equipo', 'users', 'Equipo'], ['horario', 'clock', 'Control horario'], ['jornada', 'clock', 'Mi jornada'], ['almacen', 'box', 'Almacén'],
+    'Sistema', ['ia', 'chat', 'Inteligencia artificial'], ['buscar', 'search', 'Buscar e historial'], ['albaranes', 'file', 'Albaranes']];
+  const ya = {}; nuevo.forEach(x => { if (Array.isArray(x)) ya[x[0]] = 1; });
+  old.forEach(x => { if (!ya[x[0]] && ['ajustes', 'sistema'].indexOf(x[0]) < 0) { nuevo.push(x); ya[x[0]] = 1; } });
+  nuevo.push(['ajustes', 'sliders', 'Ajustes'], ['sistema', 'shield', 'Sistema']);
+  SIDE_ADMIN.length = 0; nuevo.forEach(x => SIDE_ADMIN.push(x)); SIDE_ADMIN._v30 = true;
+  TABS_ADMIN.length = 0; TABS_ADMIN.push(['inicio', 'sun', 'Mi día'], ['servicios', 'rv', 'Servicios'], ['captacion', 'send', 'Captación'], ['dinero', 'wallet', 'Dinero'], ['mas', 'grid', 'Más']);
+};
+/* Puntos en el menú: urgentes (rojo) y correos para revisar */
+const _shell30 = shell;
+shell = function () {
+  let h = _shell30();
+  if (!isDir() || !SRV430() || !S.midia || !S.midia.hoy) return h;
+  const u = (S.midia.hoy.urgentes || []).length, b = S.midia.hoy.borradores || {}, nb = (b.captacion || 0) + (b.solicitudes || 0);
+  if (u) h = h.split('href="#/inicio" class="').join('href="#/inicio" data-dot="1" class="').replace(/(href="#\/inicio" data-dot="1" class="[^"]*">[\s\S]*?)(<\/a>)/g, '$1<span class="badge red">' + u + '</span>$2');
+  if (nb) h = h.replace(/(href="#\/captacion" class="[^"]*">[\s\S]*?)(<\/a>)/g, '$1<span class="badge">' + nb + '</span>$2');
+  return h;
 };
 
 start();

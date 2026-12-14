@@ -1,0 +1,666 @@
+/* ================================================================== */
+/* v4.30 · Organización de dirección                                   */
+/*  · Mi día: horario, calendario, viajes, preparar reuniones,         */
+/*    bloque de captación y reparto automático de Pendientes           */
+/*  · El calendario se marca solo: «Trabajando en casa» y los viajes   */
+/*  · Automatismos fuera de horario: bienvenida con horario, avisos    */
+/*    urgentes de empresas, recordatorios, reactivación, captación     */
+/*    nocturna con borradores y cierre del día                         */
+/*  · Dinero, Herramientas y créditos, Objetivos y Contenido           */
+/* ================================================================== */
+
+Object.assign(SCHEMA, {
+  Borradores:   ['id', 'tipo', 'ref', 'nombre', 'email', 'asunto', 'texto', 'estado', 'motivo', 'creado', 'resuelto', 'por'],
+  Automatico:   ['id', 'fecha', 'tipo', 'texto', 'ref', 'urgente', 'visto', 'enlace'],
+  Herramientas: ['id', 'nombre', 'categoria', 'uso', 'coste', 'periodo', 'proximoCobro', 'creditos', 'porUnidad', 'unidad', 'web', 'activa', 'notas', 'actualizado'],
+  Contenido:    ['id', 'fecha', 'hora', 'red', 'formato', 'titulo', 'texto', 'estado', 'enlace', 'actualizado']
+});
+
+const PLAN_DEF = { lv: ['09:15', '16:00'], fs: ['09:00', '14:00'], captacion: 90, prep: 45, margen: 10, base: 'San Martín de la Vega, Madrid', solMin: 20, viajeDef: 30 };
+const PLAN_TAG = '[EM-AUTO]';
+const AUTO_SYS = { id: 'auto', rol: 'admin', nombre: 'Aurora (automático)' };
+const HER_PERIODOS = ['Mensual', 'Anual', 'Por uso', 'Gratis'];
+const DIN_GRUPOS = [
+  ['Producto', ['Productos']],
+  ['Maquinaria y material', ['Material', 'Maquinaria', 'Herramientas']],
+  ['Gasolina y transporte', ['Combustible', 'Vehículo', 'Peajes y parking']],
+  ['Publicidad', ['Publicidad']],
+  ['Software y suscripciones', ['Software', 'Teléfono e internet']],
+  ['Cuota de autónomo y seguros', ['Seguridad Social', 'Seguros']],
+  ['Gestoría', ['Gestoría']],
+  ['Otros', []]
+];
+
+function orgSolo_(u) { admin_(u); if (!u || u.rol !== 'admin') fail_('Solo dirección.'); }
+function plCfg_() { const c = Object.assign({}, PLAN_DEF, jprop_('PLAN_CFG', {})); return c; }
+
+/* ---------- Horas locales (Madrid) sin depender de la zona del servidor ---------- */
+function hm2m_(s) { const m = String(s || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
+function m2hm_(m) { m = Math.max(0, Math.round(m)); return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
+function locDate_(day, min) {
+  const g = new Date(day + 'T00:00:00Z'); g.setUTCMinutes(min);
+  const loc = hm2m_(Utilities.formatDate(g, APP.zona, 'HH:mm'));
+  let diff = loc - min; if (diff > 720) diff -= 1440; if (diff < -720) diff += 1440;
+  return new Date(g.getTime() - diff * 60000);
+}
+function locMin_(d) { return hm2m_(Utilities.formatDate(d, APP.zona, 'HH:mm')); }
+function plDow_(day) { return new Date(day + 'T12:00:00Z').getUTCDay(); }
+function plLab_(day) { const w = plDow_(day); return w >= 1 && w <= 5; }
+function plNextLab_(day) { let d = shift_(day, 1); while (!plLab_(d)) d = shift_(d, 1); return d; }
+function plPrevLab_(day) { let d = shift_(day, -1); while (!plLab_(d)) d = shift_(d, -1); return d; }
+function plVentana_(day, cfg) { const w = plLab_(day) ? cfg.lv : cfg.fs; return [hm2m_(w[0]), hm2m_(w[1])]; }
+function plN_(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+
+/* ---------- Calendario ---------- */
+/** Eventos del calendario de Efecto Mariposa entre dos días (incluidos), recortados por día. */
+function plEventos_(from, to) {
+  const cal = cal_(); if (!cal) return [];
+  let evs = [];
+  try { evs = cal.getEvents(locDate_(from, 0), locDate_(shift_(to, 1), 0)); } catch (e) { console.error(e); return []; }
+  const out = [];
+  evs.forEach(e => {
+    let titulo = '', desc = '', lugar = '', all = false, a, b;
+    try { titulo = e.getTitle() || ''; desc = e.getDescription() || ''; lugar = (e.getLocation && e.getLocation()) || ''; all = e.isAllDayEvent(); a = e.getStartTime(); b = e.getEndTime(); } catch (x) { return; }
+    const auto = desc.indexOf(PLAN_TAG) >= 0;
+    const dia = all ? Utilities.formatDate(a, 'UTC', 'yyyy-MM-dd') : day_(a);
+    if (dia < from || dia > to) return;
+    const ini = all ? 0 : locMin_(a);
+    let fin = all ? 1440 : (day_(b) > dia ? 1440 : locMin_(b));
+    if (fin <= ini) fin = Math.min(1440, ini + 60);
+    if (!lugar) { const m = desc.match(/Lugar:\s*([^\n]+)/i); if (m) lugar = m[1].trim(); }
+    const servicio = /^servicio\b|limpieza/i.test(titulo);
+    const reunion = !servicio && (/reuni|visita|presentaci|cita|entrevista|meeting|llamada con/i.test(titulo));
+    const pm = desc.match(/\[preparar\s+(\d{1,3})\]/i);
+    out.push({ id: e.getId(), titulo: titulo, dia: dia, ini: ini, fin: fin, todoDia: all, lugar: lugar, auto: auto, servicio: servicio, reunion: reunion, prep: /\[sin preparar\]/i.test(desc) ? 0 : (pm ? Number(pm[1]) : null) });
+  });
+  return out.sort((x, y) => x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : x.ini - y.ini);
+}
+/** Minutos de viaje desde la base hasta el lugar (Google Maps, guardado 60 días). */
+function plViaje_(lugar, cfg) {
+  const l = plN_(lugar); if (!l) return { min: 0 };
+  if (/a domicilio|en casa del cliente/.test(l)) return { min: cfg.viajeDef, estimado: true };
+  if (/nuestra base|^base\b|san martin de la vega/.test(l) && !/alcala|madrid capital|getafe|pinto|valdemoro/.test(l.replace(/san martin de la vega/, ''))) return { min: 0 };
+  if (/online|meet|zoom|teams|videollamada|telefono|llamada/.test(l)) return { min: 0 };
+  const cache = jprop_('PLAN_VIAJES', {}), k = l.slice(0, 120);
+  if (cache[k] && Date.now() - cache[k].t < 60 * 864e5) return { min: cache[k].m };
+  let min = null;
+  try {
+    const r = Maps.newDirectionFinder().setOrigin(cfg.base).setDestination(lugar).setMode(Maps.DirectionFinder.Mode.DRIVING).getDirections();
+    const s = r && r.routes && r.routes[0] && r.routes[0].legs[0].duration.value;
+    if (s) min = Math.max(5, Math.ceil(s / 60 / 5) * 5);
+  } catch (e) { console.error(e); }
+  if (min == null) return { min: cfg.viajeDef, estimado: true };
+  cache[k] = { m: min, t: Date.now() };
+  const keys = Object.keys(cache); if (keys.length > 200) keys.sort((a, b) => cache[a].t - cache[b].t).slice(0, keys.length - 200).forEach(x => delete cache[x]);
+  props_().setProperty('PLAN_VIAJES', JSON.stringify(cache));
+  return { min: min };
+}
+/** Intervalos ocupados y «fuera de casa» de un día. */
+function plOcupado_(day, evs, cfg) {
+  const fijos = [], fuera = [], busy = [];
+  evs.filter(e => e.dia === day && !e.auto && !e.todoDia).forEach(e => {
+    const v = e.lugar ? plViaje_(e.lugar, cfg) : { min: 0 };
+    const ida = v.min ? v.min + cfg.margen : 0;
+    fijos.push({ tipo: e.servicio ? 'servicio' : e.reunion ? 'reunion' : 'evento', titulo: e.titulo, ini: e.ini, fin: e.fin, lugar: e.lugar, id: e.id, viaje: v.min, estimado: !!v.estimado });
+    if (v.min) {
+      fijos.push({ tipo: 'viaje', titulo: 'Ida · ' + e.titulo, ini: e.ini - ida, fin: e.ini, viaje: v.min, estimado: !!v.estimado });
+      fijos.push({ tipo: 'viaje', titulo: 'Vuelta · ' + e.titulo, ini: e.fin, fin: e.fin + v.min, viaje: v.min, estimado: !!v.estimado });
+      fuera.push([e.ini - ida, e.fin + v.min]);
+    }
+    busy.push([e.ini - ida, e.fin + v.min]);
+  });
+  return { fijos: fijos.sort((a, b) => a.ini - b.ini), fuera: plMerge_(fuera), busy: plMerge_(busy) };
+}
+function plMerge_(L) {
+  const s = L.map(x => [Math.max(0, x[0]), Math.min(1440, x[1])]).filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]), out = [];
+  s.forEach(x => { const l = out[out.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else out.push(x.slice()); });
+  return out;
+}
+function plRestar_(w0, w1, busy) {
+  let libres = [[w0, w1]];
+  busy.forEach(b => { libres = libres.reduce((acc, f) => { if (b[1] <= f[0] || b[0] >= f[1]) acc.push(f); else { if (b[0] > f[0]) acc.push([f[0], b[0]]); if (b[1] < f[1]) acc.push([b[1], f[1]]); } return acc; }, []); });
+  return libres.filter(f => f[1] - f[0] >= 10);
+}
+
+/* ---------- Mi día ---------- */
+const PRIO_ORD = { Alta: 0, Media: 1, Baja: 2 };
+function plQuien_(u) { return u && u.nombre && /mar[ií]a/i.test(u.nombre) ? 'María' : 'Enrique'; }
+function plSolPend_() {
+  return read_('Solicitudes').filter(s => {
+    if (['Hecha', 'Rechazada', 'Cancelada'].indexOf(s.estado) >= 0) return false;
+    if (s.estado === 'Recibida') return true;
+    const ult = (s.chat || []).slice(-1)[0];
+    return ult && ult.de === 'cliente';
+  });
+}
+/** Plan de un día: bloques fijos (reuniones, servicios, viajes) y reparto de lo que hay que hacer. */
+function planDia_(day, u, opt) {
+  opt = opt || {};
+  const cfg = plCfg_(), lab = plLab_(day), w = plVentana_(day, cfg);
+  const evs = opt.evs || plEventos_(day, shift_(day, 8));
+  const oc = plOcupado_(day, evs, cfg);
+  const quien = plQuien_(u);
+  const pen = (opt.pen || penRead_()).filter(t => !t.quien || t.quien === quien);
+  const items = [];
+  // 1) Responder solicitudes y mensajes de clientes
+  const sols = opt.sols || plSolPend_();
+  if (sols.length) items.push({ tipo: 'solicitudes', titulo: 'Responder ' + sols.length + (sols.length > 1 ? ' solicitudes y mensajes' : ' solicitud o mensaje'), min: Math.min(60, cfg.solMin + 5 * (sols.length - 1)), prioridad: 'Alta', enlace: '#/solicitudes' });
+  // 2) Captación (solo laborables)
+  if (lab && cfg.captacion > 0) {
+    let nb = 0; try { nb = read_('Borradores').filter(b => b.estado === 'Pendiente' && b.tipo !== 'Solicitud').length; } catch (e) {}
+    const seg = read_('Contactos').filter(c => !c.cliente && c.proxFecha && c.proxFecha <= day && ['Ganado', 'Perdido', 'Archivado', 'Dormido'].indexOf(c.fase) < 0).length;
+    items.push({ tipo: 'captacion', titulo: 'Captación de clientes', detalle: [nb ? nb + ' correos para revisar' : '', seg ? seg + ' seguimientos de hoy' : ''].filter(Boolean).join(' · ') || 'Buscar empresas, llamar y escribir', min: cfg.captacion, prioridad: 'Alta', enlace: '#/captacion' });
+  }
+  // 3) Preparar reuniones (el día laborable anterior)
+  evs.filter(e => e.reunion && !e.auto && !e.todoDia && e.dia > day && e.prep !== 0 && plPrevLab_(e.dia) === day).forEach(e => {
+    items.push({ tipo: 'prep', titulo: 'Preparar: ' + e.titulo, detalle: plDiaTxt_(e.dia) + ' a las ' + m2hm_(e.ini) + (e.lugar ? ' · ' + e.lugar : ''), min: e.prep || cfg.prep, prioridad: 'Alta', ref: e.id, enlace: '#/agenda' });
+  });
+  // 4) Pendientes: atrasadas y de hoy; en fin de semana solo las importantes que se han retrasado
+  const tareas = pen.filter(t => t.dia && t.dia <= day && (!t.hecho || String(t.actualizado || '').slice(0, 10) === day && t.dia === day))
+    .filter(t => lab || (t.prioridad === 'Alta' && t.dia < day) || t.dia === day)
+    .sort((a, b) => (a.hecho ? 1 : 0) - (b.hecho ? 1 : 0) || (a.dia < day ? 0 : 1) - (b.dia < day ? 0 : 1) || PRIO_ORD[a.prioridad || 'Media'] - PRIO_ORD[b.prioridad || 'Media'] || (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0));
+  tareas.forEach(t => items.push({ tipo: 'tarea', titulo: t.tarea, detalle: [t.area, t.donde].filter(Boolean).join(' · '), min: Number(t.min) || 30, prioridad: t.prioridad || 'Media', ref: t.id, hecho: !!t.hecho, atrasada: t.dia < day, aplazada: Number(t.aplazada) || 0 }));
+  // 5) Si sobra tiempo: «cuando pueda» importantes
+  if (lab) pen.filter(t => !t.hecho && !t.dia && (t.prioridad || 'Media') !== 'Baja').sort((a, b) => PRIO_ORD[a.prioridad || 'Media'] - PRIO_ORD[b.prioridad || 'Media']).slice(0, 4)
+    .forEach(t => items.push({ tipo: 'tarea', titulo: t.tarea, detalle: 'Si te sobra tiempo', min: Number(t.min) || 30, prioridad: t.prioridad || 'Media', ref: t.id, opcional: true }));
+
+  const hayFijos = oc.fijos.some(f => f.ini < w[1] && f.fin > w[0]);
+  const descanso = !lab && !hayFijos && !items.some(i => i.tipo === 'tarea' || i.tipo === 'solicitudes');
+  let libres = plRestar_(w[0], w[1], oc.busy);
+  const colocados = [], nocabe = [];
+  if (!descanso) items.forEach(it => {
+    const i = libres.findIndex(f => f[1] - f[0] >= it.min);
+    if (i < 0) { if (!it.opcional) nocabe.push(Object.assign({}, it, { pasa: it.tipo === 'tarea' ? plNextLab_(day) : '' })); return; }
+    const f = libres[i];
+    colocados.push(Object.assign({}, it, { ini: f[0], fin: f[0] + it.min }));
+    f[0] += it.min; if (f[1] - f[0] < 10) libres.splice(i, 1);
+  });
+  const bloques = oc.fijos.concat(colocados).sort((a, b) => a.ini - b.ini);
+  const enVent = (a, b) => Math.max(0, Math.min(b, w[1]) - Math.max(a, w[0]));
+  const ocupado = oc.busy.reduce((t, x) => t + enVent(x[0], x[1]), 0), planificado = colocados.reduce((t, x) => t + x.min, 0);
+  return {
+    dia: day, laborable: lab, descanso: descanso, ventana: [m2hm_(w[0]), m2hm_(w[1])], v0: w[0], v1: w[1],
+    bloques: bloques.map(b => Object.assign(b, { h0: m2hm_(b.ini), h1: m2hm_(b.fin) })),
+    fuera: oc.fuera.map(x => [m2hm_(x[0]), m2hm_(x[1])]),
+    nocabe: nocabe,
+    libres: libres.map(x => [m2hm_(x[0]), m2hm_(x[1])]),
+    min: { jornada: w[1] - w[0], ocupado: ocupado, planificado: planificado, libre: Math.max(0, w[1] - w[0] - ocupado - planificado), fuera: oc.fuera.reduce((t, x) => t + (x[1] - x[0]), 0) },
+    todoDia: evs.filter(e => e.dia === day && e.todoDia && !e.auto).map(e => e.titulo)
+  };
+}
+function plDiaTxt_(day) { const n = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][plDow_(day)]; return n + ' ' + Number(day.slice(8)) + '/' + Number(day.slice(5, 7)); }
+
+/** Marca el calendario: «Trabajando en casa» en el horario y los viajes de ida y vuelta. */
+function calSync_(dias) {
+  const cal = cal_(); if (!cal) return { ok: false };
+  const cfg = plCfg_(), hoy = day_(), n = Math.max(1, Math.min(14, dias || 7)), fin = shift_(hoy, n - 1);
+  const evs = plEventos_(hoy, fin), sigs = jprop_('PLAN_SIG', {}), nuevo = {};
+  let creados = 0, borrados = 0;
+  for (let i = 0; i < n; i++) {
+    const day = shift_(hoy, i), oc = plOcupado_(day, evs, cfg), want = [];
+    if (plLab_(day)) { const w = plVentana_(day, cfg); plRestar_(w[0], w[1], oc.fuera).forEach(s => want.push({ t: '🏠 Trabajando en casa · Efecto Mariposa', a: s[0], b: s[1] })); }
+    oc.fijos.filter(f => f.tipo === 'viaje').forEach(f => want.push({ t: '🚗 ' + f.titulo, a: f.ini, b: f.fin }));
+    const sig = JSON.stringify(want), mios = evs.filter(e => e.dia === day && e.auto);
+    nuevo[day] = sig;
+    if (sigs[day] === sig && mios.length === want.length) continue;
+    mios.forEach(e => { try { const x = cal.getEventById(e.id); if (x) { x.deleteEvent(); borrados++; } } catch (er) {} });
+    want.forEach(x => {
+      try {
+        const ev = cal.createEvent(x.t, locDate_(day, Math.max(0, x.a)), locDate_(day, Math.min(1440, x.b)), { description: PLAN_TAG + ' Lo crea EM Operaciones y se recalcula solo. Para cambiar tu horario: app › Mi día › Ajustes.' });
+        try { ev.setColor(CalendarApp.EventColor.GRAY); } catch (er) {}
+        creados++;
+      } catch (er) { console.error(er); }
+    });
+  }
+  props_().setProperty('PLAN_SIG', JSON.stringify(nuevo));
+  return { ok: true, creados: creados, borrados: borrados };
+}
+
+/* ---------- Acciones de Mi día ---------- */
+function miDia_(d, u) {
+  orgSolo_(u);
+  const day = dayOk_(d.dia) || day_();
+  const plan = planDia_(day, u);
+  const out = { plan: plan, cfg: plCfg_() };
+  if (d.resumen) out.hoy = hoyResumen_(u);
+  return out;
+}
+function miSemana_(d, u) {
+  orgSolo_(u);
+  const from = dayOk_(d.desde) || day_(), evs = plEventos_(from, shift_(from, 14)), pen = penRead_(), sols = plSolPend_();
+  const dias = [];
+  for (let i = 0; i < 7; i++) {
+    const day = shift_(from, i), p = planDia_(day, u, { evs: evs, pen: pen, sols: i === 0 ? sols : [] });
+    dias.push({ dia: day, laborable: p.laborable, descanso: p.descanso, min: p.min, nocabe: p.nocabe.length, fijos: p.bloques.filter(b => ['reunion', 'servicio', 'evento'].indexOf(b.tipo) >= 0).map(b => ({ titulo: b.titulo, h0: b.h0, h1: b.h1, tipo: b.tipo })), tareas: p.bloques.filter(b => b.tipo === 'tarea').length });
+  }
+  return { dias: dias };
+}
+function planCfgSave_(d, u) {
+  orgSolo_(u);
+  const c = plCfg_(), hm = x => /^\d{2}:\d{2}$/.test(x || '') ? x : null;
+  ['lv', 'fs'].forEach(k => { if (Array.isArray(d[k]) && hm(d[k][0]) && hm(d[k][1]) && d[k][0] < d[k][1]) c[k] = [d[k][0], d[k][1]]; });
+  ['captacion', 'prep', 'margen', 'solMin', 'viajeDef'].forEach(k => { if (d[k] !== undefined) c[k] = Math.max(0, Math.min(480, Math.round(Number(d[k]) || 0))); });
+  if (d.base !== undefined && clean_(d.base, 160)) c.base = clean_(d.base, 160);
+  props_().setProperty('PLAN_CFG', JSON.stringify(c));
+  props_().deleteProperty('PLAN_SIG');
+  let sync = null; try { sync = calSync_(7); } catch (e) { console.error(e); }
+  return { cfg: c, sync: sync };
+}
+function calSyncAhora_(d, u) { orgSolo_(u); props_().deleteProperty('PLAN_SIG'); return calSync_(7); }
+
+/* ---------- Registro de automatismos ---------- */
+function autoLog_(tipo, texto, ref, urgente, enlace) {
+  try { insert_('Automatico', { id: 'a' + uid_().slice(0, 8), fecha: iso_(), tipo: tipo, texto: clean_(texto, 400), ref: ref || '', urgente: !!urgente, visto: '', enlace: enlace || '' }); } catch (e) { console.error(e); }
+}
+function autoHecho_(ref) { try { return read_('Automatico').some(a => a.ref === ref); } catch (e) { return false; } }
+function hoyResumen_(u) {
+  const desde = (() => { const p = props_().getProperty('AUTO_VISTO_' + u.id); return p && Date.now() - Date.parse(p) < 7 * 864e5 ? p : new Date(Date.now() - 864e5).toISOString(); })();
+  const log = read_('Automatico');
+  const nuevos = log.filter(a => String(a.fecha) > desde).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  const urg = log.filter(a => (a.urgente === true || a.urgente === 'TRUE') && !a.visto).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  const cuenta = {}; nuevos.forEach(a => { cuenta[a.tipo] = (cuenta[a.tipo] || 0) + 1; });
+  let bor = []; try { bor = read_('Borradores').filter(b => b.estado === 'Pendiente'); } catch (e) {}
+  const hoy = day_(), en7 = shift_(hoy, 7);
+  let cobros = []; try { cobros = herRead_().filter(h => h.activa && h.proximoCobro && h.proximoCobro >= hoy && h.proximoCobro <= en7 && Number(h.coste) > 0).map(h => ({ nombre: h.nombre, dia: h.proximoCobro, coste: Number(h.coste) })); } catch (e) {}
+  let pocos = []; try { pocos = herRead_().filter(h => h.activa && h.unidadesQuedan != null && h.unidadesQuedan <= 3).map(h => ({ nombre: h.nombre, quedan: h.unidadesQuedan, unidad: h.unidad })); } catch (e) {}
+  const mes = hoy.slice(0, 7), F = read_('Facturas').filter(f => f.estado !== 'Anulada' && String(f.fecha).slice(0, 7) === mes);
+  const G = read_('Contabilidad').filter(m => m.tipo === 'Gasto' && String(m.fecha).slice(0, 7) === mes);
+  const plan27 = objPlan_(hoy.slice(0, 4)), objMes = plan27 ? plan27[Number(hoy.slice(5, 7)) - 1] : null;
+  return {
+    desde: desde, cuenta: cuenta, items: nuevos.slice(0, 25).map(a => ({ fecha: a.fecha, tipo: a.tipo, texto: a.texto, urgente: a.urgente === true || a.urgente === 'TRUE', enlace: a.enlace })),
+    urgentes: urg.slice(0, 10).map(a => ({ id: a.id, fecha: a.fecha, texto: a.texto, enlace: a.enlace })),
+    borradores: { captacion: bor.filter(b => b.tipo !== 'Solicitud').length, solicitudes: bor.filter(b => b.tipo === 'Solicitud').length },
+    cobros: cobros, pocosCreditos: pocos,
+    mes: { ingresos: r2_(F.reduce((t, f) => t + (Number(f.imponible) || 0), 0)), gastos: r2_(G.reduce((t, m) => t + (Number(m.imponible) || Number(m.total) || 0), 0)), objetivo: objMes ? objMes.objetivo : 0 }
+  };
+}
+function hoyVisto_(d, u) {
+  orgSolo_(u);
+  props_().setProperty('AUTO_VISTO_' + u.id, iso_());
+  if (d.urgentes) locked_(() => { read_('Automatico').filter(a => (a.urgente === true || a.urgente === 'TRUE') && !a.visto && (d.urgentes === true || (Array.isArray(d.urgentes) && d.urgentes.indexOf(a.id) >= 0))).forEach(a => { a.visto = iso_(); update_('Automatico', a); }); });
+  return { ok: true };
+}
+
+/* ---------- Horario de atención en los correos automáticos ---------- */
+function atencionAbierta_(t) {
+  const cfg = plCfg_(), d = t || new Date(), day = day_(d), m = locMin_(d), w = plDow_(day);
+  if (w === 0) return false;
+  const v = w === 6 ? cfg.fs : cfg.lv;
+  return m >= hm2m_(v[0]) && m < hm2m_(v[1]);
+}
+function proximaAtencion_(t) {
+  const cfg = plCfg_(), d = t || new Date(), hoy = day_(d), m = locMin_(d);
+  for (let i = 0; i < 8; i++) {
+    const day = shift_(hoy, i), w = plDow_(day); if (w === 0) continue;
+    const v = w === 6 ? cfg.fs : cfg.lv;
+    if (i === 0 && m >= hm2m_(v[0])) continue;
+    const h = v[0].replace(/^0/, '');
+    return (i === 0 ? 'hoy' : i === 1 ? 'mañana' : 'el ' + ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][w]) + ' a partir de las ' + h;
+  }
+  return 'en cuanto abramos';
+}
+function horarioLinea_(t) {
+  const cfg = plCfg_(), h = x => x.replace(/^0/, '');
+  const base = '🕘 Nuestro horario de atención es de lunes a viernes de ' + h(cfg.lv[0]) + ' a ' + h(cfg.lv[1]) + ' y los sábados de ' + h(cfg.fs[0]) + ' a ' + h(cfg.fs[1]) + '.';
+  return base + (atencionAbierta_(t) ? ' Te respondemos en un rato.' : ' Te escribimos <b>' + proximaAtencion_(t) + '</b>. Mientras, en tu enlace puedes resolver dudas con Aurora, nuestra asistente.');
+}
+if (typeof pmail_ === 'function') {
+  const _pmail30 = pmail_;
+  pmail_ = function (to, subject, title, lines, button, link, badge, att) {
+    if (/^Hemos recibido tu solicitud/.test(String(subject || '')) && Array.isArray(lines)) lines = lines.concat([horarioLinea_()]);
+    return _pmail30(to, subject, title, lines, button, link, badge, att);
+  };
+}
+
+/* ---------- Automatismos de cada hora ---------- */
+const SOL_EMPRESA_RE = /^(Información · (Flota de empresa|Coche de empresa|Camión|Cabeza tractora|Autobús)|Empresa · )/;
+function autoHora_() {
+  const h = Number(Utilities.formatDate(new Date(), APP.zona, 'H')), hoy = day_(), lab = plLab_(hoy);
+  const paso = (n, f) => { try { f(); } catch (e) { console.error(n, e); } };
+  if (h >= 5 && h <= 23) paso('calendario', () => calSync_(7));
+  paso('urgentes', autoUrgentes_);
+  paso('borradores de solicitudes', () => autoBorradoresSol_(3));
+  if (h >= 10 && h <= 19) paso('recordatorio de presupuestos', autoRecordatorios_);
+  if (lab && h >= 10 && h <= 18) paso('reactivación', autoReactivar_);
+  if (h >= 2 && h <= 5 && props_().getProperty('CAPT_NOCHE') !== hoy) { props_().setProperty('CAPT_NOCHE', hoy); paso('captación nocturna', captacionNoche_); }
+  if (h >= 7 && props_().getProperty('HER_DIA') !== hoy) { props_().setProperty('HER_DIA', hoy); paso('herramientas', autoHerramientas_); }
+  const fin = hm2m_((lab ? plCfg_().lv : plCfg_().fs)[1]);
+  if (h * 60 >= fin && plDow_(hoy) !== 0 && props_().getProperty('PLAN_CIERRE') !== hoy) { props_().setProperty('PLAN_CIERRE', hoy); paso('cierre del día', () => cierreDia_(hoy)); }
+  flushMail_();
+}
+/** Empresas y flotas nuevas: correo URGENTE y punto rojo en la app. */
+function autoUrgentes_() {
+  const ult = props_().getProperty('AUTO_URG_ULT') || new Date(Date.now() - 2 * 36e5).toISOString(), ahora = iso_();
+  const hits = [];
+  read_('Solicitudes').filter(s => String(s.fecha) > ult && (SOL_EMPRESA_RE.test(s.resumen || '') || (s.sel && s.sel.empresa)))
+    .forEach(s => hits.push({ ref: 'urg:' + s.id, texto: (s.sel && s.sel.empresa ? 'Pedido de empresa: ' : 'Empresa o flota pide información: ') + (s.nombre || '') + ' · ' + (s.resumen || '') + (s.telefono ? ' · ' + s.telefono : ''), enlace: '#/solicitud/' + s.id }));
+  read_('Contactos').filter(c => String(c.creado) > ult && /empresa/i.test(c.tipo || '') && ['Web', 'App'].indexOf(c.origen) >= 0)
+    .forEach(c => hits.push({ ref: 'urg:' + c.id, texto: 'Empresa nueva desde la web: ' + c.nombre + (c.telefono ? ' · ' + c.telefono : ''), enlace: '#/contacto/' + c.id }));
+  read_('Cuentas').filter(a => String(a.creado) > ult && (a.tipo === 'empresa' || (a.colabSol && a.colabSol.estado === 'Pendiente')))
+    .forEach(a => hits.push({ ref: 'urg:' + a.id, texto: (a.tipo === 'empresa' ? 'Cuenta de empresa nueva: ' : 'Solicitud de colaborador: ') + (a.empresaNombre || a.nombre) + ' · ' + a.email, enlace: '#/clientes' }));
+  hits.filter(x => !autoHecho_(x.ref)).forEach(x => {
+    autoLog_('Urgente', x.texto, x.ref, true, x.enlace);
+    pmail_(ownerMail_(), '🔴 URGENTE · ' + x.texto.slice(0, 90), 'Ha entrado una empresa', [esc_(x.texto), 'Las empresas y flotas se atienden aunque sea fuera de horario. En la app lo tienes marcado en rojo.'], 'Abrir en la app', APP.appUrl + x.enlace, 'Urgente');
+  });
+  props_().setProperty('AUTO_URG_ULT', ahora);
+}
+/** Presupuesto revisado sin respuesta del cliente en 3 días: recordatorio amable (una vez). */
+function autoRecordatorios_() {
+  const lim = Date.now() - 3 * 864e5;
+  read_('Solicitudes').filter(s => s.estado === 'Presupuesto revisado' && s.revisado && Date.parse(s.revisado) < lim && Date.parse(s.revisado) > Date.now() - 30 * 864e5 && mailOk_(s.email || ''))
+    .forEach(s => {
+      const ref = 'recP:' + s.id; if (autoHecho_(ref)) return;
+      const resp = (s.chat || []).some(m => m.de === 'cliente' && String(m.at) > String(s.revisado)); if (resp) return;
+      pmail_(s.email, '¿Te ayudamos a reservar? · ' + s.numero, 'Tu presupuesto sigue reservado', ['Hola, ' + esc_(String(s.nombre || '').split(' ')[0]) + ':', 'Hace unos días te enviamos tu presupuesto para <b>' + esc_(s.resumen || 'tu vehículo') + '</b>. ¿Te ha surgido alguna duda?', 'Si te encaja, eliges el día en tu enlace en un minuto. Y si prefieres hablarlo, respóndenos a este correo o escríbenos al 614 065 526.'], 'Ver mi presupuesto', clientUrl_() + '#s=' + s.token, s.numero);
+      s.chat = (s.chat || []).concat([{ at: iso_(), de: 'sistema', texto: 'Recordatorio automático enviado por correo (3 días sin respuesta).' }]);
+      locked_(() => { const x = read_('Solicitudes').find(y => y.id === s.id); if (x) { x.chat = s.chat; x.actualizado = iso_(); update_('Solicitudes', x); } });
+      autoLog_('Recordatorio', 'Recordatorio de presupuesto a ' + s.nombre + ' (' + s.numero + ')', ref, false, '#/solicitud/' + s.id);
+    });
+}
+/** Particulares que llevan 6 meses sin venir: oferta para volver (una vez por semestre, máx. 10 al día). */
+function autoReactivar_() {
+  if (props_().getProperty('REACT_DIA') === day_()) return;
+  props_().setProperty('REACT_DIA', day_());
+  const S = read_('Servicios'), sols = read_('Solicitudes'), ult = {};
+  S.filter(s => s.cerrado).forEach(s => { const t = Date.parse(s.cerrado); if (!ult[s.cliente] || t > ult[s.cliente]) ult[s.cliente] = t; });
+  let n = 0;
+  read_('Clientes').filter(c => c.tipo === 'particular' && c.activo !== false && ult[c.id]).forEach(c => {
+    if (n >= 10) return;
+    const dias = (Date.now() - ult[c.id]) / 864e5; if (dias < 180 || dias > 240) return;
+    const ref = 'react:' + c.id + ':' + new Date(ult[c.id]).toISOString().slice(0, 10); if (autoHecho_(ref)) return;
+    const sol = sols.filter(x => x.cliente === c.id && mailOk_(x.email || '')).slice(-1)[0], mail = (sol && sol.email) || emailsOf_(c)[0];
+    if (!mail) return;
+    pmail_(mail, 'Han pasado 6 meses: ¿lo dejamos otra vez como nuevo?', 'Toca mantenimiento', ['Hola, ' + esc_(String((sol && sol.nombre) || c.nombre).split(' ')[0]) + ':', 'Hace unos 6 meses dejamos tu vehículo como nuevo. Es buen momento para un mantenimiento: así no se acumula la suciedad y el interior se conserva mejor.', 'Pide tu presupuesto en un minuto y, si tienes un bono, úsalo desde tu área.', '<span style="color:#8a9ba4;font-size:12px">Si no quieres recibir estos avisos, responde «BAJA» y no te escribiremos más.</span>'], 'Pedir presupuesto', clientUrl_() + '#nuevo', 'Mantenimiento');
+    autoLog_('Reactivación', 'Oferta de mantenimiento a ' + c.nombre + ' (6 meses sin venir)', ref, false, '#/ficha/' + c.id);
+    n++;
+  });
+}
+/** Borrador de respuesta comercial para solicitudes nuevas (lo revisas y lo envías tú). */
+function autoBorradoresSol_(max) {
+  if (!props_().getProperty('CLAUDE_KEY')) return 0;
+  const B = read_('Borradores'), hechos = {}; B.forEach(b => { if (b.tipo === 'Solicitud') hechos[b.ref] = 1; });
+  const L = read_('Solicitudes').filter(s => s.estado === 'Recibida' && !hechos[s.id] && Date.now() - Date.parse(s.fecha) < 3 * 864e5).slice(0, max || 3);
+  L.forEach(s => {
+    const ctx = { nombre: s.nombre, resumen: s.resumen, vehiculo: s.vehiculo, lugar: P_PLACES[Number(s.sel && s.sel.w)] || '', total: s.total, diaPreferido: s.propuesto || '', mensajes: (s.chat || []).slice(-6).map(m => m.de + ': ' + clean_(m.texto, 300)), empresa: SOL_EMPRESA_RE.test(s.resumen || '') };
+    const sys = 'Eres Enrique, dueño de Efecto Mariposa Clean & Care (limpieza profesional de autocaravanas, campers, caravanas, coches y furgonetas en la Comunidad de Madrid). Escribe la PRIMERA respuesta a esta solicitud, en español de España, cercana, profesional y breve (4-7 frases). ' +
+      'Agradece, confirma lo que pide, resuelve lo que pregunte, y propone el siguiente paso claro: elegir día en su enlace (la reserva se confirma con una señal del 50 %) o, si es una empresa/flota, una llamada corta para conocer el volumen. No inventes precios distintos del total indicado; si el total es 0, di que preparas un precio a medida. No pongas asunto ni firma larga: termina con «Un saludo, Enrique». Devuelve SOLO JSON {"texto":"..."}.';
+    let r = null; try { r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(ctx) }] }], generationConfig: { responseMimeType: 'application/json' }, _rapido: true }); } catch (e) {}
+    const j = r && r.text ? iaJson_(r.text) : null;
+    if (!j || !j.texto) return;
+    insert_('Borradores', { id: 'b' + uid_().slice(0, 8), tipo: 'Solicitud', ref: s.id, nombre: s.nombre, email: s.email, asunto: 'Respuesta a ' + s.numero, texto: clean_(j.texto, 3000), estado: 'Pendiente', motivo: s.resumen || '', creado: iso_(), resuelto: '', por: '' });
+  });
+  return L.length;
+}
+/** Captación nocturna: busca empresas nuevas y te deja los correos preparados para aprobar. */
+function captacionNoche_() {
+  if (!props_().getProperty('CLAUDE_KEY')) { autoLog_('Captación', 'Captación nocturna sin hacer: falta la clave de Claude.', 'capt:' + day_(), false, '#/ia'); return; }
+  let nuevos = 0; try { nuevos = buscarEmpresas_({ n: 10 }, AUTO_SYS).n; } catch (e) { console.error(e); }
+  const n = borradoresCaptacion_(10);
+  autoLog_('Captación', 'Esta noche: ' + nuevos + ' empresas nuevas encontradas y ' + n.nuevos + ' correos preparados' + (n.reintentos ? ' (+' + n.reintentos + ' para reintentar)' : '') + '.', 'capt:' + day_(), false, '#/captacion');
+}
+/** Borradores para empresas: primero las que nunca hemos intentado; después, reintentos de más de 6 meses sin respuesta (máx. 2). */
+function borradoresCaptacion_(max) {
+  const B = read_('Borradores'), ya = {}, reciente = {};
+  B.forEach(b => { if (b.tipo === 'Solicitud') return; ya[b.ref] = 1; if (Date.now() - Date.parse(b.creado) < 180 * 864e5) reciente[b.ref] = 1; });
+  const C = read_('Contactos').filter(c => !c.cliente && /empresa/i.test(c.tipo || 'Empresa') && mailOk_(String(c.email || '').split(/[\s,;]+/)[0]));
+  const nuevos = C.filter(c => c.fase === 'Nuevo' && !ya[c.id]).sort((a, b) => (a.prioridad === 'A' ? 0 : 1) - (b.prioridad === 'A' ? 0 : 1) || String(b.creado).localeCompare(String(a.creado))).slice(0, max);
+  const hueco = Math.max(0, Math.min(2, max - nuevos.length));
+  const viejos = hueco ? C.filter(c => ['Contactado', 'Presupuesto enviado', 'Dormido'].indexOf(c.fase) >= 0 && !reciente[c.id] && Date.now() - Date.parse(c.actualizado || c.creado) > 180 * 864e5).slice(0, hueco) : [];
+  const lote = nuevos.map(c => ({ c: c, tipo: 'Captación' })).concat(viejos.map(c => ({ c: c, tipo: 'Reintento' })));
+  if (!lote.length) return { nuevos: 0, reintentos: 0 };
+  const ctx = lote.map((x, i) => ({ i: i, tipo: x.tipo, empresa: x.c.nombre, municipio: x.c.ubicacion, vehiculos: x.c.vehiculo, notas: ((x.c.notas || []).slice(-2).map(n => clean_(n.texto, 400)).join(' | ')) }));
+  const sys = 'Eres Enrique, dueño de Efecto Mariposa Clean & Care: limpieza profesional de vehículos (autocaravanas, campers, caravanas, coches, furgonetas y camiones) en la Comunidad de Madrid, en la sede del cliente o a domicilio, con checklist por vehículo, fotos y albarán digital. ' +
+    'Escribe un correo de presentación para cada empresa, en español de España, breve (6-9 frases), cercano y profesional, sin precios. Enfoque: «para 2027 incorporamos solo unas pocas empresas para mantener la calidad»; ofrece primero limpieza (puntual, mantenimiento trimestral/anual de la flota o solo cabinas según el tipo de empresa) y propone una llamada corta o una limpieza de prueba. ' +
+    'Para tipo «Reintento» (ya les escribimos hace meses sin respuesta), usa un ángulo distinto y más corto, sin reprochar. Termina con «Un saludo,\\nEnrique · Efecto Mariposa Clean & Care · 614 065 526» y una línea final: «Si no os interesa recibir más información, respondedme y no volveré a escribiros.» ' +
+    'Devuelve SOLO JSON {"correos":[{"i":0,"asunto":"...","texto":"..."}]}.';
+  let r = null; try { r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(ctx) }] }], generationConfig: { responseMimeType: 'application/json' } }); } catch (e) { console.error(e); }
+  const j = r && r.text ? iaJson_(r.text) : null, L = j && Array.isArray(j.correos) ? j.correos : [];
+  const filas = [];
+  L.forEach(m => { const x = lote[Number(m.i)]; if (!x || !m.texto) return; filas.push({ id: 'b' + uid_().slice(0, 8), tipo: x.tipo, ref: x.c.id, nombre: x.c.nombre, email: String(x.c.email).split(/[\s,;]+/)[0], asunto: clean_(m.asunto, 160) || 'Limpieza de vuestros vehículos en 2027', texto: clean_(m.texto, 4000), estado: 'Pendiente', motivo: x.tipo === 'Reintento' ? 'Sin respuesta desde ' + String(x.c.actualizado || x.c.creado).slice(0, 10) : (x.c.ubicacion || ''), creado: iso_(), resuelto: '', por: '' }); });
+  if (filas.length) insertMany_('Borradores', filas);
+  return { nuevos: filas.filter(f => f.tipo === 'Captación').length, reintentos: filas.filter(f => f.tipo === 'Reintento').length };
+}
+/** Al terminar la jornada, lo que no se ha hecho pasa al siguiente día laborable. */
+function cierreDia_(hoy) {
+  const sig = plNextLab_(hoy);
+  const n = locked_(() => {
+    const sh = penSheet_(), L = penRead_().filter(t => !t.hecho && t.dia && t.dia <= hoy && (!t.quien || t.quien === 'Enrique' || t.quien === 'María'));
+    L.forEach(t => { t.dia = sig; t.aplazada = (Number(t.aplazada) || 0) + 1; sh.getRange(t.fila, 1, 1, PEN_COLS.length).setValues([penRow_(t)]); });
+    return L.length;
+  });
+  if (n) autoLog_('Cierre', n + (n > 1 ? ' tareas pasan' : ' tarea pasa') + ' al ' + plDiaTxt_(sig) + '.', 'cierre:' + hoy, false, '#/pendientes');
+  return n;
+}
+/** Herramientas: avisos de cobro (5 días antes) y avanza la fecha de las ya cobradas. */
+function autoHerramientas_() {
+  const hoy = day_(), en5 = shift_(hoy, 5);
+  locked_(() => read_('Herramientas').forEach(h => {
+    if (h.activa === false || h.activa === 'FALSE' || !h.proximoCobro) return;
+    let d = dayOk_(h.proximoCobro), cambia = false;
+    while (d && d < hoy && (h.periodo === 'Mensual' || h.periodo === 'Anual')) { d = herSumar_(d, h.periodo); cambia = true; }
+    if (cambia) { h.proximoCobro = d; h.actualizado = iso_(); update_('Herramientas', h); }
+    if (d && d >= hoy && d <= en5 && Number(h.coste) > 0) {
+      const ref = 'cobro:' + h.id + ':' + d; if (!autoHecho_(ref)) autoLog_('Cobro', h.nombre + ': cobro de ' + eurP_(Number(h.coste)) + ' el ' + plDiaTxt_(d) + '.', ref, false, '#/herramientas');
+    }
+  }));
+}
+function herSumar_(d, periodo) { const x = new Date(d + 'T12:00:00Z'); if (periodo === 'Anual') x.setUTCFullYear(x.getUTCFullYear() + 1); else x.setUTCMonth(x.getUTCMonth() + 1); return x.toISOString().slice(0, 10); }
+
+/* ---------- Borradores (captación y respuestas) ---------- */
+function borList_(d, u) {
+  orgSolo_(u);
+  const L = read_('Borradores').sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+  const C = read_('Contactos');
+  const pend = L.filter(b => b.estado === 'Pendiente').map(b => { const c = b.tipo !== 'Solicitud' ? C.find(x => x.id === b.ref) : null; return Object.assign({}, b, c ? { telefono: c.telefono, ubicacion: c.ubicacion, fase: c.fase, prioridad: c.prioridad } : {}); });
+  const ult = props_().getProperty('BUSQ_ULT');
+  return { pendientes: pend, hechos: L.filter(b => b.estado !== 'Pendiente').slice(0, 40), ultimaBusqueda: ult ? JSON.parse(ult) : null,
+    embudo: { nuevas: C.filter(c => !c.cliente && c.fase === 'Nuevo').length, contactadas: C.filter(c => !c.cliente && c.fase === 'Contactado').length, presupuesto: C.filter(c => !c.cliente && c.fase === 'Presupuesto enviado').length, ganadas: C.filter(c => c.fase === 'Ganado').length } };
+}
+function borSend_(d, u) {
+  orgSolo_(u);
+  const b0 = read_('Borradores').find(x => x.id === d.id); if (!b0) fail_('Ese borrador ya no existe.');
+  if (b0.estado !== 'Pendiente') fail_('Este borrador ya está ' + String(b0.estado).toLowerCase() + '.');
+  const texto = clean_(d.texto !== undefined ? d.texto : b0.texto, 4000), asunto = clean_(d.asunto !== undefined ? d.asunto : b0.asunto, 160);
+  if (!texto) fail_('El correo está vacío.');
+  if (b0.tipo === 'Solicitud') {
+    solMsg_({ id: b0.ref, texto: texto.slice(0, 1000) }, u);
+  } else {
+    const email = clean_(d.email || b0.email, 120).toLowerCase(); if (!mailOk_(email)) fail_('Correo de destino no válido.');
+    pmail_(email, asunto, asunto, texto.split(/\n{2,}/).map(p => esc_(p).replace(/\n/g, '<br>')), '', '', 'Efecto Mariposa');
+    locked_(() => {
+      const c = read_('Contactos').find(x => x.id === b0.ref); if (!c) return;
+      if (c.fase === 'Nuevo' || c.fase === 'Dormido') c.fase = 'Contactado';
+      c.notas = (c.notas || []).concat([note_(u, 'Correo ' + (b0.tipo === 'Reintento' ? 'de reintento' : 'de presentación') + ' enviado desde la app: «' + asunto + '».', 'Email')]);
+      c.proxAccion = 'Llamar si no responde al correo'; c.proxFecha = shift_(day_(), 7); c.revisar = false; c.actualizado = iso_();
+      try { c.evento = calFollow_(c.evento, c.proxFecha, c.proxAccion, c.nombre, c.telefono); } catch (e) {}
+      update_('Contactos', c);
+    });
+  }
+  return locked_(() => { const b = read_('Borradores').find(x => x.id === d.id); b.estado = 'Enviado'; b.texto = texto; b.asunto = asunto; b.resuelto = iso_(); b.por = u.nombre; update_('Borradores', b); return b; });
+}
+function borDescartar_(d, u) {
+  orgSolo_(u);
+  return locked_(() => { const b = read_('Borradores').find(x => x.id === d.id); if (!b) fail_('Ese borrador ya no existe.'); b.estado = 'Descartado'; b.motivo = clean_(d.motivo, 200) || b.motivo; b.resuelto = iso_(); b.por = u.nombre; update_('Borradores', b); return b; });
+}
+function borGenerar_(d, u) { orgSolo_(u); if (!props_().getProperty('CLAUDE_KEY')) fail_('Falta la clave de Claude (Inteligencia artificial › Motor de Aurora).'); return borradoresCaptacion_(Math.max(1, Math.min(10, Number(d.n) || 5))); }
+
+/* ---------- Herramientas y créditos ---------- */
+function herRead_() {
+  return read_('Herramientas').filter(h => h.nombre).map(h => {
+    const coste = Number(h.coste) || 0, porU = Number(h.porUnidad) || 0, cred = h.creditos === '' || h.creditos == null ? null : Number(h.creditos);
+    return Object.assign({}, h, { activa: !(h.activa === false || h.activa === 'FALSE'), coste: coste, costeMes: h.periodo === 'Anual' ? r2_(coste / 12) : h.periodo === 'Mensual' ? coste : 0, creditos: cred, porUnidad: porU, unidadesQuedan: cred != null && porU > 0 ? Math.floor(cred / porU) : null, proximoCobro: dayOk_(h.proximoCobro) || '' });
+  });
+}
+function herList_(d, u) {
+  orgSolo_(u);
+  const L = herRead_(), act = L.filter(h => h.activa);
+  return { herramientas: L, totalMes: r2_(act.reduce((t, h) => t + h.costeMes, 0)), totalAnio: r2_(act.reduce((t, h) => t + h.costeMes * 12, 0)) };
+}
+function herSave_(d, u) {
+  orgSolo_(u);
+  const nombre = clean_(d.nombre, 80); if (!nombre && !d.id) fail_('Escribe el nombre de la herramienta.');
+  return locked_(() => {
+    const prev = d.id ? read_('Herramientas').find(x => x.id === d.id) : null;
+    if (d.id && !prev) fail_('Esa herramienta ya no existe.');
+    const h = Object.assign({}, prev || { id: 'h' + uid_().slice(0, 8), activa: true });
+    if (d.nombre !== undefined) h.nombre = nombre || h.nombre;
+    ['categoria', 'uso', 'unidad', 'web', 'notas'].forEach(k => { if (d[k] !== undefined) h[k] = clean_(d[k], k === 'notas' ? 600 : 160); });
+    if (d.coste !== undefined) h.coste = money_(d.coste);
+    if (d.periodo !== undefined) h.periodo = HER_PERIODOS.indexOf(d.periodo) >= 0 ? d.periodo : 'Mensual';
+    if (d.proximoCobro !== undefined) h.proximoCobro = dayOk_(d.proximoCobro) || '';
+    if (d.creditos !== undefined) h.creditos = d.creditos === '' || d.creditos == null ? '' : Math.max(0, Number(String(d.creditos).replace(',', '.')) || 0);
+    if (d.porUnidad !== undefined) h.porUnidad = Math.max(0, Number(String(d.porUnidad).replace(',', '.')) || 0);
+    if (d.activa !== undefined) h.activa = !!d.activa;
+    h.actualizado = iso_();
+    if (prev) update_('Herramientas', h); else insert_('Herramientas', h);
+    return herRead_().find(x => x.id === h.id);
+  });
+}
+
+/* ---------- Dinero ---------- */
+function dinGrupo_(cat) { const g = DIN_GRUPOS.find(x => x[1].indexOf(cat) >= 0); return g ? g[0] : 'Otros'; }
+function dinTrim_(fecha) { return Math.floor((Number(String(fecha).slice(5, 7)) - 1) / 3) + 1; }
+function dinero_(d, u) {
+  orgSolo_(u);
+  const hoy = day_(), anio = String(d.anio || hoy.slice(0, 4)).slice(0, 4);
+  const F = read_('Facturas').filter(f => f.estado !== 'Anulada' && String(f.fecha).slice(0, 4) === anio);
+  const G = read_('Contabilidad').filter(m => m.tipo === 'Gasto' && String(m.fecha).slice(0, 4) === anio);
+  const cls = read_('Clientes');
+  const ing = Array(12).fill(0), gas = Array(12).fill(0);
+  F.forEach(f => { ing[Number(String(f.fecha).slice(5, 7)) - 1] += Number(f.imponible) || 0; });
+  const base = m => Number(m.imponible) || (Number(m.total) || 0) / (1 + (Number(m.ivaPct) || 0) / 100);
+  G.forEach(m => { gas[Number(String(m.fecha).slice(5, 7)) - 1] += base(m); });
+  const meses = ing.map((x, i) => ({ mes: i + 1, ingresos: r2_(x), gastos: r2_(gas[i]), beneficio: r2_(x - gas[i]) }));
+  const tIng = r2_(ing.reduce((a, b) => a + b, 0)), tGas = r2_(gas.reduce((a, b) => a + b, 0));
+  // De dónde viene el dinero
+  const fuentes = {};
+  F.forEach(f => { const c = cls.find(x => x.id === f.cliente); const k = !c || c.tipo === 'particular' || c.nombre === PARTICULARES ? 'Particulares' : c.nombre; fuentes[k] = (fuentes[k] || 0) + (Number(f.imponible) || 0); });
+  let fu = Object.keys(fuentes).map(k => ({ nombre: k, importe: r2_(fuentes[k]) })).sort((a, b) => b.importe - a.importe);
+  if (fu.length > 6) { const resto = fu.slice(5).reduce((t, x) => t + x.importe, 0); fu = fu.slice(0, 5).concat([{ nombre: 'Otras empresas', importe: r2_(resto) }]); }
+  // En qué se va
+  const grupos = {}; DIN_GRUPOS.forEach(g => grupos[g[0]] = 0);
+  G.forEach(m => { grupos[dinGrupo_(m.categoria)] += base(m); });
+  const gastosGrupo = DIN_GRUPOS.map(g => ({ nombre: g[0], importe: r2_(grupos[g[0]]) })).filter(x => x.importe > 0).sort((a, b) => b.importe - a.importe);
+  // IVA del trimestre en curso (o el último del año elegido)
+  const tq = anio === hoy.slice(0, 4) ? dinTrim_(hoy) : 4;
+  const repercutido = r2_(F.filter(f => dinTrim_(f.fecha) === tq).reduce((t, f) => t + (Number(f.iva) || 0), 0));
+  const soportado = r2_(G.filter(m => dinTrim_(m.fecha) === tq && m.deducible !== 'No').reduce((t, m) => t + (m.ivaDed !== '' && m.ivaDed != null ? Number(m.ivaDed) || 0 : Number(m.iva) || 0), 0));
+  const plazo = { 1: anio + '-04-20', 2: anio + '-07-20', 3: anio + '-10-20', 4: (Number(anio) + 1) + '-01-30' }[tq];
+  // Pendiente de cobro
+  const todasF = read_('Facturas').filter(f => f.estado !== 'Anulada');
+  const pendCobro = r2_(todasF.reduce((t, f) => t + Math.max(0, (Number(f.total) || 0) - (f.cobros || []).reduce((s, c) => s + (Number(c.importe) || 0), 0)), 0));
+  const porRevisar = read_('Contabilidad').filter(m => m.tipo === 'Gasto' && m.deducible === 'Pendiente').length;
+  const plan = objPlan_(anio);
+  return { anio: anio, meses: meses, ingresos: tIng, gastos: tGas, beneficio: r2_(tIng - tGas), margen: tIng ? Math.round((tIng - tGas) / tIng * 100) : null,
+    fuentes: fu, gastosGrupo: gastosGrupo, iva: { trimestre: tq, repercutido: repercutido, soportado: soportado, aPagar: r2_(repercutido - soportado), plazo: plazo },
+    pendienteCobro: pendCobro, porRevisar: porRevisar, objetivoAnual: plan ? plan.reduce((t, m) => t + m.objetivo, 0) : 0, objetivos: plan ? plan.map(m => m.objetivo) : null,
+    lectura: dinLectura_(meses, anio, hoy, gastosGrupo, plan), ia: props_().getProperty('DIN_IA_' + anio) ? JSON.parse(props_().getProperty('DIN_IA_' + anio)) : null };
+}
+function dinLectura_(meses, anio, hoy, grupos, plan) {
+  const out = [], mesN = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const hasta = anio === hoy.slice(0, 4) ? Number(hoy.slice(5, 7)) : 12, L = meses.slice(0, hasta), con = L.filter(m => m.ingresos > 0);
+  if (!con.length) return ['Aún no hay facturas este año.'];
+  const mejor = con.slice().sort((a, b) => b.ingresos - a.ingresos)[0];
+  out.push('Tu mejor mes fue ' + mesN[mejor.mes - 1] + ', con ' + eurP_(mejor.ingresos) + ' facturados (sin IVA).');
+  const media = con.reduce((t, m) => t + m.ingresos, 0) / con.length;
+  out.push('Facturas de media ' + eurP_(r2_(media)) + ' al mes.');
+  const neg = L.filter(m => m.beneficio < 0 && (m.ingresos || m.gastos));
+  out.push(neg.length ? neg.length + (neg.length > 1 ? ' meses' : ' mes') + ' en negativo: ' + neg.map(m => mesN[m.mes - 1]).join(', ') + '.' : 'Ningún mes en negativo.');
+  if (hasta >= 2) { const a = L[hasta - 1], b = L[hasta - 2]; if (b.ingresos > 0) { const p = Math.round((a.ingresos - b.ingresos) / b.ingresos * 100); out.push(mesN[a.mes - 1].replace(/^./, c => c.toUpperCase()) + ' va ' + (p >= 0 ? '+' : '') + p + ' % frente a ' + mesN[b.mes - 1] + '.'); } }
+  if (grupos.length) out.push('Donde más se va el dinero: ' + grupos[0].nombre.toLowerCase() + ' (' + eurP_(grupos[0].importe) + ').');
+  if (plan) { const obj = plan.slice(0, hasta).reduce((t, m) => t + m.objetivo, 0), real = L.reduce((t, m) => t + m.ingresos, 0); if (obj) out.push('Frente al objetivo acumulado vas al ' + Math.round(real / obj * 100) + ' %.'); }
+  return out;
+}
+function dineroIa_(d, u) {
+  orgSolo_(u);
+  if (!iaOn_()) fail_('Activa la inteligencia artificial para pedir la lectura a Aurora.');
+  const x = dinero_(d, u);
+  const sys = 'Eres el asesor financiero de Efecto Mariposa Clean & Care (autónomo, limpieza móvil de vehículos en Madrid). Con estos números del año, escribe una lectura MUY breve para Enrique: 4 viñetas de máximo 18 palabras cada una (qué va bien, qué preocupa, una acción concreta para este mes y cómo va frente al objetivo). Español de España, directo. Devuelve SOLO JSON {"vinetas":["..."]}.';
+  const r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify({ anio: x.anio, meses: x.meses, ingresos: x.ingresos, gastos: x.gastos, margen: x.margen, fuentes: x.fuentes, gastos_por_grupo: x.gastosGrupo, iva: x.iva, objetivos: x.objetivos, hoy: day_() }) }] }], generationConfig: { responseMimeType: 'application/json' }, _rapido: true });
+  const j = r && r.text ? iaJson_(r.text) : null;
+  if (!j || !Array.isArray(j.vinetas)) fail_('Aurora no ha podido leer los números ahora. Prueba en un rato.');
+  const o = { fecha: iso_(), vinetas: j.vinetas.slice(0, 5).map(v => clean_(v, 200)) };
+  props_().setProperty('DIN_IA_' + x.anio, JSON.stringify(o));
+  return o;
+}
+
+/* ---------- Objetivos ---------- */
+function objPlan_(anio) { const p = jprop_('OBJ_PLAN_' + anio, null); return Array.isArray(p) && p.length === 12 ? p : null; }
+function objMetas_() { return Object.assign({ empresas: 2, partDia: 1, colaboradores: 10, usuarios: 150 }, jprop_('OBJ_METAS', {})); }
+function objPanel_(d, u) {
+  orgSolo_(u);
+  const hoy = day_(), anio = String(d.anio || (hoy < '2027-01-01' ? '2027' : hoy.slice(0, 4))).slice(0, 4);
+  const plan = objPlan_(anio) || Array.from({ length: 12 }, (_, i) => ({ mes: i + 1, temporada: '', objetivo: 0, k2: 0, part: 0, flota: 0, minimo: 0 }));
+  const F = read_('Facturas').filter(f => f.estado !== 'Anulada' && String(f.fecha).slice(0, 4) === anio);
+  const cls = read_('Clientes'), S = read_('Servicios').filter(s => String(s.creado).slice(0, 4) === anio);
+  const tipoDe = id => { const c = cls.find(x => x.id === id); if (!c || c.tipo === 'particular' || c.nombre === PARTICULARES) return 'part'; return /k2/i.test(c.nombre) ? 'k2' : 'flota'; };
+  const real = Array.from({ length: 12 }, (_, i) => ({ mes: i + 1, facturado: 0, k2: 0, part: 0, flota: 0 }));
+  F.forEach(f => { real[Number(String(f.fecha).slice(5, 7)) - 1].facturado += Number(f.imponible) || 0; });
+  S.forEach(s => { real[Number(String(s.creado).slice(5, 7)) - 1][tipoDe(s.cliente)]++; });
+  real.forEach(r => r.facturado = r2_(r.facturado));
+  const metas = objMetas_(), mesActual = hoy.slice(0, 4) === anio ? Number(hoy.slice(5, 7)) : (hoy.slice(0, 4) > anio ? 12 : 0);
+  // días laborables transcurridos del mes actual
+  let lab = 0; if (mesActual) { const m0 = anio + '-' + ('0' + mesActual).slice(-2) + '-01'; for (let x = m0; x <= hoy && x.slice(0, 7) === m0.slice(0, 7); x = shift_(x, 1)) if (plLab_(x)) lab++; }
+  const partMes = mesActual ? real[mesActual - 1].part : 0;
+  const empNuevas = cls.filter(c => c.tipo !== 'particular' && c.nombre !== PARTICULARES && String(c.creado).slice(0, 4) === anio).length;
+  let colab = 0; try { colab = cls.filter(c => c.colab && c.colab.activo !== false).length + read_('Cuentas').filter(a => a.colab && a.activo !== false && !a.cliente).length; } catch (e) {}
+  const usuarios = read_('Cuentas').filter(a => a.activo !== false).length;
+  return { anio: anio, plan: plan, real: real, mesActual: mesActual,
+    totalObjetivo: plan.reduce((t, m) => t + (Number(m.objetivo) || 0), 0), totalReal: r2_(real.reduce((t, m) => t + m.facturado, 0)),
+    metas: [
+      { k: 'empresas', titulo: 'Empresas nuevas en ' + anio, real: empNuevas, meta: metas.empresas },
+      { k: 'partDia', titulo: 'Servicios de particulares al día (este mes)', real: lab ? Math.round(partMes / lab * 10) / 10 : 0, meta: metas.partDia },
+      { k: 'colaboradores', titulo: 'Colaboradores activos', real: colab, meta: metas.colaboradores },
+      { k: 'usuarios', titulo: 'Usuarios del área de clientes', real: usuarios, meta: metas.usuarios }
+    ] };
+}
+function objMetasSave_(d, u) {
+  orgSolo_(u);
+  const m = objMetas_(); ['empresas', 'partDia', 'colaboradores', 'usuarios'].forEach(k => { if (d[k] !== undefined) m[k] = Math.max(0, Number(String(d[k]).replace(',', '.')) || 0); });
+  props_().setProperty('OBJ_METAS', JSON.stringify(m));
+  if (Array.isArray(d.plan) && d.plan.length === 12 && /^\d{4}$/.test(String(d.anio))) {
+    const prev = objPlan_(d.anio) || [];
+    props_().setProperty('OBJ_PLAN_' + d.anio, JSON.stringify(d.plan.map((x, i) => Object.assign({}, prev[i] || { mes: i + 1 }, { objetivo: Math.max(0, Math.round(Number(x.objetivo) || 0)) }))));
+  }
+  return objPanel_({ anio: d.anio }, u);
+}
+
+/* ---------- Contenido (lo rellena la revisión diaria con Metricool) ---------- */
+function contenido_(d, u) {
+  orgSolo_(u);
+  const from = dayOk_(d.desde) || day_(), to = shift_(from, Math.max(1, Math.min(31, Number(d.dias) || 7)) - 1);
+  const L = read_('Contenido').map(c => Object.assign({}, c, { fecha: dayOk_(c.fecha) || String(c.fecha).slice(0, 10) })).filter(c => c.fecha >= from && c.fecha <= to).sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
+  let pub = []; try { pub = read_('Publicaciones').filter(p => String(p.fecha).slice(0, 10) >= from && String(p.fecha).slice(0, 10) <= to).map(p => ({ id: p.id, fecha: String(p.fecha).slice(0, 10), hora: '', red: p.red, formato: 'App', titulo: clean_(p.texto, 80), texto: p.texto, estado: p.estado })); } catch (e) {}
+  const ult = read_('Contenido').map(c => String(c.actualizado || '')).sort().pop() || '';
+  return { desde: from, hasta: to, items: L.concat(pub), actualizado: ult };
+}
+
+/* ---------- Migración y alta de tareas automáticas ---------- */
+function organizaMigrate_() {
+  try { penSheet_(); penHeader_(); } catch (e) { console.error(e); }
+  if (typeof obj27Seed_ === 'function' && !props_().getProperty('OBJ_PLAN_2027')) { try { props_().setProperty('OBJ_PLAN_2027', JSON.stringify(obj27Seed_())); } catch (e) { console.error(e); } }
+  if (typeof herSeed_ === 'function' && !props_().getProperty('HER_SEED')) { try { const L = herSeed_(); if (L.length && sheet_('Herramientas').getLastRow() < 2) insertMany_('Herramientas', L.map(h => Object.assign({ id: 'h' + uid_().slice(0, 8), activa: true, actualizado: iso_() }, h))); props_().setProperty('HER_SEED', iso_()); } catch (e) { console.error(e); } }
+}
+
+/* Cada hora, además de lo de siempre: automatismos de dirección */
+if (typeof tareasPortal === 'function') {
+  const _tp30 = tareasPortal;
+  tareasPortal = function () { const r = _tp30(); try { autoHora_(); } catch (e) { console.error(e); } return r; };
+}
+/* Al guardar una cita en la agenda, se recalcula el calendario (viajes y casa) */
+if (typeof agendaSave_ === 'function') {
+  const _ags30 = agendaSave_;
+  agendaSave_ = function (d, u) { const r = _ags30(d, u); try { props_().deleteProperty('PLAN_SIG'); calSync_(7); } catch (e) { console.error(e); } return r; };
+  if (typeof CRM_ACTIONS !== 'undefined' && CRM_ACTIONS.agendaSave) CRM_ACTIONS.agendaSave = agendaSave_;
+  if (ACTIONS.agendaSave) ACTIONS.agendaSave = agendaSave_;
+  if (typeof PORTAL_ACTIONS !== 'undefined' && PORTAL_ACTIONS.agendaSave) PORTAL_ACTIONS.agendaSave = agendaSave_;
+}
+
+Object.assign(PORTAL_ACTIONS, {
+  miDia: miDia_, miSemana: miSemana_, planCfgSave: planCfgSave_, calSyncAhora: calSyncAhora_, hoyVisto: hoyVisto_,
+  borList: borList_, borSend: borSend_, borDescartar: borDescartar_, borGenerar: borGenerar_,
+  herList: herList_, herSave: herSave_, dinero: dinero_, dineroIa: dineroIa_,
+  objPanel: objPanel_, objMetasSave: objMetasSave_, contenido: contenido_
+});
+
+var EM_FIN = '4.30.0';
