@@ -74,7 +74,10 @@ function plEventos_(from, to) {
     const servicio = /^servicio\b|limpieza/i.test(titulo);
     const reunion = !servicio && (/reuni|visita|presentaci|cita|entrevista|meeting|llamada con/i.test(titulo));
     const pm = desc.match(/\[preparar\s+(\d{1,3})\]/i);
-    out.push({ id: e.getId(), titulo: titulo, dia: dia, ini: ini, fin: fin, todoDia: all, lugar: lugar, auto: auto, servicio: servicio, reunion: reunion, prep: /\[sin preparar\]/i.test(desc) ? 0 : (pm ? Number(pm[1]) : null) });
+    // «Oficina en casa» (o cualquier evento marcado como Disponible) es tu horario de trabajo en casa, no una cita
+    let libre = false; try { libre = e.getTransparency && String(e.getTransparency()) === String(CalendarApp.EventTransparency.TRANSPARENT); } catch (x) {}
+    const casa = libre || /oficina en casa|trabajando en casa|teletrabajo/i.test(titulo);
+    out.push({ casa: casa, id: e.getId(), titulo: titulo, dia: dia, ini: ini, fin: fin, todoDia: all, lugar: lugar, auto: auto, servicio: servicio, reunion: reunion, prep: /\[sin preparar\]/i.test(desc) ? 0 : (pm ? Number(pm[1]) : null) });
   });
   return out.sort((x, y) => x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : x.ini - y.ini);
 }
@@ -101,7 +104,7 @@ function plViaje_(lugar, cfg) {
 /** Intervalos ocupados y «fuera de casa» de un día. */
 function plOcupado_(day, evs, cfg) {
   const fijos = [], fuera = [], busy = [];
-  evs.filter(e => e.dia === day && !e.auto && !e.todoDia).forEach(e => {
+  evs.filter(e => e.dia === day && !e.auto && !e.todoDia && !e.casa).forEach(e => {
     const v = e.lugar ? plViaje_(e.lugar, cfg) : { min: 0 };
     const ida = v.min ? v.min + cfg.margen : 0;
     fijos.push({ tipo: e.servicio ? 'servicio' : e.reunion ? 'reunion' : 'evento', titulo: e.titulo, ini: e.ini, fin: e.fin, lugar: e.lugar, id: e.id, viaje: v.min, estimado: !!v.estimado });
@@ -144,35 +147,51 @@ function planDia_(day, u, opt) {
   const oc = plOcupado_(day, evs, cfg);
   const quien = plQuien_(u);
   const pen = (opt.pen || penRead_()).filter(t => !t.quien || t.quien === quien);
-  const items = [];
+  const items = [], esHoy = day <= day_();
   // 1) Responder solicitudes y mensajes de clientes
-  const sols = opt.sols || plSolPend_();
+  const sols = esHoy ? (opt.sols || plSolPend_()) : [];
   if (sols.length) items.push({ tipo: 'solicitudes', titulo: 'Responder ' + sols.length + (sols.length > 1 ? ' solicitudes y mensajes' : ' solicitud o mensaje'), min: Math.min(60, cfg.solMin + 5 * (sols.length - 1)), prioridad: 'Alta', enlace: '#/solicitudes' });
-  // 2) Captación (solo laborables)
+  // 2) El día de una reunión: repasar lo preparado antes de salir
+  evs.filter(e => e.reunion && !e.auto && !e.casa && !e.todoDia && e.dia === day && e.prep !== 0).forEach(e => {
+    items.push({ tipo: 'prep', titulo: 'Repasar antes de salir: ' + e.titulo, detalle: 'Lo que preparaste ayer · reunión a las ' + m2hm_(e.ini), min: 15, prioridad: 'Alta', ref: e.id, enlace: '#/agenda', antesDe: e.ini });
+  });
+  // 3) Preparar reuniones (el día laborable anterior)
+  evs.filter(e => e.reunion && !e.auto && !e.casa && !e.todoDia && e.dia > day && e.prep !== 0 && plPrevLab_(e.dia) === day).forEach(e => {
+    items.push({ tipo: 'prep', titulo: 'Preparar: ' + e.titulo, detalle: plDiaTxt_(e.dia) + ' a las ' + m2hm_(e.ini) + (e.lugar ? ' · ' + e.lugar : ''), min: e.prep || cfg.prep, prioridad: 'Alta', ref: e.id, enlace: '#/agenda' });
+  });
+  // 4) Captación (solo laborables)
+  let capt = null;
   if (lab && cfg.captacion > 0) {
     let nb = 0; try { nb = read_('Borradores').filter(b => b.estado === 'Pendiente' && b.tipo !== 'Solicitud').length; } catch (e) {}
     const seg = read_('Contactos').filter(c => !c.cliente && c.proxFecha && c.proxFecha <= day && ['Ganado', 'Perdido', 'Archivado', 'Dormido'].indexOf(c.fase) < 0).length;
-    items.push({ tipo: 'captacion', titulo: 'Captación de clientes', detalle: [nb ? nb + ' correos para revisar' : '', seg ? seg + ' seguimientos de hoy' : ''].filter(Boolean).join(' · ') || 'Buscar empresas, llamar y escribir', min: cfg.captacion, prioridad: 'Alta', enlace: '#/captacion' });
+    capt = ({ tipo: 'captacion', titulo: 'Captación de clientes', detalle: [nb ? nb + ' correos para revisar' : '', seg ? seg + ' seguimientos de hoy' : ''].filter(Boolean).join(' · ') || 'Buscar empresas, llamar y escribir', min: cfg.captacion, flexMin: Math.min(45, cfg.captacion), prioridad: 'Alta', enlace: '#/captacion' });
   }
-  // 3) Preparar reuniones (el día laborable anterior)
-  evs.filter(e => e.reunion && !e.auto && !e.todoDia && e.dia > day && e.prep !== 0 && plPrevLab_(e.dia) === day).forEach(e => {
-    items.push({ tipo: 'prep', titulo: 'Preparar: ' + e.titulo, detalle: plDiaTxt_(e.dia) + ' a las ' + m2hm_(e.ini) + (e.lugar ? ' · ' + e.lugar : ''), min: e.prep || cfg.prep, prioridad: 'Alta', ref: e.id, enlace: '#/agenda' });
-  });
   // 4) Pendientes: atrasadas y de hoy; en fin de semana solo las importantes que se han retrasado
-  const tareas = pen.filter(t => t.dia && t.dia <= day && (!t.hecho || String(t.actualizado || '').slice(0, 10) === day && t.dia === day))
+  // Las atrasadas solo cuentan hoy; los días que vienen, solo lo que está apuntado para ese día
+  const tareas = pen.filter(t => t.dia && (esHoy ? t.dia <= day : t.dia === day) && (!t.hecho || String(t.actualizado || '').slice(0, 10) === day && t.dia === day))
     .filter(t => lab || (t.prioridad === 'Alta' && t.dia < day) || t.dia === day)
     .sort((a, b) => (a.hecho ? 1 : 0) - (b.hecho ? 1 : 0) || (a.dia < day ? 0 : 1) - (b.dia < day ? 0 : 1) || PRIO_ORD[a.prioridad || 'Media'] - PRIO_ORD[b.prioridad || 'Media'] || (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0));
-  tareas.forEach(t => items.push({ tipo: 'tarea', titulo: t.tarea, detalle: [t.area, t.donde].filter(Boolean).join(' · '), min: Number(t.min) || 30, prioridad: t.prioridad || 'Media', ref: t.id, hecho: !!t.hecho, atrasada: t.dia < day, aplazada: Number(t.aplazada) || 0 }));
+  // Orden: primero las tareas importantes, luego la captación (se acorta si hace falta) y después el resto
+  const tItem = t => ({ tipo: 'tarea', titulo: t.tarea, detalle: [t.area, t.donde].filter(Boolean).join(' · '), min: Number(t.min) || 30, prioridad: t.prioridad || 'Media', ref: t.id, hecho: !!t.hecho, atrasada: t.dia < day, aplazada: Number(t.aplazada) || 0 });
+  tareas.filter(t => t.prioridad === 'Alta').forEach(t => items.push(tItem(t)));
+  if (capt) items.push(capt);
+  tareas.filter(t => t.prioridad !== 'Alta').forEach(t => items.push(tItem(t)));
   // 5) Si sobra tiempo: «cuando pueda» importantes
-  if (lab) pen.filter(t => !t.hecho && !t.dia && (t.prioridad || 'Media') !== 'Baja').sort((a, b) => PRIO_ORD[a.prioridad || 'Media'] - PRIO_ORD[b.prioridad || 'Media']).slice(0, 4)
+  if (lab && esHoy) pen.filter(t => !t.hecho && !t.dia && (t.prioridad || 'Media') !== 'Baja').sort((a, b) => PRIO_ORD[a.prioridad || 'Media'] - PRIO_ORD[b.prioridad || 'Media']).slice(0, 4)
     .forEach(t => items.push({ tipo: 'tarea', titulo: t.tarea, detalle: 'Si te sobra tiempo', min: Number(t.min) || 30, prioridad: t.prioridad || 'Media', ref: t.id, opcional: true }));
 
   const hayFijos = oc.fijos.some(f => f.ini < w[1] && f.fin > w[0]);
   const descanso = !lab && !hayFijos && !items.some(i => i.tipo === 'tarea' || i.tipo === 'solicitudes');
   let libres = plRestar_(w[0], w[1], oc.busy);
   const colocados = [], nocabe = [];
-  if (!descanso) items.forEach(it => {
-    const i = libres.findIndex(f => f[1] - f[0] >= it.min);
+  if (!descanso) items.forEach(it0 => {
+    let it = it0;
+    let i = it.antesDe != null ? libres.findIndex(f => f[0] < it.antesDe && Math.min(f[1], it.antesDe) - f[0] >= it.min) : -1;
+    if (i < 0) i = libres.findIndex(f => f[1] - f[0] >= it.min);
+    if (i < 0 && it.flexMin) {   // la captación se acorta si el día viene apretado (mínimo 45 min)
+      let best = -1; libres.forEach((f, k) => { if (f[1] - f[0] >= it.flexMin && (best < 0 || f[1] - f[0] > libres[best][1] - libres[best][0])) best = k; });
+      if (best >= 0) { i = best; it = Object.assign({}, it, { min: libres[best][1] - libres[best][0], detalle: (it.detalle ? it.detalle + ' · ' : '') + 'hoy, más corta' }); }
+    }
     if (i < 0) { if (!it.opcional) nocabe.push(Object.assign({}, it, { pasa: it.tipo === 'tarea' ? plNextLab_(day) : '' })); return; }
     const f = libres[i];
     colocados.push(Object.assign({}, it, { ini: f[0], fin: f[0] + it.min }));
@@ -188,7 +207,7 @@ function planDia_(day, u, opt) {
     nocabe: nocabe,
     libres: libres.map(x => [m2hm_(x[0]), m2hm_(x[1])]),
     min: { jornada: w[1] - w[0], ocupado: ocupado, planificado: planificado, libre: Math.max(0, w[1] - w[0] - ocupado - planificado), fuera: oc.fuera.reduce((t, x) => t + (x[1] - x[0]), 0) },
-    todoDia: evs.filter(e => e.dia === day && e.todoDia && !e.auto).map(e => e.titulo)
+    todoDia: evs.filter(e => e.dia === day && e.todoDia && !e.auto && !e.casa && !/^seguimiento\b/i.test(e.titulo)).map(e => e.titulo)
   };
 }
 function plDiaTxt_(day) { const n = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][plDow_(day)]; return n + ' ' + Number(day.slice(8)) + '/' + Number(day.slice(5, 7)); }
@@ -201,7 +220,8 @@ function calSync_(dias) {
   let creados = 0, borrados = 0;
   for (let i = 0; i < n; i++) {
     const day = shift_(hoy, i), oc = plOcupado_(day, evs, cfg), want = [];
-    if (plLab_(day)) { const w = plVentana_(day, cfg); plRestar_(w[0], w[1], oc.fuera).forEach(s => want.push({ t: '🏠 Trabajando en casa · Efecto Mariposa', a: s[0], b: s[1] })); }
+    const hayCasa = evs.some(e => e.dia === day && e.casa && !e.auto);   // ya tienes tu «Oficina en casa»: no se duplica
+    if (plLab_(day) && !hayCasa) { const w = plVentana_(day, cfg); plRestar_(w[0], w[1], oc.fuera).forEach(s => want.push({ t: '🏠 Trabajando en casa · Efecto Mariposa', a: s[0], b: s[1] })); }
     oc.fijos.filter(f => f.tipo === 'viaje').forEach(f => want.push({ t: '🚗 ' + f.titulo, a: f.ini, b: f.fin }));
     const sig = JSON.stringify(want), mios = evs.filter(e => e.dia === day && e.auto);
     nuevo[day] = sig;
@@ -667,4 +687,4 @@ Object.assign(PORTAL_ACTIONS, {
   objPanel: objPanel_, objMetasSave: objMetasSave_, contenido: contenido_
 });
 
-var EM_FIN = '4.30.0';
+var EM_FIN = '4.30.1';
