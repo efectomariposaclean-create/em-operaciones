@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.32.0';
+const VERSION = '4.33.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -5863,7 +5863,7 @@ const O30 = {
   mes: i => ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][i],
   mesL: i => ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][i],
   diaTxt: d => { const x = new Date(d + 'T12:00:00Z'), t = x.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); return t.charAt(0).toUpperCase() + t.slice(1); },
-  tipo: { reunion: ['Reunión', '#7b52c2', '🤝'], servicio: ['Servicio', '#1f7a58', '🚐'], evento: ['Cita', '#2a6fdb', '📌'], viaje: ['Viaje', '#8a9ba4', '🚗'], captacion: ['Captación', '#ac812e', '🎯'], prep: ['Preparar', '#7b52c2', '📝'], solicitudes: ['Clientes', '#d1507f', '💬'], tarea: ['Tarea', '#102d48', '✅'] },
+  tipo: { reunion: ['Reunión', '#7b52c2', '🤝'], servicio: ['Servicio', '#1f7a58', '🚐'], evento: ['Cita', '#2a6fdb', '📌'], viaje: ['Viaje', '#8a9ba4', '🚗'], familia: ['Familia', '#d9732b', '🏡'], captacion: ['Captación', '#ac812e', '🎯'], prep: ['Preparar', '#7b52c2', '📝'], solicitudes: ['Clientes', '#d1507f', '💬'], tarea: ['Tarea', '#102d48', '✅'] },
   k: n => { n = Number(n) || 0; return Math.abs(n) >= 1000 ? (Math.round(n / 100) / 10).toLocaleString('es-ES') + ' k€' : Math.round(n) + ' €'; }
 };
 /* ---------- Gráficas en SVG (sin librerías) ---------- */
@@ -5905,7 +5905,7 @@ function o30Load(force) {
 }
 function o30Timeline(p, opts) {
   opts = opts || {};
-  if (p.descanso) return '<div class="o30rest">🌿 <b>Día de descanso y familia.</b><span>No hay reuniones ni nada importante retrasado.</span></div>';
+  if (p.descanso) return '<div class="o30rest">🌿 <b>Día de descanso y familia.</b><span>' + (p.festivo ? 'Hoy no se trabaja: ' + esc((p.todoDia || []).join(', ')) + '. Lo pendiente pasa al siguiente día laborable.' : 'No hay reuniones ni nada importante retrasado.') + '</span></div>';
   const ahora = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })(), hoy = p.dia === C.hoy();
   const L = p.bloques.filter(b => b.tipo !== 'viaje' || opts.viajes !== false);
   const pend = (S.pen || []);
@@ -5920,7 +5920,8 @@ function o30Timeline(p, opts) {
   };
   const fuera = p.fuera.length ? '<div class="o30fuera">🚗 Fuera de casa: ' + p.fuera.map(f => f[0] + '–' + f[1]).join(', ') + '</div>' : '';
   const libres = p.libres.filter(f => true).map(f => f[0] + '–' + f[1]);
-  return fuera + '<div class="o30tl">' + (L.length ? L.map(row).join('') : '<p class="small muted">Nada planificado.</p>') + '</div>' +
+  const avisos = (p.avisos || []).map(a => '<div class="o30fam">⚠️ <b>' + esc(a.titulo) + '</b> <small>' + esc(a.hora) + '</small><span>' + esc(a.texto) + '</span></div>').join('');
+  return avisos + fuera + '<div class="o30tl">' + (L.length ? L.map(row).join('') : '<p class="small muted">Nada planificado.</p>') + '</div>' +
     (p.nocabe.length ? '<div class="o30no"><b>⏭ No cabe hoy (' + p.nocabe.length + ')</b>' + p.nocabe.map(x => '<div class="li"><span>' + esc(x.titulo) + '</span><small>' + esc(O30.min(x.min) + (x.pasa ? ' · pasa al ' + penDiaTxt(x.pasa) : '')) + '</small></div>').join('') + '<p class="tiny muted">Al terminar tu jornada, lo que no hayas hecho pasa solo al siguiente día laborable.</p></div>' : '') +
     (libres.length && !opts.corto ? '<p class="tiny muted" style="margin-top:6px">Huecos libres: ' + esc(libres.join(', ')) + '</p>' : '');
 }

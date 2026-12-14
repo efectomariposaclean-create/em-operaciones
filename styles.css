@@ -791,3 +791,7 @@ img,svg,video,canvas,iframe{max-width:100%}
 .llh{display:flex;gap:12px;align-items:flex-start}.llhr{font-size:20px;font-weight:800;color:var(--navy);min-width:56px}
 .llc.late{border-color:#e9a196}
 .llres{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.llres small{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}.llres div{display:flex;flex-wrap:wrap;gap:6px}
+
+/* v4.33 · calendario familiar */
+.o30fam{background:#fff4ea;border:1px solid #f3c9a3;border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:13.5px;line-height:1.4}
+.o30fam small{color:#9a5a22;margin-left:4px}.o30fam span{display:block;color:#7a4a1f;font-size:12.5px;margin-top:2px}

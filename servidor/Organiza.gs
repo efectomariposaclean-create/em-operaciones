@@ -79,7 +79,8 @@ function plEventos_(from, to) {
     const casa = libre || /oficina en casa|trabajando en casa|teletrabajo/i.test(titulo);
     out.push({ casa: casa, id: e.getId(), titulo: titulo, dia: dia, ini: ini, fin: fin, todoDia: all, lugar: lugar, auto: auto, servicio: servicio, reunion: reunion, prep: /\[sin preparar\]/i.test(desc) ? 0 : (pm ? Number(pm[1]) : null) });
   });
-  return out.sort((x, y) => x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : x.ini - y.ini);
+  let fam = []; try { fam = famEventos_(from, to); } catch (e) { console.error(e); }
+  return out.concat(fam).sort((x, y) => x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : x.ini - y.ini);
 }
 /** Minutos de viaje desde la base hasta el lugar (Google Maps, guardado 60 días). */
 function plViaje_(lugar, cfg) {
@@ -104,10 +105,11 @@ function plViaje_(lugar, cfg) {
 /** Intervalos ocupados y «fuera de casa» de un día. */
 function plOcupado_(day, evs, cfg) {
   const fijos = [], fuera = [], busy = [];
-  evs.filter(e => e.dia === day && !e.auto && !e.todoDia && !e.casa).forEach(e => {
+  evs.filter(e => e.dia === day && e.fam && e.ocupa && e.todoDia && e.bloqueaDia).forEach(() => busy.push([0, 1440]));
+  evs.filter(e => e.dia === day && !e.auto && !e.todoDia && !e.casa && (!e.fam || e.ocupa)).forEach(e => {
     const v = e.lugar ? plViaje_(e.lugar, cfg) : { min: 0 };
     const ida = v.min ? v.min + cfg.margen : 0;
-    fijos.push({ tipo: e.servicio ? 'servicio' : e.reunion ? 'reunion' : 'evento', titulo: e.titulo, ini: e.ini, fin: e.fin, lugar: e.lugar, id: e.id, viaje: v.min, estimado: !!v.estimado });
+    fijos.push({ tipo: e.fam ? 'familia' : e.servicio ? 'servicio' : e.reunion ? 'reunion' : 'evento', titulo: e.titulo, detalle: e.fam ? FAM_QUIEN[e.quien] : undefined, aviso: e.fam && e.quien === '?' ? true : undefined, ini: e.ini, fin: e.fin, lugar: e.lugar, id: e.id, viaje: v.min, estimado: !!v.estimado });
     if (v.min) {
       fijos.push({ tipo: 'viaje', titulo: 'Ida · ' + e.titulo, ini: e.ini - ida, fin: e.ini, viaje: v.min, estimado: !!v.estimado });
       fijos.push({ tipo: 'viaje', titulo: 'Vuelta · ' + e.titulo, ini: e.fin, fin: e.fin + v.min, viaje: v.min, estimado: !!v.estimado });
@@ -142,8 +144,13 @@ function plSolPend_() {
 /** Plan de un día: bloques fijos (reuniones, servicios, viajes) y reparto de lo que hay que hacer. */
 function planDia_(day, u, opt) {
   opt = opt || {};
-  const cfg = plCfg_(), lab = plLab_(day), w = plVentana_(day, cfg);
+  const cfg = plCfg_(), lab = plLab_(day);
   const evs = opt.evs || plEventos_(day, shift_(day, 8));
+  // Tu «Oficina en casa» de ese día es tu jornada (si la acortas, el plan también se acorta)
+  let w = plVentana_(day, cfg);
+  const casas = evs.filter(e => e.dia === day && e.casa && !e.auto && !e.fam && !e.todoDia);
+  if (casas.length) w = [Math.min.apply(null, casas.map(e => e.ini)), Math.max.apply(null, casas.map(e => e.fin))];
+  const festivo = evs.some(e => e.dia === day && e.fam && e.ocupa && e.todoDia && e.bloqueaDia);
   const oc = plOcupado_(day, evs, cfg);
   const quien = plQuien_(u);
   const pen = (opt.pen || penRead_()).filter(t => !t.quien || t.quien === quien);
@@ -181,9 +188,10 @@ function planDia_(day, u, opt) {
     .forEach(t => items.push({ tipo: 'tarea', titulo: t.tarea, detalle: 'Si te sobra tiempo', min: Number(t.min) || 30, prioridad: t.prioridad || 'Media', ref: t.id, opcional: true }));
 
   const hayFijos = oc.fijos.some(f => f.ini < w[1] && f.fin > w[0]);
-  const descanso = !lab && !hayFijos && !items.some(i => i.tipo === 'tarea' || i.tipo === 'solicitudes');
+  const descanso = festivo || (!lab && !hayFijos && !items.some(i => i.tipo === 'tarea' || i.tipo === 'solicitudes'));
   let libres = plRestar_(w[0], w[1], oc.busy);
   const colocados = [], nocabe = [];
+  if (festivo) items.forEach(it => { if (!it.opcional && it.tipo === 'tarea') nocabe.push(Object.assign({}, it, { pasa: plNextLab_(day) })); });
   if (!descanso) items.forEach(it0 => {
     let it = it0;
     let i = it.antesDe != null ? libres.findIndex(f => f[0] < it.antesDe && Math.min(f[1], it.antesDe) - f[0] >= it.min) : -1;
@@ -207,7 +215,9 @@ function planDia_(day, u, opt) {
     nocabe: nocabe,
     libres: libres.map(x => [m2hm_(x[0]), m2hm_(x[1])]),
     min: { jornada: w[1] - w[0], ocupado: ocupado, planificado: planificado, libre: Math.max(0, w[1] - w[0] - ocupado - planificado), fuera: oc.fuera.reduce((t, x) => t + (x[1] - x[0]), 0) },
-    todoDia: evs.filter(e => e.dia === day && e.todoDia && !e.auto && !e.casa && !/^seguimiento\b/i.test(e.titulo)).map(e => e.titulo)
+    todoDia: evs.filter(e => e.dia === day && e.todoDia && !e.auto && !e.casa && (!e.fam || e.ocupa) && !/^seguimiento\b/i.test(e.titulo)).map(e => e.fam ? '🏡 ' + e.titulo : e.titulo),
+    festivo: festivo,
+    avisos: evs.filter(e => e.dia === day && e.fam && e.quien === '?').map(e => ({ titulo: e.titulo, hora: e.todoDia ? 'todo el día' : m2hm_(e.ini) + '–' + m2hm_(e.fin), texto: '¿Quién va? No pone si es [Enrique], [María] o [Los dos]: lo cuento como que vas tú. Cámbialo en la app de casa si no.' }))
   };
 }
 function plDiaTxt_(day) { const n = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][plDow_(day)]; return n + ' ' + Number(day.slice(8)) + '/' + Number(day.slice(5, 7)); }
@@ -221,7 +231,8 @@ function calSync_(dias) {
   for (let i = 0; i < n; i++) {
     const day = shift_(hoy, i), oc = plOcupado_(day, evs, cfg), want = [];
     const hayCasa = evs.some(e => e.dia === day && e.casa && !e.auto);   // ya tienes tu «Oficina en casa»: no se duplica
-    if (plLab_(day) && !hayCasa) { const w = plVentana_(day, cfg); plRestar_(w[0], w[1], oc.fuera).forEach(s => want.push({ t: '🏠 Trabajando en casa · Efecto Mariposa', a: s[0], b: s[1] })); }
+    const fest = evs.some(e => e.dia === day && e.fam && e.ocupa && e.todoDia && e.bloqueaDia);   // festivo familiar: ese día no se trabaja
+    if (plLab_(day) && !hayCasa && !fest) { const w = plVentana_(day, cfg); plRestar_(w[0], w[1], oc.fuera).forEach(s => want.push({ t: '🏠 Trabajando en casa · Efecto Mariposa', a: s[0], b: s[1] })); }
     oc.fijos.filter(f => f.tipo === 'viaje').forEach(f => want.push({ t: '🚗 ' + f.titulo, a: f.ini, b: f.fin }));
     const sig = JSON.stringify(want), mios = evs.filter(e => e.dia === day && e.auto);
     nuevo[day] = sig;
@@ -254,7 +265,7 @@ function miSemana_(d, u) {
   const dias = [];
   for (let i = 0; i < 7; i++) {
     const day = shift_(from, i), p = planDia_(day, u, { evs: evs, pen: pen, sols: i === 0 ? sols : [] });
-    dias.push({ dia: day, laborable: p.laborable, descanso: p.descanso, min: p.min, nocabe: p.nocabe.length, fijos: p.bloques.filter(b => ['reunion', 'servicio', 'evento'].indexOf(b.tipo) >= 0).map(b => ({ titulo: b.titulo, h0: b.h0, h1: b.h1, tipo: b.tipo })), tareas: p.bloques.filter(b => b.tipo === 'tarea').length });
+    dias.push({ dia: day, laborable: p.laborable, descanso: p.descanso, min: p.min, nocabe: p.nocabe.length, fijos: p.bloques.filter(b => ['reunion', 'servicio', 'evento', 'familia'].indexOf(b.tipo) >= 0).map(b => ({ titulo: b.titulo, h0: b.h0, h1: b.h1, tipo: b.tipo })), tareas: p.bloques.filter(b => b.tipo === 'tarea').length });
   }
   return { dias: dias };
 }
@@ -969,4 +980,62 @@ function capCfgSave32_(d, u) {
 }
 Object.assign(PORTAL_ACTIONS, { llamProgramar: llamProgramar_, llamResultado: llamResultado_, llamDescartar: llamDescartar_, capCfgSave: capCfgSave32_, borList: borList_ });
 
-var EM_FIN = '4.32.0';
+/* =====================================================================
+   v4.33 · Calendario «Familia Mariposa» (solo lectura)
+   Lee las citas familiares para saber cuándo estás ocupado. Nunca escribe en él
+   ni copia sus citas: en el calendario de empresa solo pone la ida y la vuelta [EM-AUTO].
+   ===================================================================== */
+const FAM_QUIEN = { enrique: 'Vas tú', dos: 'Vais los dos', familia: 'Toda la familia', maria: 'Va María', '?': '⚠️ Sin decir quién va' };
+function famCalId_() { const p = props_().getProperty('FAM_CAL'); if (p) return p; try { return famCalSeed_(); } catch (e) { return ''; } }
+function famCal_() {
+  const id = famCalId_(); if (!id) return null;
+  let c = null; try { c = CalendarApp.getCalendarById(id); } catch (e) {}
+  if (!c) { try { c = CalendarApp.subscribeToCalendar(id, { hidden: true, selected: false }); } catch (e) { console.error('Calendario familiar no accesible', e); } }
+  return c;
+}
+/** Quién va, según la etiqueta del principio del título: [Enrique], [María], [Los dos], [Familia], [¿Quién?] */
+function famQuien_(titulo) {
+  const m = String(titulo || '').match(/^\s*\[\s*([^\]]*?)\s*\]\s*/);
+  if (!m) return { quien: '?', limpio: String(titulo || '').trim() };
+  const k = plN_(m[1]).replace(/[¿?]/g, '').trim();
+  const quien = /^enrique|^kike|^quique/.test(k) ? 'enrique' : /^los dos|^ambos/.test(k) ? 'dos' : /^familia|^todos/.test(k) ? 'familia' : /^maria/.test(k) ? 'maria' : '?';
+  return { quien: quien, limpio: String(titulo).slice(m[0].length).trim() || String(titulo).trim() };
+}
+function famEventos_(from, to) {
+  const cal = famCal_(); if (!cal) return [];
+  let evs = []; try { evs = cal.getEvents(locDate_(from, 0), locDate_(shift_(to, 1), 0)); } catch (e) { console.error(e); return []; }
+  const out = [];
+  evs.forEach(e => {
+    let titulo = '', lugar = '', all = false, a, b;
+    try { titulo = e.getTitle() || ''; lugar = (e.getLocation && e.getLocation()) || ''; all = e.isAllDayEvent(); a = e.getStartTime(); b = e.getEndTime(); } catch (x) { return; }
+    const q = famQuien_(titulo);
+    const ocupa = q.quien !== 'maria';
+    const bloqueaDia = all && /festivo|no trabajo/i.test(plN_(titulo));
+    // Una cita de varios días se reparte por cada día
+    const d0 = all ? Utilities.formatDate(a, 'UTC', 'yyyy-MM-dd') : day_(a);
+    const d1 = all ? shift_(Utilities.formatDate(b, 'UTC', 'yyyy-MM-dd'), -1) : day_(new Date(b.getTime() - 1));
+    for (let d = d0 < from ? from : d0; d <= d1 && d <= to; d = shift_(d, 1)) {
+      const ini = all || d > d0 ? 0 : locMin_(a);
+      let fin = all || d < day_(b) ? 1440 : locMin_(b);
+      if (fin <= ini) fin = Math.min(1440, ini + 60);
+      out.push({ fam: true, quien: q.quien, ocupa: ocupa, bloqueaDia: bloqueaDia, casa: false, auto: false, servicio: false, reunion: false, prep: 0,
+        id: 'fam:' + e.getId(), titulo: q.limpio, dia: d, ini: ini, fin: fin, todoDia: all, lugar: lugar });
+    }
+  });
+  return out;
+}
+/* Avisos de citas sin «quién va» (una vez por cita y día) */
+const _calSync33 = calSync_;
+calSync_ = function (dias) {
+  const r = _calSync33(dias);
+  try {
+    const hoy = day_();
+    famEventos_(hoy, shift_(hoy, 7)).filter(e => e.quien === '?').forEach(e => {
+      const ref = 'famq:' + e.id + ':' + e.dia; if (autoHecho_(ref)) return;
+      autoLog_('Familia', '¿Quién va a «' + e.titulo + '» (' + plDiaTxt_(e.dia) + (e.todoDia ? '' : ' a las ' + m2hm_(e.ini)) + ')? Lo cuento como que vas tú hasta que lo cambies en la app de casa.', ref, false, '#/midia');
+    });
+  } catch (e) { console.error(e); }
+  return r;
+};
+
+var EM_FIN = '4.33.0';
