@@ -113,7 +113,7 @@ const CEXT = [['tap','Tapicería completa',96.80],['mal','Maletero profundo',24.
 const MIN_BIEN = 150;
 const BONOS = { Escapadas: 7, Temporadas: 10, 'Siempre a punto': 12 };
 const BCOMPO = { estandar: { Escapadas: [[1, 2]], Temporadas: [[1, 4]], 'Siempre a punto': [[1, 2], [0, 4]] }, intensiva: { Escapadas: [[2, 2]], Temporadas: [[2, 2], [1, 2]], 'Siempre a punto': [[2, 2], [0, 4]] } };
-const BSRV = ['Mantenimiento', 'Limpieza estándar', 'Limpieza intensiva'];
+const BSRV = ['Mantenimiento de interior', 'Limpieza estándar de interior', 'Limpieza intensiva de interior'];
 const BQ = { tipo: 'auto', v: 5, cv: 1, a: 0, base: 'estandar', bono: 'Temporadas' };
 const BCOMPO_C = { estandar: { Escapadas: [[1, 2]], Temporadas: [[1, 4]], 'Siempre a punto': [[1, 2], [0, 4]] }, intensiva: { Escapadas: [[3, 2]], Temporadas: [[3, 2], [1, 2]], 'Siempre a punto': [[3, 2], [0, 4]] } };
 function bonoCalcC(cv, base, bono) {
