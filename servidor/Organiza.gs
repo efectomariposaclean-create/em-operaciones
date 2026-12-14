@@ -16,6 +16,9 @@ Object.assign(SCHEMA, {
   Contenido:    ['id', 'fecha', 'hora', 'red', 'formato', 'titulo', 'texto', 'estado', 'enlace', 'actualizado']
 });
 
+/* Herramientas y Contenido también los escribe la revisión diaria (desde fuera de la app): se leen sin caché */
+Object.assign(NOCACHE, { Herramientas: 1, Contenido: 1 });
+
 const PLAN_DEF = { lv: ['09:15', '16:00'], fs: ['09:00', '14:00'], captacion: 90, prep: 45, margen: 10, base: 'San Martín de la Vega, Madrid', solMin: 20, viajeDef: 30 };
 const PLAN_TAG = '[EM-AUTO]';
 const AUTO_SYS = { id: 'auto', rol: 'admin', nombre: 'Aurora (automático)' };
@@ -317,6 +320,7 @@ const SOL_EMPRESA_RE = /^(Información · (Flota de empresa|Coche de empresa|Cam
 function autoHora_() {
   const h = Number(Utilities.formatDate(new Date(), APP.zona, 'H')), hoy = day_(), lab = plLab_(hoy);
   const paso = (n, f) => { try { f(); } catch (e) { console.error(n, e); } };
+  paso('gastos de fuera', () => bump_('Contabilidad'));   // los gastos que deja la revisión diaria se ven en menos de una hora
   if (h >= 5 && h <= 23) paso('calendario', () => calSync_(7));
   paso('urgentes', autoUrgentes_);
   paso('borradores de solicitudes', () => autoBorradoresSol_(3));
