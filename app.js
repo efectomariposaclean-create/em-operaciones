@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.30.1';
+const VERSION = '4.31.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6035,15 +6035,16 @@ VIEWS.captacion = function () {
       const e = x.embudo || {}, P = x.pendientes;
       const cap = P.filter(b => b.tipo !== 'Solicitud'), sol = P.filter(b => b.tipo === 'Solicitud');
       $('#cpx', el).innerHTML = '<div class="o30tiles">' + o30Tile(e.nuevas, 'empresas por contactar', '', 'en tu lista') + o30Tile(e.contactadas, 'contactadas', '', 'esperando respuesta') + o30Tile(e.presupuesto, 'con presupuesto', '', '') + o30Tile(e.ganadas, 'ganadas', 'ok', '') + '</div>' +
-        '<div class="card"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h2>🎯 Correos preparados</h2><p class="small muted">' + (x.ultimaBusqueda ? 'Última búsqueda: ' + esc(new Date(x.ultimaBusqueda.fecha).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + ' · ' + x.ultimaBusqueda.n + ' empresas nuevas' : 'Cada noche Aurora busca empresas nuevas y te deja aquí el correo listo.') + '</p></div><div class="row" style="gap:6px"><button class="btn sm ghost" id="cpgen">' + icon('spark', 's') + 'Preparar 5 más</button></div></div>' +
+        '<div class="card"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h2>🎯 Correos preparados</h2><p class="small muted">' + (x.ultimaBusqueda ? 'Última búsqueda: ' + esc(new Date(x.ultimaBusqueda.fecha).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + ' · ' + x.ultimaBusqueda.n + ' empresas nuevas' : 'Cada noche Aurora busca empresas nuevas y te deja aquí el correo listo.') + '</p>' + (x.objetivo ? '<p class="small" style="margin-top:4px">🌙 Esta noche: <b>' + x.objetivo.n + '</b> nuevas · tope ' + x.objetivo.tope + (x.objetivo.pendientes ? ' − ' + x.objetivo.pendientes + ' sin revisar' : '') + (x.objetivo.vencidos >= 5 ? ' − llamadas atrasadas' : '') + ' · <a href="#" id="cpcfg">ajustar</a></p>' : '') + '</div><div class="row" style="gap:6px"><button class="btn sm ghost" id="cpgen">' + icon('spark', 's') + 'Preparar 5 más</button></div></div>' +
         '<div class="seg pentabs" style="margin-top:10px"><button data-t="pend" class="' + (st.tab === 'pend' ? 'on' : '') + '">Para revisar (' + P.length + ')</button><button data-t="hechos" class="' + (st.tab === 'hechos' ? 'on' : '') + '">Enviados y descartados</button></div></div>' +
         (st.tab === 'pend' ? (sol.length ? '<h3 class="o30h3">💬 Respuestas a clientes (' + sol.length + ')</h3>' + sol.map(cpCard).join('') : '') + (cap.length ? '<h3 class="o30h3">✉️ Empresas (' + cap.length + ')</h3>' + cap.map(cpCard).join('') : '') + (!P.length ? '<div class="card empty">🎉 Todo revisado. Esta noche llegan más.</div>' : '')
-          : '<div class="card"><div class="list">' + (x.hechos.length ? x.hechos.map(b => '<div class="li"><div class="grow"><b>' + esc(b.nombre) + '</b><div class="small muted">' + esc(b.asunto) + '</div></div><span class="chip ' + (b.estado === 'Enviado' ? 'ok' : '') + '">' + esc(b.estado) + '</span></div>').join('') : '<p class="small muted">Aún nada.</p>') + '</div></div>');
+          : '<div class="card"><div class="list">' + (x.hechos.length ? x.hechos.map(b => '<div class="li"><div class="grow"><b>' + esc(b.nombre) + '</b><div class="small muted">' + esc(b.asunto) + '</div></div><span class="chip ' + (b.estado === 'Enviado' ? 'ok' : b.estado === 'Omitido' ? 'warn' : '') + '" title="' + esc(b.motivo || '') + '">' + esc(b.estado === 'Omitido' ? 'Ya contactada' : b.estado + (b.pdf ? ' + PDF' : '')) + '</span></div>').join('') : '<p class="small muted">Aún nada.</p>') + '</div></div>');
       $$('[data-t]', el).forEach(b => b.onclick = () => { st.tab = b.dataset.t; draw(); });
+      const cf = $('#cpcfg', el); if (cf) cf.onclick = e => { e.preventDefault(); sheet('Correos por noche', '<p class="small muted">Cada noche se preparan los del tope menos los que sigan sin revisar. Si se acumulan las llamadas de seguimiento, prepara menos.</p><div class="row" style="gap:8px"><div class="grow"><label class="f">Tope por noche</label><input class="in" type="number" id="k1" value="' + x.objetivo.tope + '"></div><div class="grow"><label class="f">Después, tope de</label><input class="in" type="number" id="k3" value="5"></div></div><label class="f">Hasta el día</label><input class="in" type="date" id="k2" value="2026-12-24"><div class="actions"><button class="btn" id="kok">Guardar</button></div>', (sh, close) => { $('#kok', sh).onclick = async () => { let r; if (await command(async () => { r = await api('capCfgSave', { cap: $('#k1', sh).value, hasta: $('#k2', sh).value, despues: $('#k3', sh).value }); }, 'Guardado')) { x.objetivo = r.objetivo; close(); draw(); } }; }); };
       $('#cpgen', el).onclick = async () => { let r; if (await command(async () => { r = await api('borGenerar', { n: 5 }, 280000); }, '')) { toast(r.nuevos + r.reintentos ? 'Preparados ' + (r.nuevos + r.reintentos) + ' correos' : 'No quedan empresas nuevas con correo: busca más en Comercial'); load(); } };
       $$('[data-send]', el).forEach(b => b.onclick = async () => {
         const id = b.dataset.send, card = b.closest('.cpc');
-        const d = { id: id, asunto: ($('[data-as]', card) || {}).value, texto: $('[data-tx]', card).value };
+        const d = { id: id, asunto: ($('[data-as]', card) || {}).value, texto: $('[data-tx]', card).value, pdf: !!($('[data-pdf]', card) || {}).checked };
         if (await command(() => api('borSend', d, 60000), 'Enviado ✓')) { x.pendientes = x.pendientes.filter(z => z.id !== id); S.o30bor = x; draw(); }
       });
       $$('[data-skip]', el).forEach(b => b.onclick = async () => { const id = b.dataset.skip; if (await command(() => api('borDescartar', { id: id }), 'Descartado')) { x.pendientes = x.pendientes.filter(z => z.id !== id); S.o30bor = x; draw(); } });
@@ -6054,9 +6055,15 @@ VIEWS.captacion = function () {
 };
 function cpCard(b) {
   const sol = b.tipo === 'Solicitud';
-  return '<div class="card cpc"><div class="row between" style="gap:8px;align-items:flex-start"><div class="grow"><b>' + esc(b.nombre) + '</b><div class="small muted">' + [b.ubicacion, b.email, b.telefono ? '📞 ' + b.telefono : '', b.motivo && !sol ? b.motivo : ''].filter(Boolean).map(esc).join(' · ') + '</div></div><span class="chip ' + (b.tipo === 'Reintento' ? 'warn' : sol ? 'info' : 'ok') + '">' + esc(b.tipo === 'Captación' ? 'Nueva' : b.tipo) + '</span></div>' +
+  const web = b.web ? '<a href="' + esc(/^https?:/.test(b.web) ? b.web : 'https://' + b.web) + '" target="_blank" rel="noopener">web ›</a>' : '';
+  return '<div class="card cpc"><div><div class="cpchips"><span class="chip ' + (b.tipo === 'Reintento' ? 'warn' : sol ? 'info' : 'ok') + '">' + esc(b.tipo === 'Captación' ? 'Nueva' : b.tipo) + '</span>' + (b.grupoNombre ? '<span class="chip cpg">' + esc(b.grupoNombre) + '</span>' : '') + '</div><b class="cpn">' + esc(b.nombre) + '</b>' +
+    (b.motivo && !sol ? '<div class="small" style="margin-top:2px">' + esc(b.motivo) + '</div>' : '') +
+    '<div class="small muted">' + [b.ubicacion, b.email, b.telefono ? '📞 ' + b.telefono : ''].filter(Boolean).map(esc).join(' · ') + (web ? ' · ' + web : '') + '</div></div>' +
+    (b.historial ? '<div class="cphist">🕘 <b>Historial:</b> ' + esc(b.historial) + '</div>' : '') +
     (sol ? '<p class="small" style="margin:8px 0 4px">' + esc(b.asunto) + ' · <a href="#/solicitud/' + esc(b.ref) + '">abrir solicitud ›</a></p>' : '<label class="f">Asunto</label><input class="in" data-as value="' + esc(b.asunto) + '">') +
     '<label class="f">' + (sol ? 'Mensaje (se envía por el chat de su solicitud)' : 'Correo') + '</label><textarea class="in cptx" data-tx rows="8">' + esc(b.texto) + '</textarea>' +
+    ((b.puntos || []).length ? '<div class="cppts"><small>Recuadro que verán en el correo</small>' + b.puntos.map(p => '<div>✓ ' + esc(p) + '</div>').join('') + (b.webUrl ? '<em>Botón «Ver cómo trabajamos» → ' + esc(b.webUrl.replace(/^https:\/\/www\./, '')) + '</em>' : '') + '</div>' : '') +
+    (b.pdfOk ? '<label class="cppdf"><input type="checkbox" data-pdf> <span>Adjuntar la presentación en PDF<small>' + esc(b.grupoNombre) + '</small></span></label>' : '') +
     '<div class="actions">' + (b.telefono ? '<a class="btn ghost" href="tel:' + esc(String(b.telefono).replace(/\s/g, '')) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<button class="btn ghost" data-skip="' + esc(b.id) + '">Descartar</button><button class="btn" data-send="' + esc(b.id) + '">' + icon('send', 's') + 'Enviar</button></div></div>';
 }
 

@@ -10,7 +10,7 @@
 /* ================================================================== */
 
 Object.assign(SCHEMA, {
-  Borradores:   ['id', 'tipo', 'ref', 'nombre', 'email', 'asunto', 'texto', 'estado', 'motivo', 'creado', 'resuelto', 'por'],
+  Borradores:   ['id', 'tipo', 'ref', 'nombre', 'email', 'asunto', 'texto', 'estado', 'motivo', 'creado', 'resuelto', 'por', 'grupo', 'web', 'historial', 'puntos', 'pdf'],
   Automatico:   ['id', 'fecha', 'tipo', 'texto', 'ref', 'urgente', 'visto', 'enlace'],
   Herramientas: ['id', 'nombre', 'categoria', 'uso', 'coste', 'periodo', 'proximoCobro', 'creditos', 'porUnidad', 'unidad', 'web', 'activa', 'notas', 'actualizado'],
   Contenido:    ['id', 'fecha', 'hora', 'red', 'formato', 'titulo', 'texto', 'estado', 'enlace', 'actualizado']
@@ -346,7 +346,11 @@ function autoHora_() {
   paso('borradores de solicitudes', () => autoBorradoresSol_(3));
   if (h >= 10 && h <= 19) paso('recordatorio de presupuestos', autoRecordatorios_);
   if (lab && h >= 10 && h <= 18) paso('reactivación', autoReactivar_);
-  if (h >= 2 && h <= 5 && props_().getProperty('CAPT_NOCHE') !== hoy) { props_().setProperty('CAPT_NOCHE', hoy); paso('captación nocturna', captacionNoche_); }
+  // Captación nocturna en dos pasos (cada uno en su hora, para no pasar del tiempo máximo): 1) buscar empresas, 2) estudiar su web y preparar los correos
+  if (h >= 2 && h <= 7) {
+    if (props_().getProperty('CAPT_NOCHE') !== hoy) { props_().setProperty('CAPT_NOCHE', hoy); paso('captación: búsqueda', captacionBuscar_); }
+    else if (props_().getProperty('CAPT_BOR') !== hoy) { props_().setProperty('CAPT_BOR', hoy); paso('captación: correos', captacionCorreos_); }
+  }
   if (h >= 7 && props_().getProperty('HER_DIA') !== hoy) { props_().setProperty('HER_DIA', hoy); paso('herramientas', autoHerramientas_); }
   const fin = hm2m_((lab ? plCfg_().lv : plCfg_().fs)[1]);
   if (h * 60 >= fin && plDow_(hoy) !== 0 && props_().getProperty('PLAN_CIERRE') !== hoy) { props_().setProperty('PLAN_CIERRE', hoy); paso('cierre del día', () => cierreDia_(hoy)); }
@@ -415,35 +419,6 @@ function autoBorradoresSol_(max) {
   });
   return L.length;
 }
-/** Captación nocturna: busca empresas nuevas y te deja los correos preparados para aprobar. */
-function captacionNoche_() {
-  if (!props_().getProperty('CLAUDE_KEY')) { autoLog_('Captación', 'Captación nocturna sin hacer: falta la clave de Claude.', 'capt:' + day_(), false, '#/ia'); return; }
-  let nuevos = 0; try { nuevos = buscarEmpresas_({ n: 10 }, AUTO_SYS).n; } catch (e) { console.error(e); }
-  const n = borradoresCaptacion_(10);
-  autoLog_('Captación', 'Esta noche: ' + nuevos + ' empresas nuevas encontradas y ' + n.nuevos + ' correos preparados' + (n.reintentos ? ' (+' + n.reintentos + ' para reintentar)' : '') + '.', 'capt:' + day_(), false, '#/captacion');
-}
-/** Borradores para empresas: primero las que nunca hemos intentado; después, reintentos de más de 6 meses sin respuesta (máx. 2). */
-function borradoresCaptacion_(max) {
-  const B = read_('Borradores'), ya = {}, reciente = {};
-  B.forEach(b => { if (b.tipo === 'Solicitud') return; ya[b.ref] = 1; if (Date.now() - Date.parse(b.creado) < 180 * 864e5) reciente[b.ref] = 1; });
-  const C = read_('Contactos').filter(c => !c.cliente && /empresa/i.test(c.tipo || 'Empresa') && mailOk_(String(c.email || '').split(/[\s,;]+/)[0]));
-  const nuevos = C.filter(c => c.fase === 'Nuevo' && !ya[c.id]).sort((a, b) => (a.prioridad === 'A' ? 0 : 1) - (b.prioridad === 'A' ? 0 : 1) || String(b.creado).localeCompare(String(a.creado))).slice(0, max);
-  const hueco = Math.max(0, Math.min(2, max - nuevos.length));
-  const viejos = hueco ? C.filter(c => ['Contactado', 'Presupuesto enviado', 'Dormido'].indexOf(c.fase) >= 0 && !reciente[c.id] && Date.now() - Date.parse(c.actualizado || c.creado) > 180 * 864e5).slice(0, hueco) : [];
-  const lote = nuevos.map(c => ({ c: c, tipo: 'Captación' })).concat(viejos.map(c => ({ c: c, tipo: 'Reintento' })));
-  if (!lote.length) return { nuevos: 0, reintentos: 0 };
-  const ctx = lote.map((x, i) => ({ i: i, tipo: x.tipo, empresa: x.c.nombre, municipio: x.c.ubicacion, vehiculos: x.c.vehiculo, notas: ((x.c.notas || []).slice(-2).map(n => clean_(n.texto, 400)).join(' | ')) }));
-  const sys = 'Eres Enrique, dueño de Efecto Mariposa Clean & Care: limpieza profesional de vehículos (autocaravanas, campers, caravanas, coches, furgonetas y camiones) en la Comunidad de Madrid, en la sede del cliente o a domicilio, con checklist por vehículo, fotos y albarán digital. ' +
-    'Escribe un correo de presentación para cada empresa, en español de España, breve (6-9 frases), cercano y profesional, sin precios. Enfoque: «para 2027 incorporamos solo unas pocas empresas para mantener la calidad»; ofrece primero limpieza (puntual, mantenimiento trimestral/anual de la flota o solo cabinas según el tipo de empresa) y propone una llamada corta o una limpieza de prueba. ' +
-    'Para tipo «Reintento» (ya les escribimos hace meses sin respuesta), usa un ángulo distinto y más corto, sin reprochar. Termina con «Un saludo,\\nEnrique · Efecto Mariposa Clean & Care · 614 065 526» y una línea final: «Si no os interesa recibir más información, respondedme y no volveré a escribiros.» ' +
-    'Devuelve SOLO JSON {"correos":[{"i":0,"asunto":"...","texto":"..."}]}.';
-  let r = null; try { r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(ctx) }] }], generationConfig: { responseMimeType: 'application/json' } }); } catch (e) { console.error(e); }
-  const j = r && r.text ? iaJson_(r.text) : null, L = j && Array.isArray(j.correos) ? j.correos : [];
-  const filas = [];
-  L.forEach(m => { const x = lote[Number(m.i)]; if (!x || !m.texto) return; filas.push({ id: 'b' + uid_().slice(0, 8), tipo: x.tipo, ref: x.c.id, nombre: x.c.nombre, email: String(x.c.email).split(/[\s,;]+/)[0], asunto: clean_(m.asunto, 160) || 'Limpieza de vuestros vehículos en 2027', texto: clean_(m.texto, 4000), estado: 'Pendiente', motivo: x.tipo === 'Reintento' ? 'Sin respuesta desde ' + String(x.c.actualizado || x.c.creado).slice(0, 10) : (x.c.ubicacion || ''), creado: iso_(), resuelto: '', por: '' }); });
-  if (filas.length) insertMany_('Borradores', filas);
-  return { nuevos: filas.filter(f => f.tipo === 'Captación').length, reintentos: filas.filter(f => f.tipo === 'Reintento').length };
-}
 /** Al terminar la jornada, lo que no se ha hecho pasa al siguiente día laborable. */
 function cierreDia_(hoy) {
   const sig = plNextLab_(hoy);
@@ -477,7 +452,8 @@ function borList_(d, u) {
   const C = read_('Contactos');
   const pend = L.filter(b => b.estado === 'Pendiente').map(b => { const c = b.tipo !== 'Solicitud' ? C.find(x => x.id === b.ref) : null; return Object.assign({}, b, c ? { telefono: c.telefono, ubicacion: c.ubicacion, fase: c.fase, prioridad: c.prioridad } : {}); });
   const ult = props_().getProperty('BUSQ_ULT');
-  return { pendientes: pend, hechos: L.filter(b => b.estado !== 'Pendiente').slice(0, 40), ultimaBusqueda: ult ? JSON.parse(ult) : null,
+  pend.forEach(b => { b.puntos = String(b.puntos || '').split('|').filter(Boolean); const g = CAPT_GRUPOS[b.grupo]; b.grupoNombre = g ? g.nombre : ''; b.pdfOk = !!(g && capPdfs_()[b.grupo]); b.webUrl = g ? CAPT_WEB + g.web : ''; });
+  return { pendientes: pend, hechos: L.filter(b => b.estado === 'Enviado' || b.estado === 'Descartado' || b.estado === 'Omitido').slice(0, 40), ultimaBusqueda: ult ? JSON.parse(ult) : null, objetivo: capObjetivo_(),
     embudo: { nuevas: C.filter(c => !c.cliente && c.fase === 'Nuevo').length, contactadas: C.filter(c => !c.cliente && c.fase === 'Contactado').length, presupuesto: C.filter(c => !c.cliente && c.fase === 'Presupuesto enviado').length, ganadas: C.filter(c => c.fase === 'Ganado').length } };
 }
 function borSend_(d, u) {
@@ -490,17 +466,20 @@ function borSend_(d, u) {
     solMsg_({ id: b0.ref, texto: texto.slice(0, 1000) }, u);
   } else {
     const email = clean_(d.email || b0.email, 120).toLowerCase(); if (!mailOk_(email)) fail_('Correo de destino no válido.');
-    pmail_(email, asunto, asunto, texto.split(/\n{2,}/).map(p => esc_(p).replace(/\n/g, '<br>')), '', '', 'Efecto Mariposa');
+    const gr = CAPT_GRUPOS[b0.grupo], pdfId = d.pdf && gr ? (capPdfs_()[b0.grupo] || '') : '';
+    let att = null; if (pdfId) { try { att = DriveApp.getFileById(pdfId).getBlob(); } catch (e) { fail_('No encuentro la presentación en PDF de este grupo en Drive.'); } }
+    pmail_(email, asunto, asunto, capCuerpo_(texto, b0), gr ? 'Ver cómo trabajamos' : '', gr ? CAPT_WEB + gr.web : '', 'Efecto Mariposa', att);
+    d._pdf = !!att;
     locked_(() => {
       const c = read_('Contactos').find(x => x.id === b0.ref); if (!c) return;
       if (c.fase === 'Nuevo' || c.fase === 'Dormido') c.fase = 'Contactado';
-      c.notas = (c.notas || []).concat([note_(u, 'Correo ' + (b0.tipo === 'Reintento' ? 'de reintento' : 'de presentación') + ' enviado desde la app: «' + asunto + '».', 'Email')]);
+      c.notas = (c.notas || []).concat([note_(u, 'Correo ' + (b0.tipo === 'Reintento' ? 'de reintento' : 'de presentación') + ' enviado desde la app: «' + asunto + '»' + (d._pdf ? ' (con la presentación en PDF)' : '') + '.', 'Email')]);
       c.proxAccion = 'Llamar si no responde al correo'; c.proxFecha = shift_(day_(), 7); c.revisar = false; c.actualizado = iso_();
       try { c.evento = calFollow_(c.evento, c.proxFecha, c.proxAccion, c.nombre, c.telefono); } catch (e) {}
       update_('Contactos', c);
     });
   }
-  return locked_(() => { const b = read_('Borradores').find(x => x.id === d.id); b.estado = 'Enviado'; b.texto = texto; b.asunto = asunto; b.resuelto = iso_(); b.por = u.nombre; update_('Borradores', b); return b; });
+  return locked_(() => { const b = read_('Borradores').find(x => x.id === d.id); b.estado = 'Enviado'; b.texto = texto; b.asunto = asunto; b.resuelto = iso_(); b.por = u.nombre; if (d._pdf) b.pdf = 'Sí'; update_('Borradores', b); return b; });
 }
 function borDescartar_(d, u) {
   orgSolo_(u);
@@ -687,4 +666,139 @@ Object.assign(PORTAL_ACTIONS, {
   objPanel: objPanel_, objMetasSave: objMetasSave_, contenido: contenido_
 });
 
-var EM_FIN = '4.30.1';
+/* ---------- v4.31 · Captación a medida: grupos, web de cada empresa, Gmail y cantidad automática ---------- */
+const CAPT_WEB = 'https://www.efectomariposaclean.es/';
+const CAPT_GRUPOS = {
+  alquiler: { nombre: 'Alquiler de autocaravanas y campers', web: 'limpieza-alquiler-autocaravanas.html', enfoque: 'limpieza entre alquileres, refuerzo en Semana Santa y verano sin contratar personal, ozono contra olores, preparación para venta; propuesta: limpieza de prueba en su base y después mantenimiento de la flota' },
+  taller: { nombre: 'Talleres y concesionarios de caravaning', web: 'colaboradores.html', enfoque: 'COLABORACIÓN: que entreguen cada vehículo reparado, tras la ITV o el invernaje, además limpio; ellos lo ofrecen, nosotros lo hacemos y les damos comisión por cada servicio; sin ocupar su taller; propuesta: visita corta de 15 minutos' },
+  ocasion: { nombre: 'Concesionarios y vehículos de ocasión', web: 'limpieza-concesionarios.html', enfoque: 'preparación de vehículos para fotos, exposición y entrega (interior a fondo, tapicerías, plásticos, ozono), mantenimiento del stock en campa y coches de cortesía; se venden antes; propuesta: preparar un vehículo de prueba de su stock' },
+  camping: { nombre: 'Campings y parkings de autocaravanas', web: 'colaboradores.html', enfoque: 'COLABORACIÓN: servicio de limpieza para sus clientes en sus instalaciones, con agua y generador propios, sin coste ni gestión para el camping y con comisión por servicio; cartel y QR para sus clientes; propuesta: visita para enseñarles cómo funcionaría' },
+  flota: { nombre: 'Flotas, transportes y mudanzas', web: 'flotas.html', enfoque: 'limpieza de cabinas de camión, tractora y furgoneta (caja de carga opcional) en su nave sin parar la flota, desinfección con ozono para vehículos compartidos, plan mensual o trimestral, control por matrícula; propuesta: prueba con varias cabinas' },
+  servicio: { nombre: 'VTC, taxi, autoescuelas, renting y vehículos de servicio', web: 'limpieza-vtc-taxi.html', enfoque: 'limpieza interior y desinfección con ozono periódica de vehículos de uso intensivo, en su base, plan mensual o trimestral; mejores valoraciones e higiene demostrable; propuesta: limpieza de prueba de un vehículo' }
+};
+const MAIL_GEN = /^(gmail|hotmail|outlook|yahoo|icloud|live|msn|me|aol|protonmail|telefonica|movistar)\./i;
+function capPdfs_() { return Object.assign({}, typeof capPdfsSeed_ === 'function' ? capPdfsSeed_() : {}, jprop_('CAPT_PDFS', {})); }
+function capCfg_() { return Object.assign({ cap: 10, hasta: '2026-12-24', despues: 5 }, jprop_('CAPT_CFG', {})); }
+/** Cuántos correos preparar esta noche: el tope menos lo que sigue sin revisar y menos si se acumulan las llamadas de seguimiento. */
+function capObjetivo_() {
+  const cfg = capCfg_(), hoy = day_(), tope = hoy <= cfg.hasta ? cfg.cap : cfg.despues;
+  let pend = 0; try { pend = read_('Borradores').filter(b => b.estado === 'Pendiente' && b.tipo !== 'Solicitud').length; } catch (e) {}
+  const venc = read_('Contactos').filter(c => !c.cliente && ['Contactado', 'Presupuesto enviado'].indexOf(c.fase) >= 0 && c.proxFecha && c.proxFecha < hoy).length;
+  return { n: Math.max(0, tope - pend - Math.floor(venc / 5)), tope: tope, pendientes: pend, vencidos: venc };
+}
+function capDominios_(c) {
+  const out = [];
+  String(c.email || '').split(/[\s,;]+/).filter(x => /@/.test(x)).forEach(m => { const d = m.split('@')[1].toLowerCase(); if (MAIL_GEN.test(d)) out.push(m.toLowerCase()); else out.push(d); });
+  const w = capWebDe_(c); if (w) { const d = w.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].toLowerCase(); if (d && out.indexOf(d) < 0 && !/facebook|instagram|google|wix|linktr/.test(d)) out.push(d); }
+  return out.filter(Boolean).slice(0, 3);
+}
+function capWebDe_(c) { const t = (c.notas || []).map(n => n.texto || '').join(' '); const m = t.match(/Web:\s*(\S+)/i) || t.match(/(https?:\/\/[^\s)]+)/i); return m ? m[1].replace(/[.,;]+$/, '') : ''; }
+/** ¿Hubo alguna vez correos con esta empresa? (enviados, recibidos o archivados) */
+function capGmail_(c) {
+  const dom = capDominios_(c); if (!dom.length) return { n: 0 };
+  try {
+    const q = '{' + dom.map(d => 'from:' + d + ' to:' + d).join(' ') + '} in:anywhere';
+    const th = GmailApp.search(q, 0, 5);
+    if (!th.length) return { n: 0 };
+    const fechas = th.map(t => t.getLastMessageDate()).sort((a, b) => b - a);
+    return { n: th.length, ultima: fechas[0].toISOString(), asuntos: th.slice(0, 3).map(t => clean_(t.getFirstMessageSubject(), 90)) };
+  } catch (e) { console.error('Gmail', e); return { n: 0, error: true }; }
+}
+function capWebTexto_(url) {
+  if (!url) return '';
+  try {
+    const r = UrlFetchApp.fetch(/^https?:/.test(url) ? url : 'https://' + url, { muteHttpExceptions: true, followRedirects: true, validateHttpsCertificates: false });
+    if (r.getResponseCode() >= 400) return '';
+    return String(r.getContentText()).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500);
+  } catch (e) { return ''; }
+}
+function capHistorial_(c, g) {
+  const notas = (c.notas || []).slice(-4).map(n => String(n.fecha || n.at || '').slice(0, 10) + ': ' + clean_(n.texto, 160)).join(' · ');
+  return [g && g.n ? g.n + ' correo(s) en Gmail, el último el ' + String(g.ultima).slice(0, 10) + (g.asuntos && g.asuntos.length ? ' («' + g.asuntos[0] + '»)' : '') : '', 'Fase: ' + (c.fase || '—'), notas].filter(Boolean).join(' · ');
+}
+/** Correos a medida: primero empresas nunca contactadas (comprobado en el CRM y en Gmail); reintentos solo tras 6 meses sin respuesta. */
+function borradoresCaptacion_(max) {
+  max = Math.max(0, Number(max) || 0); if (!max) return { nuevos: 0, reintentos: 0, omitidos: 0 };
+  const t0 = Date.now(), B = read_('Borradores'), ya = {}, reciente = {};
+  B.forEach(b => { if (b.tipo === 'Solicitud') return; ya[b.ref] = 1; if (Date.now() - Date.parse(b.creado) < 180 * 864e5) reciente[b.ref] = 1; });
+  const C = read_('Contactos').filter(c => !c.cliente && /empresa/i.test(c.tipo || 'Empresa') && mailOk_(String(c.email || '').split(/[\s,;]+/)[0]));
+  const cand = C.filter(c => c.fase === 'Nuevo' && !ya[c.id]).sort((a, b) => (a.prioridad === 'A' ? 0 : 1) - (b.prioridad === 'A' ? 0 : 1) || String(b.creado).localeCompare(String(a.creado)));
+  const lote = [], omitidos = [], viejosGmail = [];
+  for (let i = 0; i < cand.length && lote.length < max && i < max * 3 && Date.now() - t0 < 120000; i++) {
+    const c = cand[i], g = capGmail_(c);
+    if (g.n) {
+      if (Date.now() - Date.parse(g.ultima) > 180 * 864e5) viejosGmail.push({ c: c, g: g });
+      else omitidos.push({ c: c, g: g });
+      continue;
+    }
+    lote.push({ c: c, tipo: 'Captación', g: null });
+  }
+  let hueco = Math.max(0, Math.min(2, max - lote.length));
+  viejosGmail.slice(0, hueco).forEach(x => lote.push({ c: x.c, tipo: 'Reintento', g: x.g }));
+  hueco = Math.max(0, Math.min(2, max - lote.length));
+  if (hueco) C.filter(c => ['Contactado', 'Presupuesto enviado', 'Dormido'].indexOf(c.fase) >= 0 && !reciente[c.id] && Date.now() - Date.parse(c.actualizado || c.creado) > 180 * 864e5 && !lote.some(x => x.c.id === c.id)).slice(0, hueco)
+    .forEach(c => lote.push({ c: c, tipo: 'Reintento', g: capGmail_(c) }));
+  // Las que ya tienen correos recientes en Gmail no se tratan como nuevas: quedan apuntadas para no volver a mirarlas
+  if (omitidos.length) {
+    insertMany_('Borradores', omitidos.map(x => ({ id: 'b' + uid_().slice(0, 8), tipo: 'Captación', ref: x.c.id, nombre: x.c.nombre, email: String(x.c.email).split(/[\s,;]+/)[0], asunto: '', texto: '', estado: 'Omitido', motivo: 'Ya hay correos con esta empresa (último: ' + String(x.g.ultima).slice(0, 10) + ')', creado: iso_(), resuelto: iso_(), por: 'Aurora', grupo: '', web: '', historial: capHistorial_(x.c, x.g), puntos: '', pdf: '' })));
+    locked_(() => omitidos.forEach(x => { const c = read_('Contactos').find(y => y.id === x.c.id); if (!c) return; c.notas = (c.notas || []).concat([note_(AUTO_SYS, '📬 Aurora ha visto en Gmail correos con esta empresa (último el ' + String(x.g.ultima).slice(0, 10) + '). No se le prepara correo nuevo: revisa la conversación.', 'Nota')]); c.revisar = true; c.actualizado = iso_(); update_('Contactos', c); }));
+  }
+  if (!lote.length) return { nuevos: 0, reintentos: 0, omitidos: omitidos.length };
+  const ctx = lote.map((x, i) => ({ i: i, tipo: x.tipo, empresa: x.c.nombre, municipio: x.c.ubicacion, vehiculos: x.c.vehiculo, notas: (x.c.notas || []).slice(-3).map(n => clean_(n.texto, 400)).join(' | '), web: Date.now() - t0 < 200000 ? capWebTexto_(capWebDe_(x.c)) : '', historial: x.tipo === 'Reintento' ? capHistorial_(x.c, x.g) : '' }));
+  const grupos = Object.keys(CAPT_GRUPOS).map(k => k + ' = ' + CAPT_GRUPOS[k].nombre + ' → ' + CAPT_GRUPOS[k].enfoque).join('\n');
+  const sys = 'Eres Enrique, dueño de Efecto Mariposa Clean & Care: limpieza profesional de vehículos (autocaravanas, campers, caravanas, coches, furgonetas, camiones) en la Comunidad de Madrid, en la sede del cliente o en nuestra base de San Martín de la Vega, con equipo propio (agua y generador), checklist por vehículo, fotos y albarán digital. ' +
+    'Para cada empresa: 1) lee lo que hacen (notas y texto de su web) y elige UN grupo de esta lista:\n' + grupos + '\n2) Escribe un correo personalizado de verdad, en español de España, de usted/vosotros según el tono de la empresa (si dudas, «vosotros» cercano), 5-8 frases, sin precios y sin adjuntos ni enlaces dentro del texto. Menciona algo concreto de su negocio que demuestre que lo conoces. Usa el enfoque de su grupo y el siguiente paso propuesto. ' +
+    'Termina ofreciendo: «Si os resulta útil, os envío nuestra presentación en PDF.» y después «Un saludo,\\nEnrique · Efecto Mariposa Clean & Care · 614 065 526». Última línea: «Si no os interesa recibir más información, respondedme y no volveré a escribiros.» ' +
+    'Para tipo «Reintento» lee el historial: no repitas lo de la otra vez, no reproches, cuenta brevemente una novedad del año (área de clientes y empresas, albarán con fotos, bonos de mantenimiento, programa de colaboradores) y sé más corto. ' +
+    '3) «puntos»: 3 frases muy cortas (máx. 9 palabras) con lo que gana esa empresa, para un recuadro visual. 4) «resumen»: a qué se dedican, en una línea. ' +
+    'Devuelve SOLO JSON {"correos":[{"i":0,"grupo":"alquiler","asunto":"...","texto":"...","puntos":["...","...","..."],"resumen":"..."}]}.';
+  let r = null; try { r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(ctx) }] }], generationConfig: { responseMimeType: 'application/json' } }); } catch (e) { console.error(e); }
+  const j = r && r.text ? iaJson_(r.text) : null, L = j && Array.isArray(j.correos) ? j.correos : [];
+  const filas = [];
+  L.forEach(m => {
+    const x = lote[Number(m.i)]; if (!x || !m.texto) return;
+    const grupo = CAPT_GRUPOS[m.grupo] ? m.grupo : 'flota';
+    filas.push({ id: 'b' + uid_().slice(0, 8), tipo: x.tipo, ref: x.c.id, nombre: x.c.nombre, email: String(x.c.email).split(/[\s,;]+/)[0], asunto: clean_(m.asunto, 160) || 'Limpieza de vuestros vehículos en 2027', texto: clean_(m.texto, 4000), estado: 'Pendiente', motivo: clean_(m.resumen, 200) || x.c.ubicacion || '', creado: iso_(), resuelto: '', por: '', grupo: grupo, web: capWebDe_(x.c), historial: x.tipo === 'Reintento' ? capHistorial_(x.c, x.g) : '', puntos: (Array.isArray(m.puntos) ? m.puntos : []).slice(0, 3).map(p => clean_(p, 80).replace(/\|/g, '/')).join('|'), pdf: '' });
+  });
+  if (filas.length) insertMany_('Borradores', filas);
+  return { nuevos: filas.filter(f => f.tipo === 'Captación').length, reintentos: filas.filter(f => f.tipo === 'Reintento').length, omitidos: omitidos.length };
+}
+/** Cuerpo del correo: el texto, un recuadro visual con lo que ganan y, abajo, el botón a la página de su sector en tu web. */
+function capCuerpo_(texto, b) {
+  const parr = String(texto).split(/\n{2,}/).map(p => esc_(p).replace(/\n/g, '<br>'));
+  const pts = String(b.puntos || '').split('|').filter(Boolean);
+  if (!pts.length) return parr;
+  const caja = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 4px;background:#f4efe4;border-left:4px solid #1d5b36;border-radius:8px"><tr><td style="padding:12px 14px">' +
+    '<div style="font-size:13px;font-weight:700;color:#1d5b36;margin-bottom:6px">Lo que ganáis con nosotros</div>' +
+    pts.map(p => '<div style="font-size:14px;color:#24323c;margin:4px 0"><span style="color:#ac812e;font-weight:700">✓</span>&nbsp; ' + esc_(p) + '</div>').join('') + '</td></tr></table>';
+  // el recuadro va antes de la despedida
+  const k = parr.findIndex(p => /^Si os resulta útil|^Un saludo/i.test(p.replace(/<[^>]+>/g, '')));
+  if (k > 0) parr.splice(k, 0, caja); else parr.push(caja);
+  return parr;
+}
+function captacionBuscar_() {
+  if (!props_().getProperty('CLAUDE_KEY')) { autoLog_('Captación', 'Captación nocturna sin hacer: falta la clave de Claude.', 'capt:' + day_(), false, '#/ia'); return; }
+  const o = capObjetivo_(); props_().setProperty('CAPT_OBJ', JSON.stringify(o));
+  if (!o.n) return;
+  try { const r = buscarEmpresas_({ n: Math.max(5, o.n + 2) }, AUTO_SYS); props_().setProperty('CAPT_ENC', String(r.n || 0)); } catch (e) { console.error(e); }
+}
+function captacionCorreos_() {
+  if (!props_().getProperty('CLAUDE_KEY')) return;
+  const o = jprop_('CAPT_OBJ', null) || capObjetivo_();
+  const r = borradoresCaptacion_(o.n);
+  const enc = Number(props_().getProperty('CAPT_ENC') || 0); props_().deleteProperty('CAPT_ENC');
+  autoLog_('Captación', o.n ? 'Esta noche: ' + (r.nuevos + r.reintentos) + ' correos preparados' + (r.reintentos ? ' (' + r.reintentos + ' reintento' + (r.reintentos > 1 ? 's' : '') + ')' : '') + ', ' + enc + ' empresas nuevas encontradas' + (r.omitidos ? ' y ' + r.omitidos + ' descartadas por tener ya correos contigo' : '') + '. Tope ' + o.tope + (o.pendientes ? ', ' + o.pendientes + ' sin revisar' : '') + '.'
+    : 'Esta noche no se han preparado correos: tienes ' + o.pendientes + ' sin revisar' + (o.vencidos ? ' y ' + o.vencidos + ' seguimientos atrasados' : '') + '.', 'capt:' + day_(), false, '#/captacion');
+}
+function captacionNoche_() { captacionBuscar_(); captacionCorreos_(); }
+function capCfgSave_(d, u) {
+  orgSolo_(u);
+  const c = capCfg_(); ['cap', 'despues'].forEach(k => { if (d[k] !== undefined) c[k] = Math.max(0, Math.min(20, Math.round(Number(d[k]) || 0))); });
+  if (d.hasta !== undefined) c.hasta = dayOk_(d.hasta) || c.hasta;
+  props_().setProperty('CAPT_CFG', JSON.stringify(c));
+  return { cfg: c, objetivo: capObjetivo_() };
+}
+
+Object.assign(PORTAL_ACTIONS, { capCfgSave: capCfgSave_ });
+
+var EM_FIN = '4.31.0';
