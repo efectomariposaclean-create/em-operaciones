@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.31.0';
+const VERSION = '4.32.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6035,12 +6035,12 @@ VIEWS.captacion = function () {
       const e = x.embudo || {}, P = x.pendientes;
       const cap = P.filter(b => b.tipo !== 'Solicitud'), sol = P.filter(b => b.tipo === 'Solicitud');
       $('#cpx', el).innerHTML = '<div class="o30tiles">' + o30Tile(e.nuevas, 'empresas por contactar', '', 'en tu lista') + o30Tile(e.contactadas, 'contactadas', '', 'esperando respuesta') + o30Tile(e.presupuesto, 'con presupuesto', '', '') + o30Tile(e.ganadas, 'ganadas', 'ok', '') + '</div>' +
-        '<div class="card"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h2>🎯 Correos preparados</h2><p class="small muted">' + (x.ultimaBusqueda ? 'Última búsqueda: ' + esc(new Date(x.ultimaBusqueda.fecha).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + ' · ' + x.ultimaBusqueda.n + ' empresas nuevas' : 'Cada noche Aurora busca empresas nuevas y te deja aquí el correo listo.') + '</p>' + (x.objetivo ? '<p class="small" style="margin-top:4px">🌙 Esta noche: <b>' + x.objetivo.n + '</b> nuevas · tope ' + x.objetivo.tope + (x.objetivo.pendientes ? ' − ' + x.objetivo.pendientes + ' sin revisar' : '') + (x.objetivo.vencidos >= 5 ? ' − llamadas atrasadas' : '') + ' · <a href="#" id="cpcfg">ajustar</a></p>' : '') + '</div><div class="row" style="gap:6px"><button class="btn sm ghost" id="cpgen">' + icon('spark', 's') + 'Preparar 5 más</button></div></div>' +
-        '<div class="seg pentabs" style="margin-top:10px"><button data-t="pend" class="' + (st.tab === 'pend' ? 'on' : '') + '">Para revisar (' + P.length + ')</button><button data-t="hechos" class="' + (st.tab === 'hechos' ? 'on' : '') + '">Enviados y descartados</button></div></div>' +
-        (st.tab === 'pend' ? (sol.length ? '<h3 class="o30h3">💬 Respuestas a clientes (' + sol.length + ')</h3>' + sol.map(cpCard).join('') : '') + (cap.length ? '<h3 class="o30h3">✉️ Empresas (' + cap.length + ')</h3>' + cap.map(cpCard).join('') : '') + (!P.length ? '<div class="card empty">🎉 Todo revisado. Esta noche llegan más.</div>' : '')
+        '<div class="card"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h2>🎯 Preparado para ti</h2><p class="small muted">' + (x.ultimaBusqueda ? 'Última búsqueda: ' + esc(new Date(x.ultimaBusqueda.fecha).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + ' · ' + x.ultimaBusqueda.n + ' empresas nuevas' : 'Cada noche Aurora busca empresas nuevas y te deja aquí el correo listo.') + '</p>' + (x.objetivo ? '<p class="small" style="margin-top:4px">🌙 Esta noche: <b>' + x.objetivo.n + '</b> correos' + (x.objetivo.nl != null ? ' y <b>' + x.objetivo.nl + '</b> llamadas' : '') + ' nuevas' + (x.objetivo.pendientes || x.objetivo.pendientesLl ? ' (tienes ' + [x.objetivo.pendientes ? x.objetivo.pendientes + ' correos' : '', x.objetivo.pendientesLl ? x.objetivo.pendientesLl + ' llamadas' : ''].filter(Boolean).join(' y ') + ' sin hacer)' : '') + ' · <a href="#" id="cpcfg">ajustar</a></p>' : '') + '</div><div class="row" style="gap:6px"><button class="btn sm ghost" id="cpgen">' + icon('spark', 's') + 'Preparar 5 más</button></div></div>' +
+        '<div class="seg pentabs" style="margin-top:10px"><button data-t="pend" class="' + (st.tab === 'pend' ? 'on' : '') + '">✉️ Correos (' + P.length + ')</button>' + (x.llamadas ? '<button data-t="llam" class="' + (st.tab === 'llam' ? 'on' : '') + '">📞 Llamadas (' + (x.llamadas.length + (x.programadas || []).length) + ')</button>' : '') + '<button data-t="hechos" class="' + (st.tab === 'hechos' ? 'on' : '') + '">Hechos</button></div></div>' +
+        (st.tab === 'llam' ? llHtml(x) : st.tab === 'pend' ? (sol.length ? '<h3 class="o30h3">💬 Respuestas a clientes (' + sol.length + ')</h3>' + sol.map(cpCard).join('') : '') + (cap.length ? '<h3 class="o30h3">✉️ Empresas (' + cap.length + ')</h3>' + cap.map(cpCard).join('') : '') + (!P.length ? '<div class="card empty">🎉 Todo revisado. Esta noche llegan más.</div>' : '')
           : '<div class="card"><div class="list">' + (x.hechos.length ? x.hechos.map(b => '<div class="li"><div class="grow"><b>' + esc(b.nombre) + '</b><div class="small muted">' + esc(b.asunto) + '</div></div><span class="chip ' + (b.estado === 'Enviado' ? 'ok' : b.estado === 'Omitido' ? 'warn' : '') + '" title="' + esc(b.motivo || '') + '">' + esc(b.estado === 'Omitido' ? 'Ya contactada' : b.estado + (b.pdf ? ' + PDF' : '')) + '</span></div>').join('') : '<p class="small muted">Aún nada.</p>') + '</div></div>');
       $$('[data-t]', el).forEach(b => b.onclick = () => { st.tab = b.dataset.t; draw(); });
-      const cf = $('#cpcfg', el); if (cf) cf.onclick = e => { e.preventDefault(); sheet('Correos por noche', '<p class="small muted">Cada noche se preparan los del tope menos los que sigan sin revisar. Si se acumulan las llamadas de seguimiento, prepara menos.</p><div class="row" style="gap:8px"><div class="grow"><label class="f">Tope por noche</label><input class="in" type="number" id="k1" value="' + x.objetivo.tope + '"></div><div class="grow"><label class="f">Después, tope de</label><input class="in" type="number" id="k3" value="5"></div></div><label class="f">Hasta el día</label><input class="in" type="date" id="k2" value="2026-12-24"><div class="actions"><button class="btn" id="kok">Guardar</button></div>', (sh, close) => { $('#kok', sh).onclick = async () => { let r; if (await command(async () => { r = await api('capCfgSave', { cap: $('#k1', sh).value, hasta: $('#k2', sh).value, despues: $('#k3', sh).value }); }, 'Guardado')) { x.objetivo = r.objetivo; close(); draw(); } }; }); };
+      const cf = $('#cpcfg', el); if (cf) cf.onclick = e => { e.preventDefault(); if (x.objetivo && x.objetivo.llamadas != null) return llCfg(x, draw); sheet('Correos por noche', '<p class="small muted">Cada noche se preparan los del tope menos los que sigan sin revisar. Si se acumulan las llamadas de seguimiento, prepara menos.</p><div class="row" style="gap:8px"><div class="grow"><label class="f">Tope por noche</label><input class="in" type="number" id="k1" value="' + x.objetivo.tope + '"></div><div class="grow"><label class="f">Después, tope de</label><input class="in" type="number" id="k3" value="5"></div></div><label class="f">Hasta el día</label><input class="in" type="date" id="k2" value="2026-12-24"><div class="actions"><button class="btn" id="kok">Guardar</button></div>', (sh, close) => { $('#kok', sh).onclick = async () => { let r; if (await command(async () => { r = await api('capCfgSave', { cap: $('#k1', sh).value, hasta: $('#k2', sh).value, despues: $('#k3', sh).value }); }, 'Guardado')) { x.objetivo = r.objetivo; close(); draw(); } }; }); };
       $('#cpgen', el).onclick = async () => { let r; if (await command(async () => { r = await api('borGenerar', { n: 5 }, 280000); }, '')) { toast(r.nuevos + r.reintentos ? 'Preparados ' + (r.nuevos + r.reintentos) + ' correos' : 'No quedan empresas nuevas con correo: busca más en Comercial'); load(); } };
       $$('[data-send]', el).forEach(b => b.onclick = async () => {
         const id = b.dataset.send, card = b.closest('.cpc');
@@ -6048,11 +6048,68 @@ VIEWS.captacion = function () {
         if (await command(() => api('borSend', d, 60000), 'Enviado ✓')) { x.pendientes = x.pendientes.filter(z => z.id !== id); S.o30bor = x; draw(); }
       });
       $$('[data-skip]', el).forEach(b => b.onclick = async () => { const id = b.dataset.skip; if (await command(() => api('borDescartar', { id: id }), 'Descartado')) { x.pendientes = x.pendientes.filter(z => z.id !== id); S.o30bor = x; draw(); } });
+      llBind(el, x, () => load());
     };
     const load = () => api('borList', {}, 60000).then(r => { x = r; S.o30bor = r; draw(); }).catch(e => { if (!x) $('#cpx', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
     draw(); load();
   } };
 };
+/* v4.32 · Llamadas preparadas en Captación */
+function llDia(d) { return d ? penDiaTxt(d) : ''; }
+function llHead(b) {
+  const web = b.web ? ' · <a href="' + esc(/^https?:/.test(b.web) ? b.web : 'https://' + b.web) + '" target="_blank" rel="noopener">web ›</a>' : '';
+  return '<div class="cpchips"><span class="chip info">📞 Llamada</span>' + (b.grupoNombre ? '<span class="chip cpg">' + esc(b.grupoNombre) + '</span>' : '') + (Number(b.intentos) ? '<span class="chip warn">Intento ' + (Number(b.intentos) + 1) + '</span>' : '') + '</div><b class="cpn">' + esc(b.nombre) + '</b>' +
+    (b.motivo ? '<div class="small" style="margin-top:2px">' + esc(b.motivo) + '</div>' : '') + '<div class="small muted">' + esc(b.ubicacion || '') + web + '</div>' +
+    (b.telefono ? '<a class="lltel" href="tel:' + esc(String(b.telefono).replace(/\s/g, '')) + '">' + icon('phone', 's') + esc(b.telefono) + '</a>' : '');
+}
+function llGuion(b, abierto) {
+  const g = String(b.texto || '').split(/\n+/).filter(Boolean).map(l => { const m = l.match(/^(Saludo|Pregunta|Propuesta|Cierre):\s*(.*)$/i); return m ? '<div><b>' + esc(m[1]) + '</b>' + esc(m[2]) + '</div>' : '<div>' + esc(l) + '</div>'; }).join('');
+  return '<details class="llg"' + (abierto ? ' open' : '') + '><summary>🗒️ Guion de la llamada</summary>' + g + ((b.puntos || []).length ? '<div class="llp">' + b.puntos.map(p => '<span>✓ ' + esc(p) + '</span>').join('') + '</div>' : '') + '</details>';
+}
+function llHtml(x) {
+  const P = x.programadas || [], L = x.llamadas || [], hoy = x.hoy || C.hoy();
+  const porDia = {}; P.forEach(b => { (porDia[b.dia] = porDia[b.dia] || []).push(b); });
+  const prog = Object.keys(porDia).sort().map(d => '<h3 class="o30h3">' + (d < hoy ? '⏰ Atrasadas · ' : d === hoy ? '📅 Hoy · ' : '📅 ') + esc(llDia(d)) + ' (' + porDia[d].length + ')</h3>' + porDia[d].map(b =>
+    '<div class="card llc' + (d < hoy ? ' late' : '') + '" data-ll="' + esc(b.id) + '"><div class="llh"><span class="llhr">' + esc(b.hora) + '</span><div class="grow">' + llHead(b) + '</div></div>' + llGuion(b, d <= hoy) +
+    '<div class="llres"><small>¿Cómo ha ido?</small><div><button class="btn sm ghost" data-res="nocontesta">🔁 No contesta</button><button class="btn sm" data-res="interesa">👍 Le interesa</button><button class="btn sm ghost" data-res="info">✉️ Pide información</button><button class="btn sm ghost" data-res="nointeresa">👎 No le interesa</button></div></div></div>').join('')).join('');
+  const nuevas = L.map(b => '<div class="card llc" data-ll="' + esc(b.id) + '">' + llHead(b) + llGuion(b, false) +
+    '<div class="llsug">📅 Te propongo: <b>' + esc(llDia(b.sugerencia.dia)) + ' a las ' + esc(b.sugerencia.hora) + '</b><small>dentro de tu bloque de captación</small></div>' +
+    '<div class="actions"><button class="btn ghost" data-lldesc>Descartar</button><button class="btn ghost" data-llotra>Otra hora</button><button class="btn" data-llprog>' + icon('calendar', 's') + 'Programar</button></div></div>').join('');
+  return (P.length ? prog : '') + (L.length ? '<h3 class="o30h3">🆕 Para programar (' + L.length + ')</h3>' + nuevas : '') + (!P.length && !L.length ? '<div class="card empty">📞 Sin llamadas pendientes. Esta noche Aurora prepara más.</div>' : '');
+}
+function llBind(el, x, reload) {
+  $$('.llc', el).forEach(card => {
+    const id = card.dataset.ll, b = (x.llamadas || []).concat(x.programadas || []).find(z => z.id === id); if (!b) return;
+    const q = sel => $(sel, card);
+    if (q('[data-llprog]')) q('[data-llprog]').onclick = async () => { if (await command(() => api('llamProgramar', { id: id }), 'Programada ✓ · sale en tu Mi día')) reload(); };
+    if (q('[data-llotra]')) q('[data-llotra]').onclick = () => sheet('Programar llamada', '<label class="f">Día</label><input class="in" type="date" id="lld" value="' + esc(b.sugerencia.dia) + '"><label class="f">Hora</label><input class="in" type="time" id="llh" value="' + esc(b.sugerencia.hora) + '"><div class="actions"><button class="btn" id="llok">Programar</button></div>', (sh, close) => {
+      $('#llok', sh).onclick = async () => { if (await command(() => api('llamProgramar', { id: id, dia: $('#lld', sh).value, hora: $('#llh', sh).value }), 'Programada ✓')) { close(); reload(); } };
+    });
+    if (q('[data-lldesc]')) q('[data-lldesc]').onclick = async () => { const m = await promptSheet('Descartar empresa', 'Motivo (opcional)', { chips: ['No es nuestro perfil', 'Fuera de zona', 'Cerrada', 'Duplicada'], ok: 'Descartar' }); if (m === null || m === undefined) return; if (await command(() => api('llamDescartar', { id: id, motivo: m }), 'Descartada')) reload(); };
+    $$('[data-res]', card).forEach(btn => btn.onclick = async () => {
+      const r = btn.dataset.res;
+      if (r === 'nocontesta') { if (await command(() => api('llamResultado', { id: id, resultado: r }), 'Apuntado · se vuelve a llamar en 2 días')) reload(); return; }
+      const body = r === 'interesa' ? '<p class="small muted">Apunta la visita o reunión que habéis acordado.</p><label class="f">Día</label><input class="in" type="date" id="rd"><label class="f">Hora</label><input class="in" type="time" id="rh">'
+        : r === 'info' ? '<label class="f">Correo que te han dado</label><input class="in" type="email" id="re" inputmode="email"><label class="f">Persona de contacto (opcional)</label><input class="in" id="rc"><p class="small muted">Aurora te deja el correo preparado en Correos, con su presentación en PDF.</p>'
+        : '<label class="f">Motivo (opcional)</label><input class="in" id="rn" placeholder="Ya tienen proveedor, no tienen vehículos…">';
+      sheet({ interesa: '👍 Le interesa', info: '✉️ Pide información', nointeresa: '👎 No le interesa' }[r], body + '<label class="f">Nota (opcional)</label><input class="in" id="rx"><div class="actions"><button class="btn" id="rok">Guardar</button></div>', (sh, close) => {
+        $('#rok', sh).onclick = async () => {
+          const d = { id: id, resultado: r, nota: $('#rx', sh).value };
+          if (r === 'interesa') { d.dia = $('#rd', sh).value; d.hora = $('#rh', sh).value; }
+          if (r === 'info') { d.email = $('#re', sh).value; d.contacto = $('#rc', sh).value; }
+          if (r === 'nointeresa') d.nota = [$('#rn', sh).value, d.nota].filter(Boolean).join(' · ');
+          if (await command(() => api('llamResultado', d), r === 'info' ? 'Correo preparado en Correos ✓' : 'Apuntado ✓')) { close(); reload(); }
+        };
+      });
+    });
+  });
+}
+function llCfg(x, draw) {
+  const o = x.objetivo;
+  sheet('Cada noche', '<p class="small muted">Aurora prepara cada noche estos correos y llamadas nuevos, menos los que sigan sin hacer. Si se te acumulan los seguimientos atrasados, prepara menos.</p><div class="row" style="gap:8px"><div class="grow"><label class="f">✉️ Correos</label><input class="in" type="number" id="k1" value="' + o.correos + '"></div><div class="grow"><label class="f">📞 Llamadas</label><input class="in" type="number" id="k2" value="' + o.llamadas + '"></div></div><label class="f">Empiezas a llamar el</label><input class="in" type="date" id="k3" value="' + esc(o.desde || '') + '"><div class="actions"><button class="btn" id="kok">Guardar</button></div>', (sh, close) => {
+    $('#kok', sh).onclick = async () => { let r; if (await command(async () => { r = await api('capCfgSave', { correos: $('#k1', sh).value, llamadas: $('#k2', sh).value, llamadasDesde: $('#k3', sh).value }); }, 'Guardado')) { x.objetivo = r.objetivo; close(); draw(); } };
+  });
+}
 function cpCard(b) {
   const sol = b.tipo === 'Solicitud';
   const web = b.web ? '<a href="' + esc(/^https?:/.test(b.web) ? b.web : 'https://' + b.web) + '" target="_blank" rel="noopener">web ›</a>' : '';
@@ -6063,7 +6120,7 @@ function cpCard(b) {
     (sol ? '<p class="small" style="margin:8px 0 4px">' + esc(b.asunto) + ' · <a href="#/solicitud/' + esc(b.ref) + '">abrir solicitud ›</a></p>' : '<label class="f">Asunto</label><input class="in" data-as value="' + esc(b.asunto) + '">') +
     '<label class="f">' + (sol ? 'Mensaje (se envía por el chat de su solicitud)' : 'Correo') + '</label><textarea class="in cptx" data-tx rows="8">' + esc(b.texto) + '</textarea>' +
     ((b.puntos || []).length ? '<div class="cppts"><small>Recuadro que verán en el correo</small>' + b.puntos.map(p => '<div>✓ ' + esc(p) + '</div>').join('') + (b.webUrl ? '<em>Botón «Ver cómo trabajamos» → ' + esc(b.webUrl.replace(/^https:\/\/www\./, '')) + '</em>' : '') + '</div>' : '') +
-    (b.pdfOk ? '<label class="cppdf"><input type="checkbox" data-pdf> <span>Adjuntar la presentación en PDF<small>' + esc(b.grupoNombre) + '</small></span></label>' : '') +
+    (b.pdfOk ? '<label class="cppdf"><input type="checkbox" data-pdf' + (b.pdf === 'Sugerido' ? ' checked' : '') + '> <span>Adjuntar la presentación en PDF<small>' + esc(b.grupoNombre) + '</small></span></label>' : '') +
     '<div class="actions">' + (b.telefono ? '<a class="btn ghost" href="tel:' + esc(String(b.telefono).replace(/\s/g, '')) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<button class="btn ghost" data-skip="' + esc(b.id) + '">Descartar</button><button class="btn" data-send="' + esc(b.id) + '">' + icon('send', 's') + 'Enviar</button></div></div>';
 }
 

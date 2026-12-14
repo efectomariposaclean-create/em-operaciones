@@ -10,7 +10,7 @@
 /* ================================================================== */
 
 Object.assign(SCHEMA, {
-  Borradores:   ['id', 'tipo', 'ref', 'nombre', 'email', 'asunto', 'texto', 'estado', 'motivo', 'creado', 'resuelto', 'por', 'grupo', 'web', 'historial', 'puntos', 'pdf'],
+  Borradores:   ['id', 'tipo', 'ref', 'nombre', 'email', 'asunto', 'texto', 'estado', 'motivo', 'creado', 'resuelto', 'por', 'grupo', 'web', 'historial', 'puntos', 'pdf', 'intentos'],
   Automatico:   ['id', 'fecha', 'tipo', 'texto', 'ref', 'urgente', 'visto', 'enlace'],
   Herramientas: ['id', 'nombre', 'categoria', 'uso', 'coste', 'periodo', 'proximoCobro', 'creditos', 'porUnidad', 'unidad', 'web', 'activa', 'notas', 'actualizado'],
   Contenido:    ['id', 'fecha', 'hora', 'red', 'formato', 'titulo', 'texto', 'estado', 'enlace', 'actualizado']
@@ -801,4 +801,172 @@ function capCfgSave_(d, u) {
 
 Object.assign(PORTAL_ACTIONS, { capCfgSave: capCfgSave_ });
 
-var EM_FIN = '4.31.0';
+/* ---------- v4.32 · Llamadas preparadas: guion, hora propuesta en tu bloque de captación y resultado en un toque ---------- */
+function capCfg32_() { const c = capCfg_(); return Object.assign({ correos: 5, llamadas: 5, llamadasDesde: '2026-12-16' }, c); }
+function capObjetivo32_() {
+  const cfg = capCfg32_(), hoy = day_();
+  let B = []; try { B = read_('Borradores'); } catch (e) {}
+  const pendC = B.filter(b => b.estado === 'Pendiente' && (b.tipo === 'Captación' || b.tipo === 'Reintento')).length;
+  const pendL = B.filter(b => b.tipo === 'Llamada' && b.estado === 'Pendiente').length;
+  const atrasL = B.filter(b => b.tipo === 'Llamada' && b.estado === 'Programada' && String(b.asunto || '').slice(0, 10) < hoy).length;   // llamadas que se quedaron sin hacer
+  const venc = read_('Contactos').filter(c => !c.cliente && ['Contactado', 'Presupuesto enviado'].indexOf(c.fase) >= 0 && c.proxFecha && c.proxFecha < hoy).length;
+  const resta = Math.floor(venc / 5);
+  return { n: Math.max(0, cfg.correos - pendC - resta), nl: Math.max(0, cfg.llamadas - pendL - atrasL - resta), correos: cfg.correos, llamadas: cfg.llamadas, pendientes: pendC, pendientesLl: pendL + atrasL, vencidos: venc, desde: cfg.llamadasDesde, tope: cfg.correos };
+}
+capObjetivo_ = capObjetivo32_;
+/** Hora propuesta para una llamada: dentro de tu bloque de captación (después de 25 min para los correos), a partir del día que empiezas a llamar. */
+function llamHueco_(ocupadas) {
+  const cfg = capCfg32_(), hoy = day_();
+  let d = hoy < cfg.llamadasDesde ? cfg.llamadasDesde : hoy;
+  if (d === hoy && locMin_(new Date()) > hm2m_(plCfg_().lv[1]) - 60) d = plNextLab_(d);   // hoy ya no da tiempo
+  if (!plLab_(d)) d = plNextLab_(d);
+  for (let k = 0; k < 10; k++, d = plNextLab_(d)) {
+    let ini = hm2m_(plCfg_().lv[0]) + 60;
+    try { const p = planDia_(d, { nombre: 'Enrique' }); const b = p.bloques.find(x => x.tipo === 'captacion'); if (b) ini = b.ini + 25; } catch (e) {}
+    const ya = (ocupadas || []).filter(x => x.dia === d).length;
+    if (ya < 6) return { dia: d, hora: m2hm_(ini + ya * 12) };
+  }
+  return { dia: plNextLab_(day_()), hora: '10:00' };
+}
+function llamOcupadas_() { return read_('Borradores').filter(b => b.tipo === 'Llamada' && b.estado === 'Programada').map(b => { const m = String(b.asunto || '').match(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/); return m ? { dia: m[1], hora: m[2] } : null; }).filter(Boolean); }
+/** Tarjetas de llamada para las empresas que solo tienen teléfono. */
+function llamadasCaptacion_(max) {
+  max = Math.max(0, Number(max) || 0); if (!max) return { llamadas: 0, omitidos: 0 };
+  const ya = {}; read_('Borradores').forEach(b => { if (b.tipo !== 'Solicitud') ya[b.ref] = 1; });
+  const cand = read_('Contactos').filter(c => !c.cliente && c.fase === 'Nuevo' && !ya[c.id] && /empresa/i.test(c.tipo || 'Empresa') && !mailOk_(String(c.email || '').split(/[\s,;]+/)[0]) && /\d{9}/.test(String(c.telefono || '').replace(/\D/g, '')))
+    .sort((a, b) => (a.prioridad === 'A' ? 0 : 1) - (b.prioridad === 'A' ? 0 : 1) || String(b.creado).localeCompare(String(a.creado))).slice(0, max);
+  if (!cand.length) return { llamadas: 0, omitidos: 0 };
+  const grupos = Object.keys(CAPT_GRUPOS).map(k => k + ' = ' + CAPT_GRUPOS[k].nombre + ' → ' + CAPT_GRUPOS[k].enfoque).join('\n');
+  const ctx = cand.map((c, i) => ({ i: i, empresa: c.nombre, municipio: c.ubicacion, vehiculos: c.vehiculo, notas: (c.notas || []).slice(-3).map(n => clean_(n.texto, 400)).join(' | '), web: capWebTexto_(capWebDe_(c)) }));
+  const sys = 'Eres el asesor comercial de Enrique, dueño de Efecto Mariposa Clean & Care (limpieza profesional de vehículos en la Comunidad de Madrid, en la sede del cliente, con equipo, agua y generador propios, checklist, fotos y albarán digital). Enrique va a LLAMAR por teléfono a estas empresas. ' +
+    'Para cada una: 1) elige UN grupo:\n' + grupos + '\n2) «guion»: guion de llamada en español de España, natural, en 4 partes cortas separadas por saltos de línea: «Saludo:» (quién soy y por qué llamo, 1 frase, mencionando algo concreto de su negocio), «Pregunta:» (1-2 preguntas para saber si encaja, por ejemplo cuántos vehículos tienen o quién se encarga hoy de la limpieza), «Propuesta:» (lo que les ofrecemos según su grupo, sin precios) y «Cierre:» (pedir visita o prueba, o su correo para mandar la presentación). Máximo 90 palabras en total. ' +
+    '3) «puntos»: 3 ventajas muy cortas (máx. 9 palabras). 4) «resumen»: a qué se dedican, en una línea. Devuelve SOLO JSON {"llamadas":[{"i":0,"grupo":"taller","guion":"...","puntos":["...","...","..."],"resumen":"..."}]}.';
+  let r = null; try { r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(ctx) }] }], generationConfig: { responseMimeType: 'application/json' } }); } catch (e) { console.error(e); }
+  const j = r && r.text ? iaJson_(r.text) : null, L = j && Array.isArray(j.llamadas) ? j.llamadas : [];
+  const filas = [];
+  L.forEach(m => { const c = cand[Number(m.i)]; if (!c || !m.guion) return; filas.push({ id: 'b' + uid_().slice(0, 8), tipo: 'Llamada', ref: c.id, nombre: c.nombre, email: '', asunto: '', texto: clean_(m.guion, 1500), estado: 'Pendiente', motivo: clean_(m.resumen, 200) || c.ubicacion || '', creado: iso_(), resuelto: '', por: '', grupo: CAPT_GRUPOS[m.grupo] ? m.grupo : 'flota', web: capWebDe_(c), historial: '', puntos: (Array.isArray(m.puntos) ? m.puntos : []).slice(0, 3).map(p => clean_(p, 80).replace(/\|/g, '/')).join('|'), pdf: '', intentos: 0 }); });
+  if (filas.length) { insertMany_('Borradores', filas); capRevisado_(filas.map(f => f.ref)); }
+  return { llamadas: filas.length, omitidos: 0 };
+}
+/** Lo que ya tiene su acción preparada en Captación deja de salir como «Por revisar» en Comercial. */
+function capRevisado_(ids) {
+  if (!ids || !ids.length) return;
+  locked_(() => read_('Contactos').filter(c => ids.indexOf(c.id) >= 0 && (c.revisar === true || c.revisar === 'TRUE')).forEach(c => { c.revisar = false; c.actualizado = iso_(); update_('Contactos', c); }));
+}
+const _borCap32 = borradoresCaptacion_;
+borradoresCaptacion_ = function (max) { const r = _borCap32(max); try { capRevisado_(read_('Borradores').filter(b => b.estado === 'Pendiente' && b.tipo !== 'Solicitud' && Date.now() - Date.parse(b.creado) < 36e5).map(b => b.ref)); } catch (e) {} return r; };
+const _capCorreos32 = captacionCorreos_;
+captacionCorreos_ = function () {
+  _capCorreos32();
+  if (!props_().getProperty('CLAUDE_KEY')) return;
+  const o = capObjetivo32_(), r = llamadasCaptacion_(o.nl);
+  if (r.llamadas) autoLog_('Captación', '📞 ' + r.llamadas + (r.llamadas > 1 ? ' llamadas preparadas' : ' llamada preparada') + ' con su guion (empresas sin correo).', 'capl:' + day_(), false, '#/captacion');
+};
+captacionBuscar_ = (function (orig) { return function () {
+  if (!props_().getProperty('CLAUDE_KEY')) return orig();
+  const o = capObjetivo32_(); props_().setProperty('CAPT_OBJ', JSON.stringify(o));
+  const n = o.n + o.nl; if (!n) return;
+  try { const r = buscarEmpresas_({ n: Math.max(5, Math.min(20, n + 2)) }, AUTO_SYS); props_().setProperty('CAPT_ENC', String(r.n || 0)); } catch (e) { console.error(e); }
+}; })(captacionBuscar_);
+/** De día también: si faltan llamadas preparadas y hay empresas con solo teléfono, las prepara (una vez al día). */
+const _autoHora32 = autoHora_;
+autoHora_ = function () {
+  _autoHora32();
+  const h = Number(Utilities.formatDate(new Date(), APP.zona, 'H'));
+  if (h >= 8 && h <= 20 && props_().getProperty('CAPT_LLAM') !== day_() && props_().getProperty('CLAUDE_KEY')) {
+    props_().setProperty('CAPT_LLAM', day_());
+    try { const o = capObjetivo32_(); llamadasCaptacion_(o.nl); } catch (e) { console.error(e); }
+  }
+};
+/** Programar la llamada (a la hora propuesta o la elegida): sale en Mi día dentro de tu captación. */
+function llamProgramar_(d, u) {
+  orgSolo_(u);
+  return locked_(() => {
+    const b = read_('Borradores').find(x => x.id === d.id); if (!b || b.tipo !== 'Llamada') fail_('Esa llamada ya no existe.');
+    const sug = llamHueco_(llamOcupadas_()), dia = dayOk_(d.dia) || sug.dia, hora = /^\d{2}:\d{2}$/.test(d.hora || '') ? d.hora : sug.hora;
+    b.estado = 'Programada'; b.asunto = dia + ' ' + hora; b.resuelto = iso_(); b.por = u.nombre; update_('Borradores', b);
+    const c = read_('Contactos').find(x => x.id === b.ref);
+    if (c) { c.proxAccion = 'Llamar a las ' + hora + ' (guion en Captación)'; c.proxFecha = dia; c.revisar = false; c.actualizado = iso_(); update_('Contactos', c); }
+    return { id: b.id, dia: dia, hora: hora };
+  });
+}
+/** Resultado de la llamada en un toque. */
+function llamResultado_(d, u) {
+  orgSolo_(u);
+  const res = String(d.resultado || '');
+  if (['nocontesta', 'interesa', 'info', 'nointeresa'].indexOf(res) < 0) fail_('Elige cómo ha ido la llamada.');
+  return locked_(() => {
+    const b = read_('Borradores').find(x => x.id === d.id); if (!b || b.tipo !== 'Llamada') fail_('Esa llamada ya no existe.');
+    const c = read_('Contactos').find(x => x.id === b.ref); if (!c) fail_('No encuentro la empresa en Comercial.');
+    const nota = clean_(d.nota, 600), out = { resultado: res };
+    b.intentos = (Number(b.intentos) || 0) + (res === 'nocontesta' ? 1 : 0);
+    if (res === 'nocontesta') {
+      if (b.intentos >= 3) { c.fase = 'Dormido'; c.proxAccion = ''; c.proxFecha = ''; b.estado = 'Hecho'; b.motivo = 'Sin respuesta tras 3 llamadas'; c.notas = (c.notas || []).concat([note_(u, '📞 Tercera llamada sin respuesta: queda dormida.' + (nota ? ' ' + nota : ''), 'Llamada')]); }
+      else { let dia = plNextLab_(plNextLab_(day_())); const s = llamHueco_(llamOcupadas_().filter(x => x.dia === dia)); const hora = s.dia === dia ? s.hora : '10:00'; b.estado = 'Programada'; b.asunto = dia + ' ' + hora; c.proxAccion = 'Volver a llamar a las ' + hora + ' (intento ' + (b.intentos + 1) + ')'; c.proxFecha = dia; c.notas = (c.notas || []).concat([note_(u, '📞 No contesta (intento ' + b.intentos + '). Se vuelve a llamar el ' + plDiaTxt_(dia) + '.' + (nota ? ' ' + nota : ''), 'Llamada')]); out.dia = dia; out.hora = hora; }
+    } else if (res === 'interesa') {
+      const dia = dayOk_(d.dia) || plNextLab_(day_()), hora = /^\d{2}:\d{2}$/.test(d.hora || '') ? d.hora : '';
+      c.fase = 'Contactado'; c.proxAccion = 'Reunión o visita' + (hora ? ' a las ' + hora : ''); c.proxFecha = dia; b.estado = 'Hecho'; b.motivo = 'Interesado';
+      c.notas = (c.notas || []).concat([note_(u, '📞 Le interesa. Reunión o visita el ' + plDiaTxt_(dia) + (hora ? ' a las ' + hora : '') + '.' + (nota ? ' ' + nota : ''), 'Llamada')]);
+      try { c.evento = calFollow_(c.evento, dia, c.proxAccion, c.nombre, c.telefono); } catch (e) {}
+      out.dia = dia;
+    } else if (res === 'info') {
+      const email = clean_(d.email, 120).toLowerCase(); if (!mailOk_(email)) fail_('Escribe el correo que te han dado.');
+      c.email = email; c.fase = 'Contactado'; c.proxAccion = 'Llamar si no responde al correo'; c.proxFecha = shift_(day_(), 7); b.estado = 'Hecho'; b.motivo = 'Pide información por correo';
+      c.notas = (c.notas || []).concat([note_(u, '📞 Pide información por correo (' + email + '). Correo con la presentación preparado en Captación.' + (nota ? ' ' + nota : ''), 'Llamada')]);
+      const g = CAPT_GRUPOS[b.grupo] || CAPT_GRUPOS.flota, quien = clean_(d.contacto, 60);
+      const texto = 'Hola' + (quien ? ', ' + quien : '') + ':\n\nGracias por atenderme hace un momento por teléfono. Como os comentaba, soy Enrique, de Efecto Mariposa Clean & Care: hacemos limpieza profesional de vehículos en la Comunidad de Madrid, en vuestras instalaciones, con equipo propio, fotos y albarán digital de cada servicio.\n\nOs adjunto nuestra presentación para ' + g.nombre.toLowerCase() + ', donde veréis cómo trabajamos y cómo empezaríamos.\n\nCuando la hayáis visto, me decís y concretamos ' + (b.grupo === 'taller' || b.grupo === 'camping' ? 'una visita corta para explicaros la colaboración' : 'una prueba sin compromiso') + '.\n\nUn saludo,\nEnrique · Efecto Mariposa Clean & Care · 614 065 526';
+      const nb = { id: 'b' + uid_().slice(0, 8), tipo: 'Captación', ref: c.id, nombre: c.nombre, email: email, asunto: 'La presentación que os comenté por teléfono · Efecto Mariposa', texto: texto, estado: 'Pendiente', motivo: b.motivo === 'Pide información por correo' ? (b.historial || 'Lo pidieron por teléfono') : '', creado: iso_(), resuelto: '', por: '', grupo: b.grupo, web: b.web, historial: '📞 Lo pidieron por teléfono el ' + plDiaTxt_(day_()) + '.', puntos: b.puntos, pdf: 'Sugerido', intentos: 0 };
+      insert_('Borradores', nb); out.borrador = nb.id;
+    } else {
+      c.fase = 'Perdido'; c.proxAccion = ''; c.proxFecha = ''; b.estado = 'Hecho'; b.motivo = 'No le interesa';
+      c.notas = (c.notas || []).concat([note_(u, '📞 No le interesa.' + (nota ? ' Motivo: ' + nota : ''), 'Llamada')]);
+    }
+    c.revisar = false; c.actualizado = iso_(); update_('Contactos', c);
+    b.resuelto = iso_(); b.por = u.nombre; update_('Borradores', b);
+    return out;
+  });
+}
+function llamDescartar_(d, u) {
+  orgSolo_(u);
+  return locked_(() => {
+    const b = read_('Borradores').find(x => x.id === d.id); if (!b) fail_('Esa tarjeta ya no existe.');
+    b.estado = 'Descartado'; b.motivo = clean_(d.motivo, 200) || 'No es nuestro perfil'; b.resuelto = iso_(); b.por = u.nombre; update_('Borradores', b);
+    const c = read_('Contactos').find(x => x.id === b.ref);
+    if (c) { c.fase = 'Archivado'; c.revisar = false; c.notas = (c.notas || []).concat([note_(u, 'Descartada en Captación: ' + b.motivo + '.', 'Nota')]); c.actualizado = iso_(); update_('Contactos', c); }
+    return b;
+  });
+}
+/* Lista de Captación con llamadas, su hora propuesta y las de hoy */
+const _borList32 = borList_;
+borList_ = function (d, u) {
+  const r = _borList32(d, u), B = read_('Borradores'), C = read_('Contactos'), ocup = llamOcupadas_(), hoy = day_();
+  const deco = b => { const c = C.find(x => x.id === b.ref) || {}; const g = CAPT_GRUPOS[b.grupo]; return Object.assign({}, b, { telefono: c.telefono, ubicacion: c.ubicacion, puntos: String(b.puntos || '').split('|').filter(Boolean), grupoNombre: g ? g.nombre : '', webUrl: g ? CAPT_WEB + g.web : '' }); };
+  const sug = []; r.llamadas = B.filter(b => b.tipo === 'Llamada' && b.estado === 'Pendiente').map(b => { const s = llamHueco_(ocup.concat(sug)); sug.push(s); return Object.assign(deco(b), { sugerencia: s }); });
+  r.programadas = B.filter(b => b.tipo === 'Llamada' && b.estado === 'Programada').map(b => { const m = String(b.asunto).match(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/) || []; return Object.assign(deco(b), { dia: m[1] || '', hora: m[2] || '' }); }).sort((a, b) => (a.dia + a.hora).localeCompare(b.dia + b.hora));
+  r.pendientes = r.pendientes.filter(b => b.tipo !== 'Llamada');
+  r.hechos = B.filter(b => ['Enviado', 'Descartado', 'Omitido', 'Hecho'].indexOf(b.estado) >= 0).sort((a, b) => String(b.resuelto || b.creado).localeCompare(String(a.resuelto || a.creado))).slice(0, 40);
+  r.objetivo = capObjetivo32_(); r.hoy = hoy;
+  return r;
+};
+/* Mi día: el bloque de captación dice cuántos correos y llamadas tocan hoy */
+const _planDia32 = planDia_;
+planDia_ = function (day, u, opt) {
+  const p = _planDia32(day, u, opt);
+  try {
+    const cap = p.bloques.find(b => b.tipo === 'captacion'); if (!cap) return p;
+    const B = read_('Borradores'), nc = B.filter(b => b.estado === 'Pendiente' && (b.tipo === 'Captación' || b.tipo === 'Reintento')).length;
+    const ll = B.filter(b => b.tipo === 'Llamada' && b.estado === 'Programada' && String(b.asunto).slice(0, 10) === day).map(b => String(b.asunto).slice(11) + ' ' + b.nombre).sort();
+    cap.detalle = [nc ? '✉️ ' + nc + ' correos' : '', ll.length ? '📞 ' + ll.length + ' llamadas: ' + ll.join(' · ') : ''].filter(Boolean).join(' · ') || cap.detalle;
+  } catch (e) {}
+  return p;
+};
+function capCfgSave32_(d, u) {
+  orgSolo_(u);
+  const c = capCfg32_(); ['correos', 'llamadas'].forEach(k => { if (d[k] !== undefined) c[k] = Math.max(0, Math.min(20, Math.round(Number(d[k]) || 0))); });
+  if (d.llamadasDesde !== undefined) c.llamadasDesde = dayOk_(d.llamadasDesde) || c.llamadasDesde;
+  props_().setProperty('CAPT_CFG', JSON.stringify(c));
+  return { cfg: c, objetivo: capObjetivo32_() };
+}
+Object.assign(PORTAL_ACTIONS, { llamProgramar: llamProgramar_, llamResultado: llamResultado_, llamDescartar: llamDescartar_, capCfgSave: capCfgSave32_, borList: borList_ });
+
+var EM_FIN = '4.32.0';
