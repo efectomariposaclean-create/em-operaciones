@@ -764,3 +764,10 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 .o30objtop>.grow{flex:1 1 260px;min-width:0}
 @media(max-width:640px){.o30objtop{flex-direction:column;align-items:stretch}.o30objtop .o30ring{justify-content:center}.o30cal>div.vac{min-height:48px}}
 @media(max-width:640px){.o30objtop>.grow{flex:none}}
+
+/* Siempre: la pantalla no se mueve de lado ni deja hueco blanco (móvil, tablet y ordenador) */
+html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
+#app,.main,.wrap,.view{max-width:100%;min-width:0}
+.card,.o30b .c,.li{overflow-wrap:anywhere;min-width:0}
+img,svg,video,canvas,iframe{max-width:100%}
+

@@ -326,3 +326,10 @@ img.veh.vph{display:block;object-fit:contain;filter:drop-shadow(0 10px 12px rgba
 /* Sin zoom: el doble toque no amplía y los campos no hacen zoom al escribir (16 px en móvil) */
 html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-width:820px){input,select,textarea{font-size:16px!important}}
+
+/* Siempre: la pantalla no se mueve de lado ni deja hueco blanco (móvil, tablet y ordenador) */
+html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
+#app,.main,.wrap,.view{max-width:100%;min-width:0}
+.card,.o30b .c,.li{overflow-wrap:anywhere;min-width:0}
+img,svg,video,canvas,iframe{max-width:100%}
+
