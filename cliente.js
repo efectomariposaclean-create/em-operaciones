@@ -319,6 +319,9 @@ function viewHome() {
 }
 
 /* ---------------- Presupuesto en 1 minuto ---------------- */
+/* v4.36 · Precios claros */
+const PORQUE = ['<b>Horas reales de trabajo:</b> unas 4 h el estándar y una jornada el intensivo.', '<b>Maquinaria profesional:</b> inyección-extracción, generador de ozono, hidrolimpiadora y generador eléctrico propio.', '<b>Productos para cada material:</b> tejidos, metacrilato, siliconas y juntas.', '<b>Todo documentado:</b> fotos de antes y después, parte firmado y seguro de responsabilidad civil.', '<b>Vamos nosotros:</b> no mueves el vehículo ni pierdes el día.'];
+const PORQUE_HTML = '<details class="qi pq"><summary>¿Por qué este precio?</summary><ol>' + PORQUE.map(x => '<li>' + x + '</li>').join('') + '</ol></details>';
 function viewQuote() {
   const q = S.q || (S.q = defQ());
   if (CAMP && !q.campSet) { q.w = 3; q.campSet = true; q.sm = false; }   // v4.35: llega por el QR del camping
@@ -337,12 +340,20 @@ function viewQuote() {
       h += '<div class="h">Tu vehículo</div><div class="chips">' + NAMES.map((n, i) => chip('v', i, n, '', q.v === i)).join('') + '</div>';
       h += '<div class="h">Antigüedad</div><div class="chips">' + [[0, 'Hasta 5 años'], [10, 'De 5 a 10'], [25, 'Más de 10']].map(x => chip('a', x[0], x[1], '', q.a === x[0])).join('') + '</div>';
       h += '<div class="h">¿Cómo está por dentro?<small>Sé sincero: lo comprobamos con tus fotos y así no hay sorpresas.</small></div><div class="chips">' + ['Habitual', 'Suciedad acumulada', 'Recuperación'].map((n, i) => chip('st', i, n, '', q.st === i)).join('') + '</div>';
-      h += '<div class="h">Limpieza interior</div>' + opt('s', 0, 'Mantenimiento', habitual() ? 'Para mantenerla al día entre limpiezas' : 'Para clientes habituales, tras tu primera limpieza', eur(r[0]), q.s === 0, !habitual() || q.st !== 0) +
-        opt('s', 1, 'Estándar', 'Salón, cocina, baño, dormitorio, suelos y cristales por dentro. Limpieza normal del frigorífico incluida.', eur(r[1] * (1 + q.a / 100)), q.s === 1) +
-        opt('s', 2, 'Intensiva', 'Todo lo de la estándar más a fondo: tapicerías, ozono y desmontaje de asientos cuando es posible y seguro (en caravanas, lo que se puede mover).', eur(r[2] * (1 + q.a / 100)), q.s === 2);
-      h += '<div class="h">Exterior</div>' + opt('ex', 0, 'Sin exterior', 'Solo interior', '', q.ex === 0) +
-        opt('ex', 1, 'Exterior básico', 'Lavado a presión de carrocería, cristales y llantas, y buen secado de todo el vehículo, techo incluido.', eur(r[3]), q.ex === 1) +
-        opt('ex', 2, 'Exterior intensivo', 'Lo del básico con más detalle: exceso de mosquitos del frontal, chorretones negros, juntas, marcos y bordes de ventanas y puertas, y techo con placas solares, con cuidado de siliconas y cierres. Siempre limpieza, no reparación.', eur(r[4]), q.ex === 2);
+      /* v4.36 · Precios claros: estándar primero, qué incluye cada nivel y su valor (los precios no cambian) */
+      const fx = 1 + q.a / 100, pStd = r[1] * fx, pInt = r[2] * fx, sep = pStd + 129 + 49, dif = Math.round(Math.abs(pInt - sep) * 100) / 100, carav = q.v === 3 || q.v === 4;
+      const qi = t => '<details class="qi"><summary>¿Qué incluye?</summary><p>' + esc(t) + '</p></details>';
+      h += '<div class="h">Limpieza interior</div>' +
+        opt('s', 1, 'Estándar · ★ El más pedido · unas 4 h', 'Salón, cocina, baño, dormitorio, suelos y cristales por dentro, y frigorífico.', eur(pStd), q.s === 1) +
+        qi('Salón, cocina, baño, dormitorio, suelos y cristales por dentro, y frigorífico. Unas 4 h: la limpieza completa que necesita la mayoría.') +
+        opt('s', 2, 'Intensivo · Puesta a punto · 7–8 h', 'Todo lo del estándar más a fondo, con tapicerías, ozono y desmontaje de asientos.', eur(pInt), q.s === 2) +
+        qi('Una jornada (7–8 h): todo lo del estándar más a fondo, con tapicerías por inyección-extracción, ozono y desmontaje de asientos cuando es seguro. Para vehículos parados meses, con humedad u olores, o antes de venderlos.' + (carav ? ' En caravanas: se desmonta lo que se puede mover.' : '')) +
+        '<p class="valor">Por separado: estándar + tapicería + ozono = <b>' + eur(sep) + '</b>. ' + (pInt > sep ? 'El intensivo, por solo <b>' + eur(dif) + '</b> más: todo a fondo durante una jornada completa y desmontaje de asientos incluido.' : 'Con el intensivo te ahorras <b>' + eur(dif) + '</b> y lo tienes todo a fondo, con desmontaje de asientos incluido.') + '</p>' +
+        opt('s', 0, 'Mantenimiento · para clientes habituales', 'Tras la primera limpieza, máx. 60 días desde la última, vehículo en buen estado.', eur(r[0]), q.s === 0, !habitual() || q.st !== 0) +
+        qi('Repaso de todo el interior entre limpiezas, con el vehículo en buen estado y un máximo de 60 días desde la última.');
+      h += '<div class="h">Exterior<small>Se añade a tu limpieza interior</small></div>' + opt('ex', 0, 'Sin exterior', 'Solo interior', '', q.ex === 0) +
+        opt('ex', 1, 'Exterior básico · unas 1 h', 'Lavado a presión de carrocería, cristales y llantas, y secado completo, techo incluido.', eur(r[3]), q.ex === 1) +
+        opt('ex', 2, 'Exterior intensivo · 2–3 h', 'Lo del básico con detalle: mosquitos, chorretones, juntas, marcos y placas solares. Siempre limpieza, no reparación.', eur(r[4]), q.ex === 2);
       h += '<div class="h">Tapicerías' + (inten ? '<small>Incluidas en la intensiva</small>' : '') + '</div>' + (inten ? '' : '<div class="chips">' + [[0, 'Ninguna'], [39, 'Un asiento'], [69, 'Asientos de cabina'], [129, 'Cuatro plazas']].map(x => chip('seat', x[0], x[1], x[0] ? eur(x[0]) : '', q.seat === x[0])).join('') + '</div>');
       h += '<div class="h">Colchones</div><div class="chips">' + [[0, 'Ninguno'], [69, 'Individual'], [99, 'Doble']].map(x => chip('bed', x[0], x[1], x[0] ? eur(x[0]) : '', q.bed === x[0])).join('') + '</div>';
       h += '<div class="h">Extras<small>Solo si los necesitas. Cada uno te dice cuándo tiene sentido.</small></div>' +
@@ -364,7 +375,7 @@ function viewQuote() {
       opt('w', 0, 'Recinto de Alcalá de Henares', 'Nos vemos en el recinto el día acordado', '', q.w === 0) +
       opt('w', 1, 'A domicilio', 'Casa, parcela o nave. Si no hay agua o luz, llevamos generador y depósito (puede llevar suplemento).', auto ? '+10 %' : 'Sin recargo', q.w === 1) +
       (q.w === 3 ? '' : '<div class="chips" style="margin-top:4px">' + chip('sm', !q.sm, (q.sm ? '✓ ' : '+ ') + 'Mi vehículo está en San Martín de la Vega', '', q.sm) + '</div>') +
-      '<p class="note warn" style="margin-top:8px">¿Varias limpiezas al año? Con un <b>bono</b> ahorras hasta un 12 % (Escapadas, Temporadas, Siempre a punto). Pregúntanos al enviar.</p>';
+      '<p class="note warn" style="margin-top:8px">¿Varias limpiezas al año? Con un <b>bono</b> ahorras hasta un 12 % (Escapadas, Temporadas, Siempre a punto). Pregúntanos al enviar.</p>' + (q.tipo === 'coche' ? '' : PORQUE_HTML);
     const dtxt = C.brisa ? 'Oferta especial de Aurora −' + C.brisa + ' % (enviándolo hoy)' : C.conCuenta ? 'Con tu cuenta (−10 % en el 1.er servicio)' : C.pct === 10 ? 'Bienvenida: −10 % en tu primer servicio' : C.pct === 5 ? 'Vehículos en San Martín de la Vega −5 %' : 'Desde 150 €: −10 % al crear tu cuenta';
     const damt = C.conCuenta ? eur(C.conCuenta) : C.pct ? '−' + eur(C.desc) : '';
     APP.innerHTML = top('Tu presupuesto en 1 minuto', 'Paso 1 de 3 · sin cuenta', '') + '<div class="pad">' + h + '</div>' +
@@ -800,14 +811,26 @@ function campColabHtml(x) {
     '<div class="cmes">' + x.meses.map(m => '<div title="' + esc(mes(m.mes)) + ': ' + eur(m.importe) + '"><i style="height:' + Math.round(4 + 56 * m.importe / max) + 'px"></i><small>' + esc(mes(m.mes)) + '</small></div>').join('') + '</div>' +
     '<p class="small muted" style="margin:8px 0 0">Al cierre, el 30 de noviembre, te enviamos el resumen y nos envías una sola factura.</p></div>' +
     '<div class="card"><b style="color:var(--navy)">Servicios del periodo</b>' + (x.servicios.length ? x.servicios.map(v => '<div class="li"><div class="g"><b>' + esc(v.vehiculo || 'Servicio') + '</b><span>' + fday(v.fecha) + ' · base ' + eur(v.base) + '</span></div><b>' + eur(v.importe) + '</b></div>').join('') : '<p class="small muted" style="margin-top:4px">Todavía no hay servicios hechos en el camping este periodo.</p>') + '</div>' +
-    '<div class="card" id="campconf"><b style="color:var(--navy)">Confirmaciones pendientes' + (x.confirmaciones.length ? ' (' + x.confirmaciones.length + ')' : '') + '</b>' + (x.confirmaciones.length ? x.confirmaciones.map(c => '<div class="li" style="flex-wrap:wrap;gap:8px"><div class="g"><b>' + esc(c.nombre) + ' · parcela ' + esc(c.parcela) + '</b><span>' + esc(c.numero) + ' · ' + esc(c.vehiculo) + (c.fecha ? ' · ' + fday(c.fecha) : '') + '</span></div><div style="display:flex;gap:6px"><button class="btn sm" data-cs="' + esc(c.k) + '">Sí, es cliente</button><button class="btn sm ghost" data-cn="' + esc(c.k) + '">No es cliente</button></div></div>').join('') : '<p class="small muted" style="margin-top:4px">No hay ninguna pendiente.</p>') + '</div>';
+    '';
 }
-document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-cs],[data-cn]'); if (!b || !document.getElementById('campconf')) return;
-  if (S.preview) return toast('Vista de dirección: aquí confirma el camping.', true);
-  const ok = !!b.dataset.cs; busy(b, true);
-  try { await api('cCampResp', { k: b.dataset.cs || b.dataset.cn, ok: ok }); toast(ok ? 'Confirmado. Ya puede reservar.' : 'Hecho. Le avisamos de que elija otro lugar.'); colabPanel($('#bizb')); } catch (x) { busy(b, false); toast(x.message, true); }
-});
+async function viewRecep(p) {
+  APP.innerHTML = top('Recepción · Camping El Escorial', 'Confirmación de clientes', null) + '<div class="spin"></div>';
+  let x; try { x = await api('pCampPanel', { p: p }); } catch (e) { return viewError(e.message); }
+  const quien = LS.get('recepQuien', '');
+  const li = (c, btns) => '<div class="li" style="flex-wrap:wrap;gap:8px"><div class="g"><b>' + esc(c.nombre) + ' · parcela ' + esc(c.parcela) + '</b><span>' + esc(c.numero) + ' · ' + esc(c.vehiculo) + (c.fecha ? ' · ' + fday(c.fecha) : '') + '</span></div>' + btns + '</div>';
+  APP.innerHTML = top('Recepción · Camping El Escorial', 'Confirmación de clientes', null) + '<div class="pad">' +
+    '<div class="card campc"><img src="' + LOGO + '" alt="" aria-hidden="true" class="cwm"><b style="color:var(--navy);font-size:17px">¿Son clientes del camping?</b><p class="small muted" style="margin:4px 0 10px">Confirma solo si la persona está alojada en el camping. Mientras no lo confirméis, no puede reservar la limpieza.</p>' +
+    '<label class="f">Quién confirma (opcional)<input class="in" id="rq" maxlength="60" value="' + esc(quien) + '" placeholder="Tu nombre"></label></div>' +
+    '<div class="card"><b style="color:var(--navy)">Pendientes' + (x.pendientes.length ? ' (' + x.pendientes.length + ')' : '') + '</b>' + (x.pendientes.length ? x.pendientes.map(c => li(c, '<div style="display:flex;gap:6px"><button class="btn sm" data-rs="' + esc(c.k) + '">Sí, es cliente</button><button class="btn sm ghost" data-rn="' + esc(c.k) + '">No es cliente</button></div>')).join('') : '<p class="small muted" style="margin-top:6px">No hay nadie esperando confirmación. ✓</p>') + '</div>' +
+    (x.recientes.length ? '<div class="card"><b style="color:var(--navy)">Ya respondidas</b>' + x.recientes.map(c => li(c, '<span class="st ' + (c.estado === 'si' ? 'ok' : '') + '">' + (c.estado === 'si' ? 'Cliente' : 'No cliente') + '</span>')).join('') + '</div>' : '') +
+    '<button class="btn ghost wide" id="rref">Actualizar</button><p class="small muted center" style="margin:10px 0 20px">Efecto Mariposa Clean · 614 065 526</p></div>';
+  $('#rref').onclick = () => viewRecep(p);
+  $$('[data-rs],[data-rn]').forEach(b => b.onclick = async () => {
+    const ok = !!b.dataset.rs, k = b.dataset.rs || b.dataset.rn, q = $('#rq').value.trim(); LS.set('recepQuien', q);
+    busy(b, true);
+    try { await api('pCampPanelResp', { p: p, k: k, ok: ok, quien: q }); toast(ok ? 'Confirmado: ya puede reservar.' : 'Hecho: le avisamos de que elija otro lugar.'); viewRecep(p); } catch (e) { busy(b, false); toast(e.message, true); }
+  });
+}
 async function viewCamp(arg) {
   const k = String(arg || '').split('.')[0], pre = String(arg || '').split('.')[1] || '';
   history.replaceState(null, '', location.pathname + '#camp=' + k);
@@ -832,6 +855,7 @@ async function viewCamp(arg) {
   };
   draw(x);
 }
+const GUIA_WA = 'Te explico rápido: la limpieza estándar (unas 4 h) es la completa que necesita la mayoría: salón, cocina, baño, dormitorio, suelos, cristales por dentro y frigorífico. Si ha estado parada meses, tiene humedad u olores o la vas a vender, la intensiva es una puesta a punto de una jornada, con tapicerías, ozono y desmontaje de asientos. Vamos nosotros con maquinaria profesional, lo dejamos todo documentado con fotos y parte firmado, y tenemos seguro de responsabilidad civil. Calcula el precio exacto de tu vehículo aquí: efectomariposaclean.es/presupuesto.html';
 function viewGuia() {
   const tier = (p, t, hi) => '<div' + (hi ? ' style="background:#e6f4ec;border:2px solid #1f7a55"' : '') + '><b>' + p + '</b><span class="small">' + t + '</span></div>';
   APP.innerHTML = top('Guía del colaborador', 'Programa de colaboradores', S.token ? 'area' : 'colabora') + '<div class="pad"><div class="card guia" style="position:relative;overflow:hidden">' +
@@ -841,12 +865,19 @@ function viewGuia() {
     '<b style="color:var(--navy)">Qué recomiendas</b><p class="small">Limpieza profesional de coches y SUV, furgonetas, autocaravanas, campers, caravanas y flotas de empresa: interior, exterior, tapicerías, ozono, bonos y tarjetas regalo. Precios en efectomariposaclean.es.</p>' +
     '<b style="color:var(--navy)">Cuánto ganas</b><div class="tr3">' + tier('10 %', 'hasta 2.000 €') + tier('12 %', 'desde 2.000 €') + tier('15 %', 'desde 5.000 € + 100 €') + '</div><p class="small" style="margin-top:8px">Ejemplo: si tus clientes facturan 3.000 € en el año, ganas unos <b>320 €</b>.</p>' +
     '<b style="color:var(--navy)">Cómo funciona</b>' + [['Te apuntas', 'Pides ser colaborador y lo revisamos en 24–48 h.'], ['Aceptas las condiciones', 'En tu área: se activan tu enlace, tu QR y tu código.'], ['Compartes', 'Quien pida presupuesto con tu enlace queda asociado a ti.'], ['Lo ves crecer', 'Tus clientes y comisiones aparecen en tu área cuando pagan.'], ['Cobras cada mes', 'Particular: Bizum o transferencia. Empresa: con tu factura.']].map((x, i) => '<div class="step"><span>' + (i + 1) + '</span><div><b>' + x[0] + '</b><p class="small muted" style="margin:2px 0 0">' + x[1] + '</p></div></div>').join('') +
+    '<b style="color:var(--navy);display:block;margin-top:12px">Cómo explicar nuestros precios</b>' +
+    '<div class="niv"><div><b>Estándar · unas 4 h</b><span class="small">La limpieza completa que necesita la mayoría: salón, cocina, baño, dormitorio, suelos, cristales por dentro y frigorífico.</span></div><div><b>Intensivo · 7–8 h</b><span class="small">Puesta a punto de una jornada: tapicerías por inyección-extracción, ozono y desmontaje de asientos. Para parados meses, humedad, olores o antes de vender.</span></div><div><b>Mantenimiento</b><span class="small">Para clientes habituales, entre limpiezas (máx. 60 días).</span></div></div>' +
+    '<p class="small" style="margin:8px 0 4px"><b>Por qué cuesta lo que cuesta:</b></p><ol class="small" style="margin:0 0 0 18px;padding:0">' + PORQUE.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
+    '<p class="small" style="margin:10px 0 4px"><b>La combinación que más recomendamos: estándar + exterior básico</b> (IVA incluido)</p><div class="combo">' + NAMES.map((n, i) => '<div><span>' + esc(n) + '</span><b>' + eur(RATES[i][1] + RATES[i][3]) + '</b></div>').join('') + '</div>' +
+    '<p class="small" style="margin:10px 0 4px"><b>Mensaje listo para WhatsApp</b></p><p class="small" id="gwa" style="background:#e9f6ef;border-radius:12px;padding:10px 12px;margin:0"><i>' + esc(GUIA_WA) + '</i></p><button class="btn sm ghost" id="gwac" style="margin-top:6px">Copiar mensaje</button>' +
+    '<p class="small" style="margin:10px 0 0;background:#fff4e5;border-radius:12px;padding:8px 12px">⚠️ <b>Regla:</b> nunca ofrecemos descuentos para cerrar. Se explica el valor.</p>' +
     '<b style="color:var(--navy);display:block;margin-top:12px">Cómo recomendarnos bien</b><ul class="small" style="margin:4px 0 0 18px;padding:0"><li>Por WhatsApp a quien tenga un vehículo que limpiar, o en tus estados y redes.</li><li>Si tienes un negocio, imprime tu QR y déjalo a la vista.</li><li>Cuenta tu experiencia si ya eres cliente.</li></ul>' +
     '<p class="small" style="background:#e9f6ef;border-radius:12px;padding:10px 12px;margin-top:8px"><i>«¡Hola! Te paso a los de Efecto Mariposa: limpian coches, furgonetas y autocaravanas a domicilio y lo dejan como nuevo. Con este enlace calculas el precio en un minuto: (tu enlace)»</i></p>' +
     '<b style="color:var(--navy)">Lo que no se puede hacer</b><ul class="small" style="margin:4px 0 0 18px;padding:0"><li>Prometer precios o descuentos que no estén publicados.</li><li>Enviar publicidad a quien no la quiere o hacer spam en grupos.</li><li>Pasarnos datos de otras personas sin su permiso.</li></ul>' +
     '<p class="small muted" style="margin-top:12px;border-top:1px solid #e3e8ef;padding-top:8px">Efecto Mariposa Clean · WhatsApp 614 065 526 · efectomariposaclean.es</p></div>' +
     '<button class="btn" id="gpr">Guardar en PDF o imprimir</button></div>';
   $('#gpr').onclick = () => window.print();
+  $('#gwac').onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(GUIA_WA) : Promise.reject()).then(() => toast('Mensaje copiado'), () => toast('Mantén pulsado el texto para copiarlo', true));
 }
 function viewColabora() {
   const me = S.me;
@@ -951,6 +982,7 @@ function route() {
   if (h.indexOf('s=') === 0) return viewSol(h.slice(2));
   if (h.indexOf('fotos=') === 0) return viewPhotos(h.slice(6));
   if (h.indexOf('camp=') === 0) return viewCamp(h.slice(5));
+  if (h.indexOf('recep=') === 0) return viewRecep(h.slice(6));
   if (h.indexOf('m=') === 0) return viewMagic(h.slice(2));
   if (h.indexOf('inv=') === 0) return viewInvite(h.slice(4));
   if (h.indexOf('bono=') === 0) return viewBonoUsar(h.slice(5));

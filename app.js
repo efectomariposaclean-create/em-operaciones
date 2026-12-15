@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.35.0';
+const VERSION = '4.36.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6291,7 +6291,8 @@ const _aj435 = VIEWS.ajustes;
 VIEWS.ajustes = function (r) {
   const v = _aj435(r);
   if (!v || !v.html || !SRV435() || !isDir()) return v;
-  const box = '<div class="card"><h2>🏕️ Camping El Escorial · CapFun</h2><p class="small muted" style="margin:4px 0 8px">Correo de recepción del camping: ahí llegan las confirmaciones de clientes. Si lo dejas vacío, llegan a tu correo.</p><div class="row" style="gap:8px"><input class="in grow" id="cpm" type="email" inputmode="email" placeholder="Cargando…" style="margin:0"><button class="btn sm" id="cpms">Guardar</button></div></div>';
+  const box = '<div class="card"><h2>🏕️ Camping El Escorial · CapFun</h2><p class="small muted" style="margin:4px 0 8px">Correo de recepción del camping: ahí llegan las confirmaciones de clientes. Si lo dejas vacío, llegan a tu correo.</p><div class="row" style="gap:8px"><input class="in grow" id="cpm" type="email" inputmode="email" placeholder="Cargando…" style="margin:0"><button class="btn sm" id="cpms">Guardar</button></div>' +
+    (verGE(srvVer(), '4.36.0') ? '<h3 class="segh" style="margin-top:14px">Panel de recepción</h3><p class="small muted" style="margin:2px 0 8px">Enlace privado para el ordenador de recepción: solo ven quién espera confirmación, sin ningún importe. Si se filtra, cámbialo y el anterior deja de funcionar.</p><div class="small" id="cprl" style="word-break:break-all;color:var(--muted)">Cargando…</div><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="cprc">Copiar enlace</button><button class="btn sm ghost" id="cprn">Cambiar enlace</button></div>' : '') + '</div>';
   const mk = '<button class="btn danger wide" style="margin-top:12px" data-act="logout">';
   v.html = v.html.indexOf(mk) >= 0 ? v.html.replace(mk, box + mk) : v.html + box;
   const m = v.mount;
@@ -6300,6 +6301,12 @@ VIEWS.ajustes = function (r) {
     const i = $('#cpm', el); if (!i) return;
     api('campCfg', {}).then(c => { i.value = c.email || ''; i.placeholder = c.defecto || 'recepcion@camping.es'; }).catch(() => { i.placeholder = 'recepcion@camping.es'; });
     $('#cpms', el).onclick = () => command(async () => { const c = await api('campCfgSave', { email: i.value.trim() }); i.value = c.email || ''; }, 'Correo de recepción guardado');
+    const rl = $('#cprl', el); if (!rl) return;
+    let url = '';
+    const load = nuevo => api('campPanel', nuevo ? { nuevo: true } : {}).then(r => { url = r.url; rl.textContent = url; });
+    load(false).catch(e => { rl.textContent = e.message; });
+    $('#cprc', el).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Enlace copiado'), () => toast(url));
+    $('#cprn', el).onclick = async () => { if (!(await confirmSheet('¿Cambiar el enlace de recepción?', 'El enlace actual dejará de funcionar. Tendrás que pasarles el nuevo.', 'Cambiar', true))) return; command(() => load(true), 'Enlace nuevo listo'); };
   };
   return v;
 };

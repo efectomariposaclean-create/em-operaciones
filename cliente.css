@@ -343,3 +343,13 @@ img,svg,video,canvas,iframe{max-width:100%}
 .cmes i{display:block;width:100%;max-width:22px;background:linear-gradient(180deg,#c9a24c,#a8842f);border-radius:5px 5px 2px 2px}
 .cmes small{font-size:10px;color:var(--muted,#6b7a86)}
 .note.ok{background:#e6f4ec;border-color:#bfe2cc;color:#16573e}
+/* v4.36 · Precios claros */
+details.qi{margin:-2px 4px 8px;font-size:12.5px;color:var(--muted,#5d6b76)}
+details.qi summary{cursor:pointer;color:var(--green);font-weight:600;padding:2px 0;list-style:none}
+details.qi summary::-webkit-details-marker{display:none}
+details.qi summary::before{content:'＋ '}details.qi[open] summary::before{content:'－ '}
+details.qi p,details.qi ol{margin:4px 0 0;line-height:1.5}details.qi ol{padding-left:18px}
+details.pq{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0 0}
+p.valor{font-size:12.5px;line-height:1.5;margin:-2px 0 10px;padding:8px 12px;background:#f7f3ea;border-left:3px solid #a8842f;border-radius:10px;color:#4a4130}
+.niv{display:grid;gap:6px;margin-top:6px}.niv div{background:#f6f8f9;border-radius:12px;padding:8px 12px}.niv b{display:block;color:var(--navy)}
+.combo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}.combo div{display:flex;justify-content:space-between;font-size:12.5px;border-bottom:1px dashed var(--line);padding:3px 0}.combo span{min-width:0}

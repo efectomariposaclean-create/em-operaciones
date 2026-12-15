@@ -1077,7 +1077,7 @@ function campEnviar_(s) {
     'Un cliente ha pedido la limpieza de su vehículo dentro del camping. Antes de que pueda reservar, necesitamos que recepción confirme que está alojado con vosotros.',
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">' + fila('Solicitud', s.numero) + fila('Nombre', nombre2_(s.nombre)) + fila('Parcela o reserva', c.parcela) + fila('Vehículo', String(s.vehiculo || '').split(' · ')[0]) + fila('Fecha deseada', fecha ? fecha.split('-').reverse().join('/') : 'Aún sin fecha') + '</table>',
     btn('Sí, es cliente del camping', campLink_(c.k, 'si'), '#176447', '#ffffff') + btn('No es cliente', campLink_(c.k, 'no'), '#eef2f4', '#16303f'),
-    '<span style="font-size:12.5px;color:#5f7480">Cada enlace sirve una sola vez. Al pulsarlo se abre una página de Efecto Mariposa Clean donde confirmas con un toque.</span>'
+    '<span style="font-size:12.5px;color:#5f7480">Cada enlace sirve una sola vez. Al pulsarlo se abre una página de Efecto Mariposa Clean donde confirmas con un toque.' + (props_().getProperty('CAMP_RECEP_K') ? ' También podéis verlas todas en vuestro <a href="' + campPanelUrl_() + '" style="color:#176447">panel de recepción</a>.' : '') + '</span>'
   ], '', '', 'Camping El Escorial');
   c.avisos = (Number(c.avisos) || 0) + 1; c.ultimo = iso_();
 }
@@ -1201,7 +1201,7 @@ colabData_ = function (k, privado) {
     anual: true, lugar: 'Camping El Escorial', periodo: per, meses: meses,
     acumulado: r2_(kom.reduce((t, c) => t + Number(c.importe || 0), 0)),
     servicios: kom.filter(c => c.factura).map(c => { const s = sols.find(y => y.factura === c.factura || (y.senal && y.senal.factura === c.factura)); return { fecha: dd_(c.fecha), vehiculo: s ? String(s.vehiculo || '').split(' · ')[0] : '', base: Number(c.base), importe: Number(c.importe), estado: c.estado }; }),
-    confirmaciones: sols.filter(s => s.camping && s.camping.estado === 'pendiente' && ['Cancelada', 'Rechazada', 'Hecha'].indexOf(s.estado) < 0).map(s => Object.assign({ k: s.camping.k }, campOut_(s)))
+    confirmaciones: []   // v4.36: las confirmaciones van solo al panel de recepción (sin dinero)
   });
   if (privado) { x.clientes = []; x.comisiones = (x.comisiones || []).map(c => Object.assign({}, c, { cliente: '', numero: '' })); }
   return x;
@@ -1228,4 +1228,39 @@ organizaMigrate_ = function () {
 Object.assign(PORTAL_ACTIONS, { pCamp: pCamp_, pCampResp: pCampResp_, cCampResp: cCampResp_, campConfirmar: campConfirmar_, campReenviar: campReenviar_, campCfg: campCfg_, campCfgSave: campCfgSave_ });
 Object.assign(PORTAL_OPEN, { pCamp: 1, pCampResp: 1, cCampResp: 1 });
 
-var EM_FIN = '4.35.0';
+/* =====================================================================
+   v4.36 · Panel de recepción del camping (enlace privado, sin dinero)
+   Separado del área de dirección de CapFun: aquí solo se confirma quién es cliente.
+   ===================================================================== */
+function campPanelUrl_() { return clientUrl_() + '#recep=' + props_().getProperty('CAMP_RECEP_K'); }
+function campPanelK_(k) {
+  const ok = props_().getProperty('CAMP_RECEP_K');
+  if (!ok || String(k || '') !== ok) fail_('Este enlace de recepción ya no es válido. Pide el nuevo a Efecto Mariposa Clean (614 065 526).');
+}
+function pCampPanel_(d) {
+  throttle_('recep:' + String(d.p || '').slice(0, 10), 60);
+  campPanelK_(d.p);
+  const sols = read_('Solicitudes').filter(s => s.camping && ['Cancelada', 'Rechazada'].indexOf(s.estado) < 0);
+  const pend = sols.filter(s => s.camping.estado === 'pendiente' && s.estado !== 'Hecha').map(s => Object.assign({ k: s.camping.k }, campOut_(s)));
+  const hechas = sols.filter(s => s.camping.estado !== 'pendiente').sort((a, b) => String(b.camping.at).localeCompare(String(a.camping.at))).slice(0, 15).map(s => campOut_(s));
+  return { pendientes: pend, recientes: hechas };   // sin precios, teléfonos ni correos
+}
+function pCampPanelResp_(d) {
+  throttle_('recepr:' + String(d.p || '').slice(0, 10), 30);
+  campPanelK_(d.p);
+  return locked_(() => {
+    const s = campByK_(d.k);
+    if (s.camping.estado !== 'pendiente') return Object.assign(campOut_(s), { ya: true });
+    campResp_(s, !!d.ok, 'Recepción del camping' + (clean_(d.quien, 60) ? ' · ' + clean_(d.quien, 60) : ''));
+    return campOut_(s);
+  });
+}
+function campPanel_(d, u) {
+  admin_(u);
+  if (d.nuevo || !props_().getProperty('CAMP_RECEP_K')) props_().setProperty('CAMP_RECEP_K', 'r' + secret_().slice(0, 28));   // el anterior deja de valer
+  return { url: campPanelUrl_() };
+}
+Object.assign(PORTAL_ACTIONS, { pCampPanel: pCampPanel_, pCampPanelResp: pCampPanelResp_, campPanel: campPanel_ });
+Object.assign(PORTAL_OPEN, { pCampPanel: 1, pCampPanelResp: 1 });
+
+var EM_FIN = '4.36.0';
