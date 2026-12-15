@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.39.0';
+const VERSION = '4.40.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6326,7 +6326,7 @@ VIEWS.solicitud = function (r) {
 };
 
 /* ---------- v4.39 · Camping: entrada y salida de nuestro equipo ---------- */
-const SRV439 = () => verGE(srvVer(), '4.39.0');
+const SRV439 = () => verGE(srvVer(), '4.40.0');
 function campEntradasHtml(c, id) {
   const e = c.entradas || [], last = e[e.length - 1], dentro = !!(last && !last.sale);
   const hm = v => v ? new Date(v).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }) : '';
