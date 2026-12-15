@@ -178,7 +178,7 @@ function tareasCoordinacion_() {
   });
   read_('Servicios').filter(s => s.cerrado && day_(s.cerrado) === ayer).forEach(s => {
     const cl = cls.find(c => c.id === s.cliente) || {};
-    if (cl.tipo === 'empresa' && /k2|albatros/i.test(cl.nombre || '')) return;
+    if (cl.tipo === 'empresa' && (typeof FLOTA_FIJA_RE !== 'undefined' && FLOTA_FIJA_RE.test(cl.nombre || ''))) return;
     crear(quienCom_(cl, users), '¿Qué tal ha ido? · ' + (cl.nombre || ''), 'Llamada de posventa: ' + [s.matricula, s.vehiculo, s.tipo].filter(Boolean).join(' · ') + '. Pregunta si está contento, pide reseña si lo está y ofrece el próximo mantenimiento.', '', s.cliente);
   });
 }

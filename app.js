@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.43.0';
+const VERSION = '4.44.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6413,6 +6413,99 @@ VIEWS.solicitud = function (r) {
   const m = v.mount;
   v.mount = el => { if (m) m(el); campEntradasBind(el, { solicitud: s.id }, async () => { S.sol = await api('solGet', { id: s.id }); }); };
   return v;
+};
+
+/* ---------- v4.44 · Marketing y redes de un vistazo + calendario de contenido con vídeo ---------- */
+const SRV444 = () => verGE(srvVer(), '4.44.0');
+const RED44 = { Instagram: ['📸', 'IG', '#d1507f'], TikTok: ['🎵', 'TT', '#102d48'], Google: ['📍', 'G', '#1f7a58'], Facebook: ['👍', 'FB', '#2a6fdb'] };
+const red44 = r => RED44[r] || ['✳️', String(r || '·').slice(0, 2), '#8a9ba4'];
+const num44 = v => v === null || v === undefined || v === '' ? '—' : Number(v).toLocaleString('es-ES');
+const isVid44 = u => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
+function mkBlock44(ic, tit, sem, big, lines, href) {
+  return '<' + (href ? 'a href="' + href + '"' : 'div') + ' class="card mk44 ' + sem + '"><div class="mk44h"><span>' + ic + '</span><b>' + esc(tit) + '</b><i class="mk44d" title="' + (sem === 'ok' ? 'Va bien' : sem === 'warn' ? 'Mejorable' : sem === 'bad' ? 'Atención' : 'Sin datos') + '"></i></div>' +
+    '<div class="mk44b">' + big + '</div><div class="mk44l">' + lines.filter(Boolean).map(l => '<div>' + l + '</div>').join('') + '</div></' + (href ? 'a' : 'div') + '>';
+}
+function mkResumen44(P) {
+  const C = P.contenido, R = P.redes.ult, ig = R.Instagram, tt = R.TikTok, g = R.Google, w = P.web, A = P.aurora, K = P.captacion, hoy = P.hoy;
+  const diasRedes = P.redes.fecha ? Math.round((new Date(hoy) - new Date(P.redes.fecha)) / 864e5) : null;
+  const hi = k => { const h = P.redes.hist[k] || []; return h.length > 1 ? (h[h.length - 1].seguidores || 0) - (h[h.length - 2].seguidores || 0) : null; };
+  const dlt = v => v === null ? '' : ' <small class="' + (v >= 0 ? 'up' : 'dn') + '">' + (v >= 0 ? '+' : '') + v + '</small>';
+  const pr = C.porRed30 || {}, porRed = Object.keys(RED44).filter(k => pr[k]).map(k => RED44[k][0] + ' ' + pr[k]).join(' · ') || 'nada en 30 días';
+  const wOk = w && w.paginas ? w.paginas.filter(p => p.ok).length : null;
+  const B = [
+    mkBlock44('🗓️', 'Publicaciones', C.semana >= 3 ? 'ok' : C.semana >= 1 || C.programadas14 >= 3 ? 'warn' : 'bad', '<b>' + C.semana + '</b><small>esta semana · objetivo 3</small>',
+      [C.mes + ' en 30 días: ' + porRed, C.programadas14 + ' programadas para 14 días'], '#/contenido'),
+    mkBlock44('📸', 'Instagram', !ig ? '' : (ig.publicaciones7 || 0) >= 3 ? 'ok' : 'warn', ig ? '<b>' + num44(ig.seguidores) + dlt(hi('Instagram')) + '</b><small>seguidores</small>' : '<small>Sin datos todavía</small>',
+      ig ? ['Alcance 7 días: ' + num44(ig.alcance7), 'Interacciones 30 días: ' + num44(ig.interacciones30)] : ['Pulsa «Actualizar redes»']),
+    mkBlock44('🎵', 'TikTok', !tt ? '' : (tt.publicaciones30 || 0) >= 4 ? 'ok' : 'warn', tt ? '<b>' + num44(tt.seguidores) + dlt(hi('TikTok')) + '</b><small>seguidores</small>' : '<small>Sin datos todavía</small>',
+      tt ? ['Vídeos 30 días: ' + num44(tt.publicaciones30), 'Vistas 30 días: ' + num44(tt.vistas30)] : ['Pulsa «Actualizar redes»']),
+    mkBlock44('📍', 'Google (ficha)', !g ? '' : g.sinResponder ? 'bad' : (g.nota || 0) >= 4.5 ? 'ok' : 'warn', g ? '<b>' + (g.nota ? String(g.nota).replace('.', ',') + ' ★' : '—') + '</b><small>' + num44(g.resenas) + ' reseñas</small>' : '<small>Sin datos todavía</small>',
+      g ? [(g.sinResponder ? '<b class="bad">' + g.sinResponder + ' reseña(s) sin responder</b>' : 'Todas las reseñas respondidas'), 'Clics 30 días: 📞 ' + num44(g.clicsLlamar) + ' · 🌐 ' + num44(g.clicsWeb) + ' · 🧭 ' + num44(g.clicsRuta), 'Publicaciones 30 días: ' + (pr.Google || 0)] : ['Pulsa «Actualizar redes»']),
+    mkBlock44('🌐', 'Página web', !w ? '' : (w.avisos || []).length ? ((w.paginas || []).some(p => !p.ok) ? 'bad' : 'warn') : 'ok', w ? '<b>' + (wOk === null ? '—' : wOk + '/' + w.paginas.length) + '</b><small>páginas abren bien</small>' : '<small>Sin revisar</small>',
+      w ? ['Velocidad en móvil: ' + (w.movil === null || w.movil === undefined ? '—' : w.movil + '/100') + (w.seo ? ' · SEO ' + w.seo + '/100' : '')].concat((w.avisos || []).slice(0, 2).map(a => '⚠️ ' + esc(a))) : ['Se revisa cada lunes o con «Actualizar redes»']),
+    mkBlock44('✨', 'Aurora (web)', A.conversaciones30 ? 'ok' : 'warn', '<b>' + A.conversaciones7 + '</b><small>conversaciones esta semana</small>',
+      [A.conversaciones30 + ' en 30 días · ' + A.mensajes30 + ' mensajes', Object.keys(A.acciones || {}).length ? 'Acabaron en: ' + Object.keys(A.acciones).map(k => esc(k) + ' ' + A.acciones[k]).join(' · ') : ''], '#/ia'),
+    mkBlock44('📨', 'Captación', K.correos7 >= 10 ? 'ok' : K.correos7 ? 'warn' : 'bad', '<b>' + K.correos7 + '</b><small>correos esta semana</small>',
+      [K.correos30 + ' correos y ' + K.llamadasHechas30 + ' llamadas en 30 días', K.respuestas30 + ' respuestas · ' + K.llamadasProgramadas + ' llamadas programadas', K.porRevisar ? K.porRevisar + ' correos para revisar' : ''], '#/captacion')
+  ];
+  const mx = Math.max(4, ...C.semanas.map(s => s.n)), Rv = P.revision;
+  const pedida = P.pedida ? '<span class="chip warn">Pedida · llega mañana a primera hora</span>' : '';
+  return '<div class="mk44top"><div class="grow"><b>Todo tu marketing de un vistazo</b><div class="tiny muted">Redes: ' + (P.redes.fecha ? 'datos de Metricool del ' + esc(penDiaTxt(P.redes.fecha)) + (diasRedes > 7 ? ' <b class="bad">(antiguos)</b>' : '') : 'aún sin datos de Metricool') + '. Se actualizan los lunes, cuando tu agenda tiene «revisar redes» o al pulsar el botón.</div></div>' + pedida +
+    '<button class="btn sm ghost" id="mkp44">' + icon('refresh', 's') + 'Actualizar redes</button></div>' +
+    '<div class="mk44leg tiny muted"><span><i class="mk44d ok"></i>Va bien</span><span><i class="mk44d warn"></i>Mejorable</span><span><i class="mk44d bad"></i>Atención</span><span><i class="mk44d"></i>Sin datos</span></div>' +
+    '<div class="mk44g">' + B.join('') + '</div>' +
+    '<div class="card mrev"><div class="row between"><h2>' + icon('spark', 's') + ' Revisión de tu marketing</h2><button class="btn sm green" id="mrv44">' + (Rv ? 'Revisar de nuevo' : 'Revisar ahora') + '</button></div>' +
+    (Rv ? '<div class="mrh"><span class="mrn" style="--p:' + (Rv.nota * 10) + '"><b>' + Rv.nota + '</b><small>/10</small></span><div><b>' + esc(Rv.titular) + '</b><div class="tiny muted">' + esc(fDate(Rv.fecha, true)) + ' · cada lunes se hace sola</div></div></div><div class="mrg"><div><h3>✅ Va bien</h3><ul>' + Rv.bien.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div><div><h3>🔧 A mejorar</h3><ul>' + Rv.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div><h3>🎯 Esta semana</h3><ol>' + Rv.acciones.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>'
+      : '<p class="small muted">Pulsa «Revisar ahora»: miro publicaciones, redes, Google, web, Aurora y captación y te digo qué va bien y qué hacer esta semana. Cada lunes se hace sola.</p>') + '</div>' +
+    '<div class="card"><h2>Publicaciones por semana <small class="tiny muted">(todas las redes · línea = objetivo 3)</small></h2><div class="vbars">' + C.semanas.map(s => '<div class="vb"><div class="vt"><i style="height:' + Math.round(100 * s.n / mx) + '%" class="' + (s.n >= 3 ? 'ok' : '') + '"></i><em style="bottom:' + Math.round(300 / mx) + '%"></em></div><b>' + s.n + '</b><small>' + esc(s.desde.slice(8, 10) + '/' + s.desde.slice(5, 7)) + '</small></div>').join('') + '</div></div>' +
+    (A.ultimas && A.ultimas.length ? '<div class="card"><h2>✨ Lo último que preguntan a Aurora</h2><div class="list">' + A.ultimas.map(q => '<div class="li"><div class="grow small">' + esc(q.pregunta) + '</div><span class="tiny muted">' + esc(penDiaTxt(q.fecha)) + (q.accion ? ' · ' + esc(q.accion) : '') + '</span></div>').join('') + '</div></div>' : '');
+}
+const _mk44 = VIEWS.marketing;
+VIEWS.marketing = function () {
+  const tab = S.ui.mkt2 || 'resumen';
+  if (!isAdmin() || !SRV444() || tab !== 'resumen') return _mk44.apply(this, arguments);
+  const T = [['resumen', 'chart', 'Resumen'], ['fotos', 'image', 'Fotos de servicios'], ['plan', 'calendar', 'Publicaciones'], ['redes', 'mega', 'Redes y ofertas']];
+  const tabs = '<div class="iatabs">' + T.map(t => '<button data-mk2="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + icon(t[1], 's') + t[2] + '</button>').join('') + '</div>';
+  return { title: 'Marketing y redes', back: true, html: tabs + '<div id="mk44" style="margin-top:12px">' + (S.mk44 ? mkResumen44(S.mk44) : '<div class="card empty">Cargando…</div>') + '</div>', mount: el => {
+    $$('[data-mk2]', el).forEach(b => b.onclick = () => { S.ui.mkt2 = b.dataset.mk2; render(); });
+    const wire = () => {
+      const p = $('#mkp44', el); if (p) p.onclick = async () => { p.disabled = true; try { S.mk44 = await api('mktPedir', {}, 90000); draw(); toast('Pedido. Mañana a primera hora tendrás las redes al día; si lo quieres ya, dile a Claude «actualiza redes».'); } catch (e) { toast(e.message, true); p.disabled = false; } };
+      const r = $('#mrv44', el); if (r) r.onclick = async () => { r.disabled = true; r.textContent = 'Revisando…'; try { S.mk44.revision = await api('mktRevision', {}, 120000); draw(); } catch (e) { toast(e.message, true); r.disabled = false; r.textContent = 'Revisar ahora'; } };
+    };
+    const draw = () => { const b = $('#mk44', el); if (b && S.mk44) { b.innerHTML = mkResumen44(S.mk44); wire(); } };
+    if (S.mk44) wire();
+    api('mktPanel', {}, 90000).then(x => { S.mk44 = x; if (route().name === 'marketing') draw(); }).catch(e => { const b = $('#mk44', el); if (b && !S.mk44) b.innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+  } };
+};
+function ctDetalle44(i) {
+  const r = red44(i.red), M = i.media || [];
+  const med = M.length ? '<div class="ct44m">' + M.map(u => isVid44(u) ? '<video src="' + esc(u) + '" controls playsinline preload="metadata"></video>' : '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="" loading="lazy"></a>').join('') + '</div>'
+    : '<div class="note small">Aún no tengo el vídeo o la imagen de esta publicación. Claude lo trae de Metricool en la revisión de la mañana. Mientras, ábrela en Metricool.</div>';
+  sheet(r[0] + ' ' + (i.red || '') + ' · ' + penDiaTxt(i.fecha) + (i.hora ? ' · ' + i.hora : ''),
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="chip ' + (i.estado === 'Publicado' ? 'ok' : i.estado === 'Cancelado' ? 'bad' : 'warn') + '">' + esc(i.estado || '') + '</span>' + (i.formato ? '<span class="chip">' + esc(i.formato) + '</span>' : '') + '</div>' +
+    med + (i.titulo ? '<h3 style="margin:10px 0 4px">' + esc(i.titulo) + '</h3>' : '') + (i.texto ? '<p class="small" style="white-space:pre-wrap;margin:0">' + esc(i.texto) + '</p>' : '') +
+    '<a class="btn ghost wide" style="margin-top:12px" target="_blank" rel="noopener" href="https://app.metricool.com/planner">' + icon('ext', 's') + 'Abrir en Metricool</a>');
+}
+const _ct44 = VIEWS.contenido;
+VIEWS.contenido = function () {
+  if (!isDir() || !SRV444()) return _ct44.apply(this, arguments);
+  const off = S.ui.ct44 || 0;
+  return { title: 'Contenido de redes', html: '<div id="ctx"><div class="card empty">Cargando…</div></div>', mount: el => {
+    const h0 = C.hoy(), lun = penAddDays(h0, -((new Date(h0 + 'T12:00:00Z').getUTCDay() + 6) % 7)), desde = penAddDays(lun, off);
+    api('contenido', { desde: desde, dias: 14 }, 60000).then(x => {
+      const dias = []; for (let i = 0; i < 14; i++) dias.push(penAddDays(x.desde, i));
+      const L = x.items.filter(i => i.estado !== 'Cancelado'), cnt = k => L.filter(i => i.red === k).length;
+      const pubN = L.filter(i => i.estado === 'Publicado').length, progN = L.length - pubN;
+      $('#ctx', el).innerHTML =
+        '<div class="ct44nav"><button class="btn sm ghost" data-ct="-14">‹ Anteriores</button><b>' + esc(penDiaTxt(x.desde)) + ' – ' + esc(penDiaTxt(x.hasta)) + '</b><button class="btn sm ghost" data-ct="14">Siguientes ›</button>' + (off ? '<button class="btn sm" data-ct="0">Hoy</button>' : '') + '</div>' +
+        '<div class="o30tiles">' + o30Tile(L.length, 'publicaciones', L.length >= 6 ? 'ok' : 'warn', pubN + ' publicadas · ' + progN + ' programadas') + Object.keys(RED44).filter(k => k !== 'Facebook' || cnt(k)).map(k => o30Tile(cnt(k), RED44[k][0] + ' ' + k, '', '')).join('') + '</div>' +
+        '<div class="ct44leg tiny">' + Object.keys(RED44).filter(k => k !== 'Facebook' || cnt(k)).map(k => '<span><em style="--c:' + RED44[k][2] + '">' + RED44[k][1] + '</em>' + RED44[k][0] + ' ' + k + '</span>').join('') + '<span>✓ ya publicada</span><span class="muted">Toca una para ver el vídeo o la imagen</span></div>' +
+        '<div class="card"><div class="o30cal">' + dias.map(d => { const D = x.items.filter(i => i.fecha === d); return '<div class="' + (d === C.hoy() ? 'on' : '') + (D.length ? '' : ' vac') + '"><small>' + esc(penDiaTxt(d)) + '</small>' + D.map(i => { const r = red44(i.red), ix = x.items.indexOf(i); return '<button class="ctp ct44' + (i.estado === 'Publicado' ? ' done' : '') + (i.estado === 'Cancelado' ? ' canc' : '') + '" data-ci="' + ix + '" style="--c:' + r[2] + '"><em>' + r[1] + '</em><span><b>' + esc(i.hora || '—') + '</b> ' + esc((i.formato ? i.formato + ' · ' : '') + (i.titulo || '')) + '</span>' + (i.estado === 'Publicado' ? '<i>✓</i>' : (i.media || []).length ? '<i>' + ((i.media || []).some(isVid44) ? '▶' : '🖼') + '</i>' : '') + '</button>'; }).join('') + '</div>'; }).join('') + '</div>' +
+        '<p class="tiny muted" style="margin-top:8px">' + (x.actualizado ? 'Traído de Metricool el ' + esc(new Date(x.actualizado).toLocaleString('es-ES')) + '. ' : '') + 'Claude lo trae cada mañana en su revisión. Para programar, usa Metricool o pídeselo a Claude. <a href="#/marketing">Ver el resumen de marketing ›</a></p></div>';
+      $$('[data-ct]', el).forEach(b => b.onclick = () => { const v = Number(b.dataset.ct); S.ui.ct44 = v ? off + v : 0; render(); });
+      $$('[data-ci]', el).forEach(b => b.onclick = () => ctDetalle44(x.items[Number(b.dataset.ci)]));
+    }).catch(e => { $('#ctx', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+  } };
 };
 
 start();
