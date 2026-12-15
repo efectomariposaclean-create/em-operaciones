@@ -618,13 +618,18 @@ async function viewMagic(m) {
 }
 async function viewArea(tab, cached) {
   if (!S.token) return go('entrar');
-  tab = tab || LS.get('tab', 'inicio'); if (!S.preview) LS.set('tab', tab);
+  const entrada = !tab;   // al entrar al área (no al tocar una pestaña)
+  tab = tab || LS.get('tab', 'inicio');
   if (!S.me) APP.innerHTML = top('Mi área', 'Efecto Mariposa', null) + '<div class="spin"></div>';
   if (!(cached && S.me)) { try { S.me = await api('cMe', {}); } catch (e) { if (!S.me) return viewError(e.message); } }
   const me = S.me;
   S.cuenta = me.cuenta; LS.set('cuenta', me.cuenta);
+  // v4.42 · Cuentas solo de colaborador (sin servicios propios): al entrar se abre directamente su pestaña Colaborador
+  const soloColab = !!me.cuenta.colab && !(me.solicitudes || []).length && !(me.servicios || []).length && !(me.facturas || []).length && !(me.monedero || []).length;
+  if (entrada && soloColab) tab = 'colab';
+  if (me.esEmpresa && tab === 'monedero') tab = 'inicio';
+  if (!S.preview) LS.set('tab', tab);
   if ((me.cuenta.tipo === 'empresa' || me.cuenta.tipo === 'colaborador') && (!me.esEmpresa || tab === 'flota')) return viewBiz(me, tab);
-  if (me.esEmpresa && (!tab || tab === 'monedero' || (tab === 'inicio' && !LS.get('tabEmp', 0) && me.cuenta.colab))) { tab = me.cuenta.colab ? 'colab' : 'inicio'; LS.set('tabEmp', 1); }
   const chip = e => '<span class="st ' + (e === 'Hecha' || e === 'Programada' || e === 'Entregado' || e === 'Listo' ? 'ok' : /Rechaz|Cancel/.test(e) ? 'bad' : '') + '">' + esc(e) + '</span>';
   const fd = d => d ? new Date(d.length === 10 ? d + 'T12:00:00Z' : d).toLocaleDateString('es-ES') : '';
   const TABS = (me.esEmpresa ? [['inicio', 'Inicio', 'home'], ['docs', 'Documentos', 'doc']].concat(me.portal ? [['flota', 'Mi flota', 'ticket']] : []) : [['inicio', 'Inicio', 'home'], ['docs', 'Documentos', 'doc'], ['monedero', 'Monedero', 'wallet']]).concat(me.cuenta.colab ? [['colab', 'Colaborador', 'hand']] : []).concat([['cuenta', 'Perfil', 'user']]);
@@ -1074,7 +1079,7 @@ function route() {
   if (h.indexOf('m=') === 0) return viewMagic(h.slice(2));
   if (h.indexOf('inv=') === 0) return viewInvite(h.slice(4));
   if (h.indexOf('bono=') === 0) return viewBonoUsar(h.slice(5));
-  if (h.indexOf('ver=') === 0) { S.preview = true; S.token = h.slice(4); S.me = null; history.replaceState(null, '', location.pathname + '#area'); return viewArea('inicio'); }
+  if (h.indexOf('ver=') === 0) { S.preview = true; S.token = h.slice(4); S.me = null; history.replaceState(null, '', location.pathname + '#area'); return viewArea(); }
   if (h.indexOf('info=') === 0) return viewInfo(h.slice(5));
   if (h === 'presupuesto') return viewQuote();
   if (h === 'nuevo') { S.q = S.q || defQ(); return go('presupuesto'); }
