@@ -1263,4 +1263,4 @@ function campPanel_(d, u) {
 Object.assign(PORTAL_ACTIONS, { pCampPanel: pCampPanel_, pCampPanelResp: pCampPanelResp_, campPanel: campPanel_ });
 Object.assign(PORTAL_OPEN, { pCampPanel: 1, pCampPanelResp: 1 });
 
-var EM_FIN = '4.36.0';
+var EM_FIN = '4.37.0';

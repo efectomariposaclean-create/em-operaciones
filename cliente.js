@@ -149,13 +149,13 @@ function calc(q) {
   t = Math.round(t * 100) / 100;
   const acc = !!S.token, bien = (!acc || (S.cuenta && S.cuenta.bienvenida)) && t >= MIN_BIEN;
   const brisa = q.ck ? (t >= 300 ? 10 : t >= 150 ? 5 : 0) : 0;
-  const pct = Math.max(acc && bien ? 10 : q.sm ? 5 : 0, brisa);          // sin cuenta, el 10 % solo se enseña como ventaja
+  const pct = Math.max(acc && bien ? 10 : 0, brisa);   // v4.37: «en San Martín» ya no descuenta          // sin cuenta, el 10 % solo se enseña como ventaja
   return { bruto: t, pct: pct, brisa: brisa && brisa >= pct ? brisa : 0, desc: Math.round(t * pct) / 100, bien: bien, conCuenta: !acc && bien && brisa < 10 ? Math.round(t * 90) / 100 : 0 };
 }
 function selOf(q) {
   const cp = q.w === 3 ? { parc: String(q.parc || '').trim(), campOk: !!q.campOk } : {};
-  if (q.tipo === 'coche') return Object.assign({ tipo: 'coche', v: q.cv, s: q.cs, seats: q.cx.indexOf('tap') >= 0 ? 0 : q.seats, ex: q.cx.slice(), w: q.w, rec: q.w === 2 && q.rec, sm: q.w !== 3 && q.sm, ck: q.ck }, cp);
-  return Object.assign({ tipo: 'auto', v: q.v, a: q.a, st: q.st, s: q.s, ex: q.ex, seat: q.s === 2 ? 0 : q.seat, bed: q.bed, xt: q.xt.map(k => ({ 49: 'oz', 59: 'pl', 39: 'fr' }[k] || k)).filter(k => !(q.s === 2 && k === 'oz')), w: q.w, rec: q.w === 2 && q.rec, sm: q.w !== 3 && q.sm, ck: q.ck }, cp);
+  if (q.tipo === 'coche') return Object.assign({ tipo: 'coche', v: q.cv, s: q.cs, seats: q.cx.indexOf('tap') >= 0 ? 0 : q.seats, ex: q.cx.slice(), w: q.w, rec: q.w === 2 && q.rec, sm: false, enSM: q.w !== 3 && !!q.sm, ck: q.ck }, cp);
+  return Object.assign({ tipo: 'auto', v: q.v, a: q.a, st: q.st, s: q.s, ex: q.ex, seat: q.s === 2 ? 0 : q.seat, bed: q.bed, xt: q.xt.map(k => ({ 49: 'oz', 59: 'pl', 39: 'fr' }[k] || k)).filter(k => !(q.s === 2 && k === 'oz')), w: q.w, rec: q.w === 2 && q.rec, sm: false, enSM: q.w !== 3 && !!q.sm, ck: q.ck }, cp);
 }
 
 /* ---------------- v4.12 · PDF al momento y área más viva ---------------- */
@@ -376,7 +376,7 @@ function viewQuote() {
       opt('w', 1, 'A domicilio', 'Casa, parcela o nave. Si no hay agua o luz, llevamos generador y depósito (puede llevar suplemento).', auto ? '+10 %' : 'Sin recargo', q.w === 1) +
       (q.w === 3 ? '' : '<div class="chips" style="margin-top:4px">' + chip('sm', !q.sm, (q.sm ? '✓ ' : '+ ') + 'Mi vehículo está en San Martín de la Vega', '', q.sm) + '</div>') +
       '<p class="note warn" style="margin-top:8px">¿Varias limpiezas al año? Con un <b>bono</b> ahorras hasta un 12 % (Escapadas, Temporadas, Siempre a punto). Pregúntanos al enviar.</p>' + (q.tipo === 'coche' ? '' : PORQUE_HTML);
-    const dtxt = C.brisa ? 'Oferta especial de Aurora −' + C.brisa + ' % (enviándolo hoy)' : C.conCuenta ? 'Con tu cuenta (−10 % en el 1.er servicio)' : C.pct === 10 ? 'Bienvenida: −10 % en tu primer servicio' : C.pct === 5 ? 'Vehículos en San Martín de la Vega −5 %' : 'Desde 150 €: −10 % al crear tu cuenta';
+    const dtxt = C.brisa ? 'Oferta especial de Aurora −' + C.brisa + ' % (enviándolo hoy)' : C.conCuenta ? 'Con tu cuenta (−10 % en el 1.er servicio)' : C.pct === 10 ? 'Bienvenida: −10 % en tu primer servicio' : 'Desde 150 €: −10 % al crear tu cuenta';
     const damt = C.conCuenta ? eur(C.conCuenta) : C.pct ? '−' + eur(C.desc) : '';
     APP.innerHTML = top('Tu presupuesto en 1 minuto', 'Paso 1 de 3 · sin cuenta', '') + '<div class="pad">' + h + '</div>' +
       '<div class="bar"><div class="in2"><div class="dsc' + (C.pct || C.conCuenta ? ' on' : '') + '"><span>' + esc(dtxt) + '</span><b>' + damt + '</b></div><div class="row"><div class="tot"><small>Total IVA incluido</small><b>' + eur(C.bruto - C.desc) + '</b></div><a class="btn" href="#datos" id="qgo">Continuar</a></div><div class="small muted" style="font-size:10.5px;margin-top:3px">Lo revisamos con tus fotos y te llamamos si algo no cuadra. <button type="button" class="pdfl" id="qpdf">Descargar en PDF</button></div></div></div>';

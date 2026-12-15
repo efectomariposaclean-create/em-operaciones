@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.36.0';
+const VERSION = '4.37.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6308,6 +6308,18 @@ VIEWS.ajustes = function (r) {
     $('#cprc', el).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Enlace copiado'), () => toast(url));
     $('#cprn', el).onclick = async () => { if (!(await confirmSheet('¿Cambiar el enlace de recepción?', 'El enlace actual dejará de funcionar. Tendrás que pasarles el nuevo.', 'Cambiar', true))) return; command(() => load(true), 'Enlace nuevo listo'); };
   };
+  return v;
+};
+
+/* ---------- v4.37 · «Vehículo en San Martín» solo informativo ---------- */
+const _sol437 = VIEWS.solicitud;
+VIEWS.solicitud = function (r) {
+  const v = _sol437(r);
+  const s = S.sol && S.sol.id === r.id ? S.sol : null;
+  if (!v || !v.html || !s || !s.sel || !(s.sel.enSM || s.sel.sm)) return v;
+  const b = '<div class="banner" style="margin:0 0 12px;background:#fff8ea;color:#7a5a1c">📍 <span class="grow"><b>Vehículo en San Martín de la Vega.</b> No lleva descuento automático: decide tú si le haces alguno al coordinar.</span></div>';
+  const mk = '<div class="card"><h2>Fotos del cliente</h2>';
+  v.html = v.html.indexOf(mk) >= 0 ? v.html.replace(mk, b + mk) : b + v.html;
   return v;
 };
 

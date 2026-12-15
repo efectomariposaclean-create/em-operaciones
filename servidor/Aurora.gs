@@ -27,7 +27,7 @@ const AURORA_FAQ = [
   'P: ¿Qué es el área de clientes? R: Tu espacio privado: pedir presupuesto en 1 minuto, reservar, ver tus servicios en directo, descargar facturas y documentos, tu monedero con bonos y saldo, e «Invita y gana». Se instala en el móvil como una app.',
   'P: ¿Cómo instalo la app? R: Entra en tu área y pulsa «Instalar app» (en iPhone: Compartir › Añadir a pantalla de inicio; en Android: Instalar).',
   'P: ¿Qué son los bonos? R: Packs de limpiezas con descuento: Escapadas −7 %, Temporadas −10 % y Siempre a punto −12 %. Se pagan en dos mitades y las limpiezas quedan en tu monedero.',
-  'P: ¿Qué descuentos hay? R: −10 % en tu primera limpieza desde 150 € si creas tu cuenta; −5 % si el vehículo está en San Martín de la Vega; bonos. No se suman: se aplica el mejor.',
+  'P: ¿Qué descuentos hay? R: −10 % en tu primera limpieza desde 150 € si creas tu cuenta y los bonos (solo limpieza interior). No se suman: se aplica el mejor. No hay descuento automático por tener el vehículo en San Martín de la Vega: no lo prometas.',
   'P: ¿Qué es Invita y gana? R: En tu área (Monedero) tienes tu enlace y tu QR. Por cada amigo que haga su primera limpieza de 150 € o más (IVA incluido) te damos 10 € de saldo y tu amigo tiene un 10 % en la primera.',
   'P: ¿Qué es ser colaborador? R: Si nos recomiendas a otros (club, trabajo, concesionario, parking, camping), ganas entre un 10 % y un 15 % de lo que facturen, sin inversión. Se pide desde la web o tu área.',
   'P: ¿Qué son las ofertas? R: Si en tu perfil aceptas «recibir ofertas», te avisamos de promociones de temporada. Puedes quitarlo cuando quieras.',
