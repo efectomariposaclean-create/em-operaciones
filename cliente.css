@@ -333,3 +333,13 @@ html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
 .card,.o30b .c,.li{overflow-wrap:anywhere;min-width:0}
 img,svg,video,canvas,iframe{max-width:100%}
 
+/* v4.35 · Camping El Escorial · CapFun */
+.camp{background:#f7f3ea;border:1px solid #eadfc8;border-radius:14px;padding:12px;margin:6px 0 10px}
+.campw{border-left:4px solid #a8842f}
+.campc{position:relative;overflow:hidden}
+.campc .cwm{position:absolute;right:-30px;bottom:-30px;width:170px;opacity:.07;pointer-events:none}
+.cmes{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:84px}
+.cmes div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:0}
+.cmes i{display:block;width:100%;max-width:22px;background:linear-gradient(180deg,#c9a24c,#a8842f);border-radius:5px 5px 2px 2px}
+.cmes small{font-size:10px;color:var(--muted,#6b7a86)}
+.note.ok{background:#e6f4ec;border-color:#bfe2cc;color:#16573e}

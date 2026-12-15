@@ -17,7 +17,7 @@ const P_SEAT = 24.20;
 const P_XT = { oz: ['Ozono', 49], pl: ['Recuperación e hidratación de plásticos exteriores', 59], fr: ['Frigorífico con exceso de suciedad', 24.20] };
 const P_AGES = { 0: 'Hasta 5 años', 10: 'De 5 a 10 años', 25: 'Más de 10 años' };
 const P_STATES = ['Habitual', 'Suciedad acumulada', 'Recuperación'];
-const P_PLACES = ['Recinto de Alcalá de Henares', 'A domicilio', 'Base de San Martín de la Vega'];
+const P_PLACES = ['Recinto de Alcalá de Henares', 'A domicilio', 'Base de San Martín de la Vega', 'Camping El Escorial (CapFun)'];
 const P_MIN_BIENVENIDA = 150;          // € IVA incluido, antes del descuento
 const P_ESTADOS = ['Recibida', 'Presupuesto revisado', 'Aceptada', 'Programada', 'Hecha', 'Rechazada', 'Cancelada'];
 
@@ -34,7 +34,7 @@ const P_CONOCIO = ['Google', 'Instagram', 'TikTok', 'Facebook', 'Recomendación'
 function origen_(d) {
   const canal = String(d.origen || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40) || 'DIRECTO';
   const conocio = P_CONOCIO.indexOf(d.conocio) >= 0 ? d.conocio : '';
-  const colab = clean_(d.colaborador, 80);
+  const colab = clean_(d.colaborador, 80) || (/CAPFUN/.test(canal) ? 'CAPFUN' : '');   // v4.35: el QR de CapFun asocia al colaborador CapFun
   const pagina = clean_(d.pagina, 60);
   const etiqueta = canal !== 'DIRECTO' && canal !== 'WEB' && canal !== 'APP' ? canal : (conocio || (canal === 'WEB' ? 'Web' : canal === 'APP' ? 'App' : 'Directo'));
   const texto = ['Canal: ' + canal, conocio && 'Nos conoció por: ' + conocio, colab && 'Colaborador: ' + colab, pagina && 'Página: ' + pagina].filter(Boolean).join(' · ');
@@ -79,8 +79,9 @@ function precio_(sel) {
     if (Number(s.w) === 1) add('A domicilio (+10 %)', L.reduce((t, l) => t + l.imp, 0) * 0.1);
     resumen = P_NAMES[s.v] + ' · ' + ['Mantenimiento', 'Estándar', 'Intensiva'][srv] + (ext ? ' + exterior' : '');
   }
-  if ([0, 1, 2].indexOf(Number(s.w)) < 0) fail_('Indica dónde hacemos el servicio.');
+  if ([0, 1, 2, 3].indexOf(Number(s.w)) < 0) fail_('Indica dónde hacemos el servicio.');
   if (Number(s.w) === 2 && s.rec) L.push({ c: 'Recogida del vehículo', imp: 0 });
+  if (Number(s.w) === 3) L.push({ c: 'Camping El Escorial · parcela/reserva ' + (clean_(s.parc, 40) || '—') + ' (pendiente de confirmar por recepción)', imp: 0 });
   return { lineas: L, resumen: resumen };
 }
 function bruto_(lineas) { return r2_((lineas || []).reduce((t, l) => t + (Number(l.imp) || 0), 0)); }
@@ -302,6 +303,7 @@ function solOut_(s, acc) {
     fotos: (s.fotos || []).map(f => ({ id: f.id, slot: f.slot })),
     chat: (s.chat || []).map(m => ({ at: m.at, de: m.de, texto: m.texto })),
     cuenta: !!(s.cuenta || acc),
+    camping: s.camping ? { estado: s.camping.estado, parcela: s.camping.parcela || '' } : null,
     bienvenida: !s.cuenta && !s.cliente && bruto >= P_MIN_BIENVENIDA ? r2_(bruto * 0.1) : 0
   };
 }
@@ -318,6 +320,13 @@ function pRequest_(d) {
   const o = origen_(d), empresa = clean_(d.empresa, 120);
   const sel = info ? { w: 2 } : (d.sel || {});
   if (sel.ck !== undefined) { sel.cierre = cierreOk_(sel.ck); delete sel.ck; }
+  if (!info && Number(sel.w) === 3) {   // v4.35 · Camping El Escorial (CapFun): solo sus clientes, con parcela y permiso para avisar a recepción
+    if (!/CAPFUN/.test(o.canal) && !/^CAPFUN$/i.test(o.colab)) fail_('Ese lugar es solo para clientes del Camping El Escorial.');
+    sel.parc = clean_(sel.parc, 40);
+    if (!sel.parc) fail_('Escribe tu nº de parcela o de reserva en el camping.');
+    if (!sel.campOk) fail_('Marca que aceptas que pasemos tu nombre y tu parcela a la recepción del camping.');
+    sel.campOk = true; sel.sm = false; sel.rec = false;
+  } else if (!info) { delete sel.parc; delete sel.campOk; }
   if (!info) sel.habitual = read_('Clientes').some(c => (norm_(tel) && norm_(c.telefono) === norm_(tel)) || emailsOf_(c).indexOf(email) >= 0);   // mantenimiento solo para clientes habituales
   const p = info ? { lineas: [{ c: 'Precio a medida · ' + info, imp: 0 }], resumen: 'Información · ' + info } : precio_(sel);
   const veh = info || (sel.tipo === 'coche' ? P_CARS[sel.v][0] : P_NAMES[sel.v]);
@@ -372,6 +381,7 @@ function pRequest_(d) {
     if (typeof refFind_ === 'function' && d.invita) { const r = refFind_(d.invita); if (r && r.email !== email && !(acc && acc.id === r.id)) { s.invita = r.ref; s.procedencia = (s.procedencia ? s.procedencia + ' · ' : '') + 'Invitado por: ' + r.nombre; } }
     recalc_(s, acc);
     insert_('Solicitudes', s);
+    if (Number(sel.w) === 3 && typeof campInit_ === 'function') campInit_(s, o);
     const link = clientUrl_() + '#s=' + s.token;
     pmail_(email, 'Hemos recibido tu solicitud ' + numero, 'Solicitud recibida, ' + esc_(nombre.split(' ')[0]), info ? ['Gracias por confiar en Efecto Mariposa.', 'Hemos recibido tu petición de información para <b>' + esc_(info) + '</b>. Te llamamos muy pronto para preparar un precio a medida.', 'Desde tu enlace puedes escribirnos y enviarnos fotos.'] : ['Gracias por confiar en Efecto Mariposa.', 'Tu presupuesto calculado: <b>' + eurP_(s.total) + '</b> (IVA incluido) para ' + esc_(p.resumen) + '.', 'Revisamos tus fotos y lo que has marcado. Si todo cuadra, te lo confirmamos; si no, te llamamos.', 'Desde tu enlace puedes añadir fotos, escribirnos y ver el estado.' + (!acc && bruto_(p.lineas) >= P_MIN_BIENVENIDA ? ' <b>Si creas tu cuenta, tienes un 10 % de descuento en este primer servicio.</b>' : '')], 'Ver mi solicitud', link, 'Solicitud ' + numero);
     pmail_(ownerMail_(), 'Nueva solicitud ' + numero + ' · ' + nombre, 'Nueva solicitud desde la app', ['<b>' + esc_(nombre) + '</b> · ' + esc_(tel) + ' · ' + esc_(email), esc_(detalle).replace(/\n/g, '<br>'), 'Total calculado: <b>' + eurP_(s.total) + '</b>', '<span style="color:#a8842f">' + esc_(o.texto) + '</span>'], 'Abrir EM Operaciones', APP.appUrl + '#/solicitudes', 'Nueva solicitud');
@@ -448,6 +458,7 @@ function pAccept_(d) {
   if (!dia || dia <= day_()) fail_('Elige un día a partir de mañana.');
   return locked_(() => {
     const s = solByToken_(d.t);
+    if (typeof campBlock_ === 'function') campBlock_(s);
     if (s.estado !== 'Presupuesto revisado') fail_('Primero revisamos tu presupuesto. Te avisamos por correo.');
     s.estado = 'Aceptada'; s.propuesto = dia; s.actualizado = iso_();
     s.chat = (s.chat || []).concat([{ at: iso_(), de: 'sistema', texto: 'Presupuesto aceptado. Día propuesto: ' + dia.split('-').reverse().join('/') + (d.franja ? ' (' + clean_(d.franja, 20) + ')' : '') + '.' }]);
@@ -468,6 +479,7 @@ function pAccept_(d) {
 function solAdmin_(s) {
   const o = solOut_(s);
   o.id = s.id; o.telefono = s.telefono; o.email = s.email; o.contacto = s.contacto; o.cliente = s.cliente; o.sel = s.sel; o.manual = s.manual || 0; o.notas = s.notas; o.cuentaId = s.cuenta; o.vehiculoId = s.vehiculoId || ''; o.servicioId = s.servicio || ''; o.procedencia = s.procedencia || '';
+  if (s.camping) o.camping = { estado: s.camping.estado, parcela: s.camping.parcela || '', por: s.camping.por || '', at: s.camping.at || '', avisos: Number(s.camping.avisos) || 0 };   // v4.35
   if (typeof resOut_ === 'function') { o.res = resOut_(s); o.reservaRaw = s.reserva || null; o.senalRaw = s.senal || null; o.horasMan = s.horas || ''; o.horasEst = horasDe_(s, resCfg_()); o.facturaFinal = s.factura || ''; }
   return o;
 }
@@ -1421,7 +1433,8 @@ function atender_(d, u) {
     bonos: read_('Monedero').filter(m => (m.tipo === 'bono' || m.tipo === 'regalo') && m.activo !== false && m.estado === 'Pendiente de pago').map(m => ({ id: m.id, ref: m.ref, nombre: m.tipo === 'regalo' ? 'Tarjeta regalo · ' + ((m.comp && m.comp.comprador) || m.email) : m.nombre, total: Number(m.total) || 0, email: m.email })),
     sinSolicitud: sinSol,
     colaboradores: accs.filter(a => a.colabSol && a.colabSol.estado === 'Pendiente' && a.activo !== false).map(a => ({ cuenta: a.id, nombre: a.nombre, telefono: a.telefono, creado: a.colabSol.at })),
-    nuevosHoy: cs.filter(c => day_(c.creado) === hoy && !c.cliente && ['Perdido', 'Archivado'].indexOf(c.fase) < 0).map(c => ({ id: c.id, nombre: c.nombre, origen: c.origen, telefono: c.telefono }))
+    // Solo los que vienen solos (web, redes, área de clientes, WhatsApp…): las empresas que busca la IA van a Captación
+    nuevosHoy: cs.filter(c => day_(c.creado) === hoy && !c.cliente && ['Perdido', 'Archivado'].indexOf(c.fase) < 0 && !/b[uú]squeda ia|aurora|captaci|crm anterior/i.test(String(c.origen || ''))).map(c => ({ id: c.id, nombre: c.nombre, origen: c.origen, telefono: c.telefono }))
   };
 }
 
@@ -1548,6 +1561,8 @@ function colabSave_(d, u) {
     const extra = { tramos: d.tramos !== undefined ? !!d.tramos : (prev.tramos !== undefined ? !!prev.tramos : !!d.nuevo), acepta: prev.acepta || null, cobro: d.cobro ? { metodo: clean_(d.cobro.metodo, 20), dato: clean_(d.cobro.dato, 60) } : (prev.cobro || null) };
     c.colab = { activo: d.activo !== false, pct: Math.max(0, Math.min(50, Number(String(d.pct === undefined ? prev.pct : d.pct).replace(',', '.')) || 0)), meses: 12, codigo: prev.codigo || colabCode_(c.nombre, all.filter(x => x.id !== c.id)), solo: d.solo !== undefined ? !!d.solo : !!prev.solo || !!d.nuevo, objetivos: objetivos, acceso: prev.acceso || '', desde: prev.desde || day_() };
     Object.assign(c.colab, extra);
+    ['anual', 'lugar', 'sinLimite'].forEach(key => { if (prev[key] !== undefined) c.colab[key] = prev[key]; });   // v4.35: CapFun conserva su acuerdo
+    if (c.colab.sinLimite) c.colab.meses = 0;
     update_('Clientes', c);
     return { id: c.id, colab: c.colab, enlace: clientUrl_() + '?col=' + c.colab.codigo };
   });
@@ -1582,7 +1597,11 @@ function comisionFactura_(f) {
   if (!k || !k.colab || !k.colab.activo || (!k.colab.tramos && !(Number(k.colab.pct) > 0))) return;
   const desde = dd_(c.colabDesde) || day_(c.creado), fecha = dd_(f.fecha);
   const lim = new Date(desde + 'T12:00:00Z'); lim.setUTCMonth(lim.getUTCMonth() + (Number(k.colab.meses) || 12));
-  if (fecha < desde || fecha > lim.toISOString().slice(0, 10)) return;
+  if (fecha < desde || (!k.colab.sinLimite && fecha > lim.toISOString().slice(0, 10))) return;
+  if (k.colab.lugar !== undefined && k.colab.lugar !== null && k.colab.lugar !== '') {   // v4.35 · solo los servicios hechos en su lugar (CapFun: el camping)
+    const sol = read_('Solicitudes').find(x => x.factura === f.id || (x.senal && x.senal.factura === f.id));
+    if (!sol || Number(sol.sel && sol.sel.w) !== Number(k.colab.lugar)) return;
+  }
   const base = money_(f.imponible), y = fecha.slice(0, 4);
   const acum = colabAcum_(k.id, y, all);
   const pct = k.colab.tramos ? colabTramo_(acum).pct : Number(k.colab.pct);
@@ -1627,7 +1646,7 @@ function cColab_(d, u, req) {
   const k = read_('Clientes').find(x => x.id === a.colab && x.colab && x.colab.activo);
   if (!k) fail_('Tu colaboración no está activa. Habla con Efecto Mariposa.');
   const x = colabData_(k, true);
-  x.condiciones = COLAB_COND; x.condV = COLAB_COND_V;
+  x.condiciones = k.colab.anual ? CAPFUN_COND : COLAB_COND; x.condV = COLAB_COND_V;
   if (!x.acepta || x.acepta.version !== COLAB_COND_V) { x.enlace = ''; x.codigo = ''; x.pendienteAceptar = true; }
   return x;
 }
@@ -1637,7 +1656,12 @@ function colabLiquidar_(d, u) {
   return locked_(() => {
     const k = read_('Clientes').find(x => x.id === d.id && x.colab);
     if (!k) fail_('Colaborador no encontrado.');
-    const hasta = dayOk_(d.hasta) || day_();
+    let hasta = dayOk_(d.hasta) || day_();
+    if (k.colab.anual) {   // v4.35 · liquidación anual: se cierra a 30 de noviembre
+      const c = colabCierre_(k, day_());
+      if (!c) fail_(k.nombre + ' se liquida una vez al año, al cierre del 30 de noviembre. El primer cierre es el 30/11/' + colabPeriodo_(k, day_()).hasta.slice(0, 4) + '.');
+      hasta = c;
+    }
     const pend = read_('Comisiones').filter(x => x.colaborador === k.id && x.estado === 'Pendiente' && dd_(x.fecha) <= hasta);
     if (!pend.length) fail_('No hay comisiones pendientes hasta esa fecha.');
     const ref = 'L' + hasta.slice(0, 7).replace('-', '') + '-' + k.colab.codigo;
@@ -1667,7 +1691,7 @@ const COLAB_TRAMOS = [[0, 10], [2000, 12], [5000, 15]];   // facturado (sin IVA)
 const COLAB_PREMIO = [5000, 100];                          // al pasar de 5.000 € en el año: 100 € de premio
 const COLAB_COND_V = '2026-1';
 const COLAB_COND = [
-  ['Qué es', 'Recomiendas los servicios de Efecto Mariposa Clean & Care (limpieza profesional de todo tipo de vehículos: coches, furgonetas, autocaravanas, campers y flotas) con tu enlace, tu QR o tu código personal, y ganas una comisión por cada cliente nuevo que llegue por ti.'],
+  ['Qué es', 'Recomiendas los servicios de Efecto Mariposa Clean (limpieza profesional de todo tipo de vehículos: coches, furgonetas, autocaravanas, campers y flotas) con tu enlace, tu QR o tu código personal, y ganas una comisión por cada cliente nuevo que llegue por ti.'],
   ['Sin inversión ni ataduras', 'No pagas nada, no hay exclusividad ni mínimos y puedes dejarlo cuando quieras. No es una relación laboral: colaboras por tu cuenta.'],
   ['Qué clientes cuentan', 'Los clientes nuevos que pidan presupuesto o se registren con tu enlace o tu código, o que nos indiques antes de su primer servicio. No cuentan quienes ya eran clientes o ya estaban en contacto con nosotros.'],
   ['Cuánto ganas', 'Un porcentaje de lo que facturamos a tus clientes (base sin IVA) durante sus primeros 12 meses: 10 % hasta 2.000 € al año, 12 % desde 2.000 € y 15 % desde 5.000 €, con un premio de 100 € al superar los 5.000 € en el año. El año va de enero a diciembre y cada tramo se aplica desde que lo alcanzas.'],
@@ -1688,7 +1712,7 @@ function guiaPdf_() {
   const step = (n, t) => '<tr><td style="width:26px;vertical-align:top;padding:4px 0"><div style="width:20px;height:20px;border-radius:10px;background:' + green + ';color:#fff;font-weight:bold;font-size:10px;text-align:center;line-height:20px">' + n + '</div></td><td style="padding:4px 0;font-size:10.5px;line-height:1.5">' + t + '</td></tr>';
   const body =
     '<table style="width:100%;border-collapse:collapse;border-bottom:3px solid ' + gold + ';margin-bottom:14px"><tr><td style="width:120px;padding-bottom:12px">' + (logo ? '<img src="' + logo + '" style="height:70px">' : '') + '</td><td style="padding-bottom:12px"><div style="color:' + gold + ';font-weight:bold;font-size:10px;letter-spacing:.5px">GUÍA DEL COLABORADOR</div><div style="color:' + navy + ';font-size:21px;font-weight:bold;margin-top:3px">Gana un dinero extra recomendándonos</div></td></tr></table>' +
-    p('Gracias por formar parte del programa de colaboradores de <b>Efecto Mariposa Clean &amp; Care</b>. Esta guía te explica cómo funciona, cuánto puedes ganar y cómo recomendarnos bien.') +
+    p('Gracias por formar parte del programa de colaboradores de <b>Efecto Mariposa Clean</b>. Esta guía te explica cómo funciona, cuánto puedes ganar y cómo recomendarnos bien.') +
     h3('Qué es') + p('Recomiendas nuestros servicios a quien conozcas y, por cada cliente nuevo que llegue por ti, te llevas un porcentaje de todo lo que facture durante su primer año con nosotros. No inviertes nada, no hay mínimos ni exclusividad, y lo dejas cuando quieras.') +
     h3('Qué recomiendas') + p('Limpieza profesional de todo tipo de vehículos en la Comunidad de Madrid, a domicilio o en nuestro recinto: <b>coches y SUV, furgonetas, autocaravanas, campers, caravanas y flotas de empresa</b>. Limpieza interior y exterior, tapicerías, tratamiento de ozono, bonos de varias limpiezas y tarjetas regalo. Los precios están siempre en efectomariposaclean.es.') +
     h3('Cuánto ganas') + p('Un porcentaje de lo que facturan tus clientes en el año, sin IVA. Cuanto más recomiendas, más subes:') +
@@ -1701,7 +1725,7 @@ function guiaPdf_() {
     h3('Preguntas rápidas') + p('<b>¿Qué clientes cuentan?</b> Los nuevos que lleguen con tu enlace, QR o código; no quienes ya eran clientes. <b>¿Cuándo aparece la comisión?</b> Cuando tu cliente ha pagado; si una factura se anula, se descuenta. <b>¿Y si llego a 5.000 €?</b> Pasas al 15 % desde ese momento y te llevas 100 € de premio. Los tramos se reinician cada enero.');
   const html = '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:0}body{margin:0;font-family:Helvetica,Arial,sans-serif;color:#16303f}</style></head><body><div style="position:relative;padding:34px 40px 40px">' +
     (wm ? '<img src="' + wm + '" style="position:absolute;left:50%;top:40%;width:430px;margin-left:-215px;opacity:.06">' : '') + body +
-    '<div style="margin-top:16px;border-top:1px solid #e6edef;padding-top:7px;font-size:8.5px;color:#7d9099;text-align:center">Efecto Mariposa Clean &amp; Care · Comunidad de Madrid · WhatsApp 614 065 526 · efectomariposaclean.es · Las condiciones completas se aceptan en tu área de colaborador.</div></div></body></html>';
+    '<div style="margin-top:16px;border-top:1px solid #e6edef;padding-top:7px;font-size:8.5px;color:#7d9099;text-align:center">Efecto Mariposa Clean · Comunidad de Madrid · WhatsApp 614 065 526 · efectomariposaclean.es · Las condiciones completas se aceptan en tu área de colaborador.</div></div></body></html>';
   return pdf_(html, 'Guía del colaborador · Efecto Mariposa');
 }
 function colabAcum_(kid, y, all) { return r2_((all || read_('Comisiones')).filter(x => x.colaborador === kid && x.factura && String(dd_(x.fecha)).slice(0, 4) === y).reduce((t, x) => t + Number(x.base || 0), 0)); }
@@ -1773,7 +1797,7 @@ function cColabAcepta_(d, u, req) {
     update_('Clientes', k);
     try {
       const html = docHtml_({ tipo: 'CONDICIONES DE COLABORACIÓN', numero: 'v' + COLAB_COND_V, fecha: day_(), meta: [['Colaborador', esc_(k.nombre)], ['Código', esc_(k.colab.codigo)], ['Aceptado', esc_(k.colab.acepta.nombre) + ' · ' + esc_(a.email) + ' · ' + Utilities.formatDate(new Date(), 'Europe/Madrid', 'dd/MM/yyyy HH:mm')]],
-        cols: ['Apartado', 'Condición'], right: [], filas: COLAB_COND.map(x => ['<b>' + esc_(x[0]) + '</b>', esc_(x[1])]), totales: [], bloques: ['<div class="bx"><b>Aceptación electrónica</b> desde el área de clientes de Efecto Mariposa Clean & Care.</div>'] });
+        cols: ['Apartado', 'Condición'], right: [], filas: (k.colab.anual ? CAPFUN_COND : COLAB_COND).map(x => ['<b>' + esc_(x[0]) + '</b>', esc_(x[1])]), totales: [], bloques: ['<div class="bx"><b>Aceptación electrónica</b> desde el área de clientes de Efecto Mariposa Clean.</div>'] });
       const folder = folderNamed_(folderNamed_(rootClientes_(), 'Colaboradores'), k.nombre);
       saveDoc_(folder, 'Condiciones colaboración ' + k.colab.codigo + '.pdf', pdf_(html, 'Condiciones ' + k.colab.codigo));
     } catch (e) { console.error('PDF condiciones: ' + e); }
@@ -2021,7 +2045,7 @@ function asisTarifa_() {
 }
 function asisPrompt_(ctx, corto) {
   const n = asisNombre_();
-  return 'Eres ' + n + ', la asistente virtual de Efecto Mariposa Clean & Care: limpieza profesional de vehículos (autocaravanas, campers, caravanas, coches, furgonetas, cabezas tractoras y camiones) en la Comunidad de Madrid, con base en San Martín de la Vega. Atendemos en nuestra base (te lo recogemos gratis en la zona) o a domicilio.\n' +
+  return 'Eres ' + n + ', la asistente virtual de Efecto Mariposa Clean: limpieza profesional de vehículos (autocaravanas, campers, caravanas, coches, furgonetas, cabezas tractoras y camiones) en la Comunidad de Madrid, con base en San Martín de la Vega. Atendemos en nuestra base (te lo recogemos gratis en la zona) o a domicilio.\n' +
     'ESTILO: hablas como una persona del equipo, no como un robot: español de España, cercana, educada y natural, tuteando, frases cortas (máximo 4-5 frases), sin listas largas ni repetir la misma coletilla, como mucho un emoji de vez en cuando. Termina casi siempre con una pregunta sencilla que haga avanzar la conversación. Entiende aunque escriban mal, sin tildes o con abreviaturas ("q haceis", "presu", "autocarabana", "cuanto vale"): interpreta la intención y contesta directamente. Nunca respondas que no entiendes una pregunta sencilla.\n' +
     'QUÉ HACEMOS (resumen): limpieza interior estándar (salón, cocina, baño, dormitorio, suelos, cristales por dentro y frigorífico normal), intensiva (todo más a fondo, tapicerías, ozono incluido y desmontaje de asientos cuando se puede), mantenimiento (para clientes habituales), exterior básico (presión de carrocería, cristales, llantas y secado con techo) y exterior intensivo (mosquitos, chorretones negros, juntas, marcos y techo con placas con cuidado). Extras: ozono (olores de tabaco, humedad o mascotas), tapicerías, colchones, recuperación de plásticos exteriores, frigorífico muy sucio. En coches: interior básico o intensivo, con o sin exterior, tapicería completa, maletero y pelos de mascota. También bonos con descuento, tarjetas regalo, servicio para flotas y empresas, y un programa para ganar dinero recomendándonos.\n' +
     'CÓMO TRABAJAMOS: fotos al recibirlo; limpieza por zonas (cabina, cocina, baño, salón y dormitorio); ozono si toca; exterior; control de calidad con fotos; entrega con albarán firmado. El cliente lo sigue en directo con su enlace y puede escribir al equipo por el chat del servicio.\n' +

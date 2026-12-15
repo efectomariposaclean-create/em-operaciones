@@ -187,7 +187,7 @@ function reunionIa_(d, u) {
     notas: ((c.crm || {}).notas || []).slice(-15).map(n => (n.at || '').slice(0, 10) + ' · ' + n.texto),
     reunionesAnteriores: ((c.crm || {}).reuniones || []).slice(0, 4).map(r => r.fecha + ' · ' + r.titulo + (r.acta ? ': ' + r.acta.slice(0, 300) : ''))
   };
-  const sys = 'Eres el director comercial de Efecto Mariposa Clean & Care (limpieza móvil profesional de autocaravanas, campers, caravanas y vehículos de empresa en la Comunidad de Madrid; servicios: interior, exterior, ozono, tapicerías; bonos con descuento; programa de colaboradores con comisión). ' +
+  const sys = 'Eres el director comercial de Efecto Mariposa Clean (limpieza móvil profesional de autocaravanas, campers, caravanas y vehículos de empresa en la Comunidad de Madrid; servicios: interior, exterior, ozono, tapicerías; bonos con descuento; programa de colaboradores con comisión). ' +
     'Preparas a Enrique, el dueño, para una reunión con un cliente. Sé concreto, práctico y en español de España. ' +
     'Devuelve SOLO JSON {"orden":"orden del día en 4-7 puntos con guiones","claves":"lo que tiene que saber del cliente en 3-5 guiones (historial, facturación, puntos sensibles)","propuestas":"2-4 propuestas para aumentar el servicio sin bajar precios (bono, frecuencia, extras, flota, colaborador)","preguntas":"3-5 preguntas para hacerle"}. ' +
     'No inventes datos que no estén en el JSON.';
@@ -244,7 +244,7 @@ function mktIa_(d, u) {
     if (s) ctx = 'Servicio real terminado el ' + day_(s.cerrado) + ': ' + [s.vehiculo, s.marca, s.modelo].filter(Boolean).join(' ') + ' · ' + s.tipo + (s.extras && s.extras.length ? ' · extras: ' + s.extras.join(', ') : '') + '. Hay fotos de antes y después.';
   }
   const red = ['Instagram', 'Facebook', 'TikTok', 'Google', 'WhatsApp'].indexOf(d.red) >= 0 ? d.red : 'Instagram';
-  const sys = 'Eres el community manager de Efecto Mariposa Clean & Care: limpieza profesional y móvil de autocaravanas, campers, caravanas y coches en la Comunidad de Madrid (base en San Martín de la Vega, también a domicilio y en el recinto de Alcalá). Web: efectomariposaclean.es. ' +
+  const sys = 'Eres el community manager de Efecto Mariposa Clean: limpieza profesional y móvil de autocaravanas, campers, caravanas y coches en la Comunidad de Madrid (base en San Martín de la Vega, también a domicilio y en el recinto de Alcalá). Web: efectomariposaclean.es. ' +
     'Escribe en español de España, cercano y profesional, sin exagerar ni prometer imposibles. Nunca pongas nombres de clientes, matrículas ni precios exactos. ' +
     'Termina con una llamada a la acción suave (pedir presupuesto en 1 minuto en la web o hablar con Aurora, nuestra asistente). ' +
     'Devuelve SOLO JSON {"texto":"publicación lista para pegar, con 2-4 emojis y saltos de línea","hashtags":"8-12 hashtags locales y del sector","idea_foto":"qué foto o vídeo poner (antes/después, detalle, reel)"}. Adapta el tono y la longitud a ' + red + '.';
@@ -343,7 +343,7 @@ function informeBrisa_(force) {
   const base = { fecha: iso_(), n: L.length, conversaciones: Object.keys(L.reduce((o, x) => { o[x.sesion] = 1; return o; }, {})).length };
   if (L.length < 3) { const o = Object.assign(base, { resumen: 'Esta semana casi no ha habido conversaciones con Aurora: todavía no hay suficiente para sacar conclusiones.', temas: [], perdidas: [], normas: [], ideas: [] }); props_().setProperty('ASIS_INFORME', JSON.stringify(o)); return o; }
   const txt = L.slice(-120).map(x => '[' + String(x.fecha).slice(0, 10) + ' · ' + (x.accion || '-') + '] P: ' + clean_(x.pregunta, 220) + ' | R: ' + clean_(x.respuesta, 260)).join('\n');
-  const sys = 'Eres el jefe de ventas de Efecto Mariposa Clean & Care y revisas las conversaciones de la semana de Aurora, la asistente comercial de la web. ' +
+  const sys = 'Eres el jefe de ventas de Efecto Mariposa Clean y revisas las conversaciones de la semana de Aurora, la asistente comercial de la web. ' +
     'Normas actuales que le ha puesto Enrique: ' + (props_().getProperty('ASIS_EXTRA') || '(ninguna)') + '. ' +
     'Devuelve SOLO JSON {"resumen":"2-3 frases para Enrique","temas":[{"tema":"...","n":0}],"perdidas":["momentos en que se pudo perder una venta y por qué"],"normas":["norma nueva y concreta para Aurora, en imperativo, máximo 25 palabras"],"ideas":["mejora para la web, precios o servicios que piden los clientes"]}. ' +
     'Máximo 5 temas, 4 pérdidas, 5 normas y 4 ideas. No repitas normas que ya existen. En español de España.';

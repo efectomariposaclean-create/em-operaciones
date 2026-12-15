@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.34.0';
+const VERSION = '4.35.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -2223,7 +2223,7 @@ async function renderPublic(token) {
       S.data = { photos: d.photos, incidents: d.incidents, services: [d.service], clients: [d.client], times: [], team: [] };
       const ctx = { s: d.service, photos: d.photos, incidents: d.incidents, chat: Array.isArray(d.service.chat) ? texto => api('pSvcChat', { t: token, texto: texto }) : null, reply: (id, texto, revisada) => api('pIncReply', { t: token, incidencia: id, texto: texto, revisada: revisada }), sign: r => api('pSign', { t: token, receipt: r }, 90000), after: () => load() };
       ROOT.innerHTML = frame('<div class="banner" style="background:var(--ok-bg);color:var(--ok);margin-bottom:10px">' + icon('lock') + '<span class="grow">Enlace privado para ' + esc(d.client.nombre) + '. No lo compartas.</span></div>' + clientDetailHtml(ctx) +
-        '<p class="tiny muted" style="text-align:center;margin-top:16px">' + (d.expires ? 'Este enlace estará disponible hasta el ' + esc(fDate(d.expires)) + '.' : 'Se actualiza solo mientras trabajamos en tu vehículo.') + '<br>Efecto Mariposa Clean &amp; Care · limpieza de autocaravanas y campers</p>');
+        '<p class="tiny muted" style="text-align:center;margin-top:16px">' + (d.expires ? 'Este enlace estará disponible hasta el ' + esc(fDate(d.expires)) + '.' : 'Se actualiza solo mientras trabajamos en tu vehículo.') + '<br>Efecto Mariposa Clean · limpieza de autocaravanas y campers</p>');
       mountClientDetail($('main'), ctx);
       if (!d.service.cerrado) setTimeout(() => { if (document.visibilityState === 'visible' && !$('.viewer')) load(); else setTimeout(load, 60000); }, 60000);
     } catch (e) {
@@ -2483,7 +2483,7 @@ function ultimaConv(c) {
 }
 function comPlantilla(c, k) {
   const quien = (c.contacto || '').split(' ')[0] || (c.tipo === 'Particular' ? String(c.nombre).split(' ')[0] : '');
-  const hola = 'Hola' + (quien ? ' ' + quien : '') + ', soy Enrique de Efecto Mariposa Clean & Care. ';
+  const hola = 'Hola' + (quien ? ' ' + quien : '') + ', soy Enrique de Efecto Mariposa Clean. ';
   return {
     nuevo: hola + 'Nos dedicamos a la limpieza profesional de vehículos (coches, furgonetas, autocaravanas, campers y flotas), interior y exterior, en tu base o a domicilio. ¿Te puedo contar en dos minutos cómo trabajamos?',
     conversa: hola + 'Te escribo para seguir con lo que hablamos. ¿Cómo lo ves? Si te va bien, te propongo fecha esta semana.',
@@ -2493,7 +2493,7 @@ function comPlantilla(c, k) {
     no: hola + 'Hace unos meses hablamos y en ese momento no encajaba. Arrancamos temporada: si ahora os viene mejor, os preparo una propuesta sin compromiso.'
   }[k];
 }
-function comAsunto(k) { return { nuevo: 'Limpieza profesional de autocaravanas · Efecto Mariposa', cerrar: 'Tu presupuesto de Efecto Mariposa', no: 'Nueva temporada · Efecto Mariposa' }[k] || 'Efecto Mariposa Clean & Care'; }
+function comAsunto(k) { return { nuevo: 'Limpieza profesional de autocaravanas · Efecto Mariposa', cerrar: 'Tu presupuesto de Efecto Mariposa', no: 'Nueva temporada · Efecto Mariposa' }[k] || 'Efecto Mariposa Clean'; }
 function comCard(c) {
   const e = comEstado(c), r = resumen(c), tel = String(c.telefono || '').replace(/[^\d]/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
   const txt = comPlantilla(c, e.k), mail = String(c.email || '').split(/[\s,;]+/)[0], u = ultimaConv(c);
@@ -2504,7 +2504,7 @@ function comCard(c) {
   const ab = (h, ic, t, cls, blank) => '<a class="cab ' + cls + '"' + (blank ? ' target="_blank" rel="noopener"' : '') + ' href="' + h + '">' + icon(ic, 's') + t + '</a>';
   return '<div class="ccard' + (d != null && d < 0 ? ' late' : '') + '"><a class="cch" href="#/contacto/' + esc(c.id) + '"><span class="cav">' + esc(initials(c.nombre)) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(c.nombre) + '</b><div class="cchips"><span class="cc">' + esc(c.tipo || 'Prospecto') + '</span><span class="cc ' + EST[1] + '">' + EST[0] + (e.intentos ? ' · ' + e.intentos + '/3' : '') + '</span>' + (c.prioridad === 'A' ? '<span class="cc a">Prioridad A</span>' : '') + (c.importe && e.k === 'cerrar' ? '<span class="cc w">' + C.eur0(c.importe) + '</span>' : '') + '</div></div>' + (vk ? '<span class="cveh">' + veh(vk) + '</span>' : '') + '</a>' +
     '<a class="cnext" href="#/contacto/' + esc(c.id) + '">' + icon('chev', 's') + '<div class="grow" style="min-width:0"><b>' + esc(c.proxAccion || r.hacer) + (c.contacto ? ' · con ' + esc(c.contacto) : '') + '</b>' + (u ? '<span>' + esc(u) + '</span>' : '') + '</div><em class="' + (d == null || d < 0 ? 'bad' : d === 0 ? 'warn' : '') + '">' + esc(when) + '</em></a>' +
-    '<div class="cacts">' + (tel ? ab('tel:+' + esc(tel), 'phone', 'Llamar', 'g') + ab('https://wa.me/' + esc(tel) + '?text=' + encodeURIComponent(txt), 'whatsapp', 'WhatsApp', 'g', true) : '') + (mail ? ab('mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean & Care\n614 065 526'), 'mail', 'Correo', 'n') : '') +
+    '<div class="cacts">' + (tel ? ab('tel:+' + esc(tel), 'phone', 'Llamar', 'g') + ab('https://wa.me/' + esc(tel) + '?text=' + encodeURIComponent(txt), 'whatsapp', 'WhatsApp', 'g', true) : '') + (mail ? ab('mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean\n614 065 526'), 'mail', 'Correo', 'n') : '') +
     (e.k === 'no' ? '<button class="cab o" data-react="' + esc(c.id) + '">' + icon('refresh', 's') + 'Reintentar</button>' : '<button class="cab o" data-reg="' + esc(c.id) + '">' + icon('check', 's') + 'Hecho</button>') + '</div></div>';
 }
 function comLunes() { const d = new Date(C.hoy() + 'T12:00:00Z'), w = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - w); return d.toISOString().slice(0, 10); }
@@ -4731,7 +4731,7 @@ VIEWS.contacto = function (r) {
     /* Próxima acción + botones grandes */
     '<div class="nx2' + (d != null && d < 0 ? ' late' : !c.proxAccion ? ' none' : '') + '"><div class="row between" style="gap:8px"><small>PRÓXIMA ACCIÓN</small>' + (c.proxFecha ? whenChip(c.proxFecha) : '') + '</div><b>' + esc(c.proxAccion || resumen(c).hacer || 'Sin próxima acción') + (c.contacto ? ' · con ' + esc(c.contacto) : '') + '</b>' + (c.proxFecha ? '<span>' + esc(fDate(c.proxFecha + 'T12:00:00Z')) + '</span>' : '<span>Ponle una fecha para que no se te olvide</span>') +
     (u ? '<p class="nx2u">Última vez: ' + esc(u) + '</p>' : '') +
-    '<div class="nx2a">' + (tel ? '<a class="nxb" data-go="Llamada" href="tel:' + esc(tel) + '">' + icon('phone') + '<span>Llamar</span></a><a class="nxb" data-go="WhatsApp" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '?text=' + encodeURIComponent(txt) + '">' + icon('whatsapp') + '<span>WhatsApp</span></a>' : '') + (mail ? '<a class="nxb" data-go="Correo" href="mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean & Care\n614 065 526') + '">' + icon('mail') + '<span>Correo</span></a>' : '') +
+    '<div class="nx2a">' + (tel ? '<a class="nxb" data-go="Llamada" href="tel:' + esc(tel) + '">' + icon('phone') + '<span>Llamar</span></a><a class="nxb" data-go="WhatsApp" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '?text=' + encodeURIComponent(txt) + '">' + icon('whatsapp') + '<span>WhatsApp</span></a>' : '') + (mail ? '<a class="nxb" data-go="Correo" href="mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean\n614 065 526') + '">' + icon('mail') + '<span>Correo</span></a>' : '') +
     '<button class="nxb g" id="creg">' + icon('check') + '<span>Registrar</span></button></div>' +
     '<div class="row" style="gap:8px;margin-top:8px"><button class="btn sm ghost grow" id="cnext">' + icon('calendar', 's') + 'Cambiar fecha</button>' + (c.revisar ? '<button class="btn sm ghost" id="crev">' + icon('check', 's') + 'Revisado</button>' : '') + '<button class="btn sm ghost" id="cq2">' + icon('file', 's') + 'Presupuesto</button></div></div>' +
     '<div class="card">' + contactRows(c.telefono, c.email, c.ubicacion) + (c.vehiculo ? '<p class="small muted" style="margin:8px 0 0">Vehículos: ' + esc(c.vehiculo) + '</p>' : '') + '</div>' +
@@ -5047,7 +5047,7 @@ function bonoDe(cl) {
   return { quedan: Number(b.visitas) - Number(b.usadas), meses: meses };
 }
 function plantillasCli(cl) {
-  const n = String(cl.contacto || cl.nombre).split(' ')[0], b = bonoDe(cl), firma = '\n\nEnrique · Efecto Mariposa Clean & Care 🦋';
+  const n = String(cl.contacto || cl.nombre).split(' ')[0], b = bonoDe(cl), firma = '\n\nEnrique · Efecto Mariposa Clean 🦋';
   const T = [['mant', '🔧 Mantenimiento', 'Hola ' + n + ', soy Enrique de Efecto Mariposa. ¿Qué tal va tu autocaravana? Por lo que hicimos la última vez, ya le tocaría un repaso para mantenerla como nueva. ¿Te busco un hueco estos días?' + firma],
     ['vac', '🏖️ Antes de vacaciones', 'Hola ' + n + ', ¿tienes viaje a la vista? Programa tu limpieza antes de salir y la tendrás lista para disfrutar. Tengo huecos las próximas semanas: dime qué día te viene bien.' + firma]];
   if (b) T.unshift(['bono', '🎟️ Bono', 'Hola ' + n + ', te recuerdo que en tu bono te quedan ' + b.quedan + ' limpieza' + (b.quedan > 1 ? 's' : '') + (b.meses != null ? ' y ' + b.meses + ' mes' + (b.meses === 1 ? '' : 'es') + ' para usarlas' : '') + '. ¿Te reservo la siguiente?' + firma]);
@@ -5061,7 +5061,7 @@ function mensajeSheet(cl) {
       const after = k => { close(); setTimeout(() => registroSheet(cliItem(cl), k, 'enviado'), 700); };
       $('#mcp', sh).onclick = () => { try { navigator.clipboard.writeText($('#mtx', sh).value); toast('Copiado'); } catch (e) {} };
       const w = $('#mwa', sh); if (w) w.onclick = () => { window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent($('#mtx', sh).value), '_blank'); after('WhatsApp'); };
-      const m = $('#mml', sh); if (m) m.onclick = () => { location.href = 'mailto:' + mail + '?subject=' + encodeURIComponent('Efecto Mariposa Clean & Care') + '&body=' + encodeURIComponent($('#mtx', sh).value); after('Correo'); };
+      const m = $('#mml', sh); if (m) m.onclick = () => { location.href = 'mailto:' + mail + '?subject=' + encodeURIComponent('Efecto Mariposa Clean') + '&body=' + encodeURIComponent($('#mtx', sh).value); after('Correo'); };
     });
 }
 const _ficha18 = VIEWS.ficha;
@@ -6261,6 +6261,47 @@ shell = function () {
   if (u) h = h.split('href="#/inicio" class="').join('href="#/inicio" data-dot="1" class="').replace(/(href="#\/inicio" data-dot="1" class="[^"]*">[\s\S]*?)(<\/a>)/g, '$1<span class="badge red">' + u + '</span>$2');
   if (nb) h = h.replace(/(href="#\/captacion" class="[^"]*">[\s\S]*?)(<\/a>)/g, '$1<span class="badge">' + nb + '</span>$2');
   return h;
+};
+
+/* ---------- v4.35 · Camping El Escorial (CapFun): confirmación y correo de recepción ---------- */
+const SRV435 = () => verGE(srvVer(), '4.35.0');
+const _sol435 = VIEWS.solicitud;
+VIEWS.solicitud = function (r) {
+  const v = _sol435(r);
+  const s = S.sol && S.sol.id === r.id ? S.sol : null;
+  if (!v || !v.html || !s || !s.camping || !SRV435()) return v;
+  const c = s.camping, est = { pendiente: ['warn', '⏳ Pendiente de confirmar por recepción'], si: ['ok', '✓ Cliente confirmado por el camping'], no: ['bad', '✗ El camping dice que no es cliente'] }[c.estado] || ['', c.estado];
+  const card = '<div class="card"><div class="row between"><h2>🏕️ Camping El Escorial · CapFun</h2><span class="chip ' + est[0] + '">' + esc(est[1]) + '</span></div>' +
+    '<p class="small" style="margin:6px 0 0">Parcela o reserva: <b>' + esc(c.parcela || '—') + '</b>' + (c.estado !== 'pendiente' && c.at ? ' · ' + esc(c.por || '') + ' · ' + esc(fDate(c.at)) : ' · avisos a recepción: ' + (Number(c.avisos) || 0)) + '</p>' +
+    (c.estado === 'pendiente' ? '<p class="small muted" style="margin:4px 0 0">Mientras no confirmen, el cliente no puede aceptar, reservar ni pagar la señal.</p>' : '') +
+    '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' + (c.estado !== 'si' ? '<button class="btn sm green" id="cpsi">' + icon('check', 's') + 'Es cliente</button>' : '') + (c.estado !== 'no' ? '<button class="btn sm ghost" id="cpno">No es cliente</button>' : '') + (c.estado === 'pendiente' ? '<button class="btn sm ghost" id="cpre">Reenviar a recepción</button>' : '') + '</div></div>';
+  const mark = '<div class="card"><h2>Fotos del cliente</h2>';
+  v.html = v.html.indexOf(mark) >= 0 ? v.html.replace(mark, card + mark) : v.html + card;
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    const resp = async ok => { if (!(await confirmSheet(ok ? '¿Confirmar que es cliente del camping?' : '¿Marcar que no es cliente del camping?', ok ? 'Se desbloquea su presupuesto y le avisamos por correo.' : 'Le avisamos de que dentro del camping no podemos hacerlo.', ok ? 'Confirmar' : 'Marcar', !ok))) return; if (await command(async () => { await api('campConfirmar', { id: s.id, ok: ok }); S.sol = await api('solGet', { id: s.id }); }, ok ? 'Confirmado' : 'Marcado como no cliente')) render(); };
+    const a = $('#cpsi', el); if (a) a.onclick = () => resp(true);
+    const b = $('#cpno', el); if (b) b.onclick = () => resp(false);
+    const c2 = $('#cpre', el); if (c2) c2.onclick = async () => { let x; if (await command(async () => { x = await api('campReenviar', { id: s.id }); S.sol = await api('solGet', { id: s.id }); }, 'Reenviado a recepción')) render(); void x; };
+  };
+  return v;
+};
+const _aj435 = VIEWS.ajustes;
+VIEWS.ajustes = function (r) {
+  const v = _aj435(r);
+  if (!v || !v.html || !SRV435() || !isDir()) return v;
+  const box = '<div class="card"><h2>🏕️ Camping El Escorial · CapFun</h2><p class="small muted" style="margin:4px 0 8px">Correo de recepción del camping: ahí llegan las confirmaciones de clientes. Si lo dejas vacío, llegan a tu correo.</p><div class="row" style="gap:8px"><input class="in grow" id="cpm" type="email" inputmode="email" placeholder="Cargando…" style="margin:0"><button class="btn sm" id="cpms">Guardar</button></div></div>';
+  const mk = '<button class="btn danger wide" style="margin-top:12px" data-act="logout">';
+  v.html = v.html.indexOf(mk) >= 0 ? v.html.replace(mk, box + mk) : v.html + box;
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    const i = $('#cpm', el); if (!i) return;
+    api('campCfg', {}).then(c => { i.value = c.email || ''; i.placeholder = c.defecto || 'recepcion@camping.es'; }).catch(() => { i.placeholder = 'recepcion@camping.es'; });
+    $('#cpms', el).onclick = () => command(async () => { const c = await api('campCfgSave', { email: i.value.trim() }); i.value = c.email || ''; }, 'Correo de recepción guardado');
+  };
+  return v;
 };
 
 start();

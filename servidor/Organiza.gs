@@ -427,7 +427,7 @@ function autoBorradoresSol_(max) {
   const L = read_('Solicitudes').filter(s => s.estado === 'Recibida' && !hechos[s.id] && Date.now() - Date.parse(s.fecha) < 3 * 864e5).slice(0, max || 3);
   L.forEach(s => {
     const ctx = { nombre: s.nombre, resumen: s.resumen, vehiculo: s.vehiculo, lugar: P_PLACES[Number(s.sel && s.sel.w)] || '', total: s.total, diaPreferido: s.propuesto || '', mensajes: (s.chat || []).slice(-6).map(m => m.de + ': ' + clean_(m.texto, 300)), empresa: SOL_EMPRESA_RE.test(s.resumen || '') };
-    const sys = 'Eres Enrique, dueño de Efecto Mariposa Clean & Care (limpieza profesional de autocaravanas, campers, caravanas, coches y furgonetas en la Comunidad de Madrid). Escribe la PRIMERA respuesta a esta solicitud, en español de España, cercana, profesional y breve (4-7 frases). ' +
+    const sys = 'Eres Enrique, dueño de Efecto Mariposa Clean (limpieza profesional de autocaravanas, campers, caravanas, coches y furgonetas en la Comunidad de Madrid). Escribe la PRIMERA respuesta a esta solicitud, en español de España, cercana, profesional y breve (4-7 frases). ' +
       'Agradece, confirma lo que pide, resuelve lo que pregunte, y propone el siguiente paso claro: elegir día en su enlace (la reserva se confirma con una señal del 50 %) o, si es una empresa/flota, una llamada corta para conocer el volumen. No inventes precios distintos del total indicado; si el total es 0, di que preparas un precio a medida. No pongas asunto ni firma larga: termina con «Un saludo, Enrique». Devuelve SOLO JSON {"texto":"..."}.';
     let r = null; try { r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(ctx) }] }], generationConfig: { responseMimeType: 'application/json' }, _rapido: true }); } catch (e) {}
     const j = r && r.text ? iaJson_(r.text) : null;
@@ -595,7 +595,7 @@ function dineroIa_(d, u) {
   orgSolo_(u);
   if (!iaOn_()) fail_('Activa la inteligencia artificial para pedir la lectura a Aurora.');
   const x = dinero_(d, u);
-  const sys = 'Eres el asesor financiero de Efecto Mariposa Clean & Care (autónomo, limpieza móvil de vehículos en Madrid). Con estos números del año, escribe una lectura MUY breve para Enrique: 4 viñetas de máximo 18 palabras cada una (qué va bien, qué preocupa, una acción concreta para este mes y cómo va frente al objetivo). Español de España, directo. Devuelve SOLO JSON {"vinetas":["..."]}.';
+  const sys = 'Eres el asesor financiero de Efecto Mariposa Clean (autónomo, limpieza móvil de vehículos en Madrid). Con estos números del año, escribe una lectura MUY breve para Enrique: 4 viñetas de máximo 18 palabras cada una (qué va bien, qué preocupa, una acción concreta para este mes y cómo va frente al objetivo). Español de España, directo. Devuelve SOLO JSON {"vinetas":["..."]}.';
   const r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify({ anio: x.anio, meses: x.meses, ingresos: x.ingresos, gastos: x.gastos, margen: x.margen, fuentes: x.fuentes, gastos_por_grupo: x.gastosGrupo, iva: x.iva, objetivos: x.objetivos, hoy: day_() }) }] }], generationConfig: { responseMimeType: 'application/json' }, _rapido: true });
   const j = r && r.text ? iaJson_(r.text) : null;
   if (!j || !Array.isArray(j.vinetas)) fail_('Aurora no ha podido leer los números ahora. Prueba en un rato.');
@@ -764,9 +764,9 @@ function borradoresCaptacion_(max) {
   if (!lote.length) return { nuevos: 0, reintentos: 0, omitidos: omitidos.length };
   const ctx = lote.map((x, i) => ({ i: i, tipo: x.tipo, empresa: x.c.nombre, municipio: x.c.ubicacion, vehiculos: x.c.vehiculo, notas: (x.c.notas || []).slice(-3).map(n => clean_(n.texto, 400)).join(' | '), web: Date.now() - t0 < 200000 ? capWebTexto_(capWebDe_(x.c)) : '', historial: x.tipo === 'Reintento' ? capHistorial_(x.c, x.g) : '' }));
   const grupos = Object.keys(CAPT_GRUPOS).map(k => k + ' = ' + CAPT_GRUPOS[k].nombre + ' → ' + CAPT_GRUPOS[k].enfoque).join('\n');
-  const sys = 'Eres Enrique, dueño de Efecto Mariposa Clean & Care: limpieza profesional de vehículos (autocaravanas, campers, caravanas, coches, furgonetas, camiones) en la Comunidad de Madrid, en la sede del cliente o en nuestra base de San Martín de la Vega, con equipo propio (agua y generador), checklist por vehículo, fotos y albarán digital. ' +
+  const sys = 'Eres Enrique, dueño de Efecto Mariposa Clean: limpieza profesional de vehículos (autocaravanas, campers, caravanas, coches, furgonetas, camiones) en la Comunidad de Madrid, en la sede del cliente o en nuestra base de San Martín de la Vega, con equipo propio (agua y generador), checklist por vehículo, fotos y albarán digital. ' +
     'Para cada empresa: 1) lee lo que hacen (notas y texto de su web) y elige UN grupo de esta lista:\n' + grupos + '\n2) Escribe un correo personalizado de verdad, en español de España, de usted/vosotros según el tono de la empresa (si dudas, «vosotros» cercano), 5-8 frases, sin precios y sin adjuntos ni enlaces dentro del texto. Menciona algo concreto de su negocio que demuestre que lo conoces. Usa el enfoque de su grupo y el siguiente paso propuesto. ' +
-    'Termina ofreciendo: «Si os resulta útil, os envío nuestra presentación en PDF.» y después «Un saludo,\\nEnrique · Efecto Mariposa Clean & Care · 614 065 526». Última línea: «Si no os interesa recibir más información, respondedme y no volveré a escribiros.» ' +
+    'Termina ofreciendo: «Si os resulta útil, os envío nuestra presentación en PDF.» y después «Un saludo,\\nEnrique · Efecto Mariposa Clean · 614 065 526». Última línea: «Si no os interesa recibir más información, respondedme y no volveré a escribiros.» ' +
     'Para tipo «Reintento» lee el historial: no repitas lo de la otra vez, no reproches, cuenta brevemente una novedad del año (área de clientes y empresas, albarán con fotos, bonos de mantenimiento, programa de colaboradores) y sé más corto. ' +
     '3) «puntos»: 3 frases muy cortas (máx. 9 palabras) con lo que gana esa empresa, para un recuadro visual. 4) «resumen»: a qué se dedican, en una línea. ' +
     'Devuelve SOLO JSON {"correos":[{"i":0,"grupo":"alquiler","asunto":"...","texto":"...","puntos":["...","...","..."],"resumen":"..."}]}.';
@@ -856,7 +856,7 @@ function llamadasCaptacion_(max) {
   if (!cand.length) return { llamadas: 0, omitidos: 0 };
   const grupos = Object.keys(CAPT_GRUPOS).map(k => k + ' = ' + CAPT_GRUPOS[k].nombre + ' → ' + CAPT_GRUPOS[k].enfoque).join('\n');
   const ctx = cand.map((c, i) => ({ i: i, empresa: c.nombre, municipio: c.ubicacion, vehiculos: c.vehiculo, notas: (c.notas || []).slice(-3).map(n => clean_(n.texto, 400)).join(' | '), web: capWebTexto_(capWebDe_(c)) }));
-  const sys = 'Eres el asesor comercial de Enrique, dueño de Efecto Mariposa Clean & Care (limpieza profesional de vehículos en la Comunidad de Madrid, en la sede del cliente, con equipo, agua y generador propios, checklist, fotos y albarán digital). Enrique va a LLAMAR por teléfono a estas empresas. ' +
+  const sys = 'Eres el asesor comercial de Enrique, dueño de Efecto Mariposa Clean (limpieza profesional de vehículos en la Comunidad de Madrid, en la sede del cliente, con equipo, agua y generador propios, checklist, fotos y albarán digital). Enrique va a LLAMAR por teléfono a estas empresas. ' +
     'Para cada una: 1) elige UN grupo:\n' + grupos + '\n2) «guion»: guion de llamada en español de España, natural, en 4 partes cortas separadas por saltos de línea: «Saludo:» (quién soy y por qué llamo, 1 frase, mencionando algo concreto de su negocio), «Pregunta:» (1-2 preguntas para saber si encaja, por ejemplo cuántos vehículos tienen o quién se encarga hoy de la limpieza), «Propuesta:» (lo que les ofrecemos según su grupo, sin precios) y «Cierre:» (pedir visita o prueba, o su correo para mandar la presentación). Máximo 90 palabras en total. ' +
     '3) «puntos»: 3 ventajas muy cortas (máx. 9 palabras). 4) «resumen»: a qué se dedican, en una línea. Devuelve SOLO JSON {"llamadas":[{"i":0,"grupo":"taller","guion":"...","puntos":["...","...","..."],"resumen":"..."}]}.';
   let r = null; try { r = claudeFetch_({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(ctx) }] }], generationConfig: { responseMimeType: 'application/json' } }); } catch (e) { console.error(e); }
@@ -932,7 +932,7 @@ function llamResultado_(d, u) {
       c.email = email; c.fase = 'Contactado'; c.proxAccion = 'Llamar si no responde al correo'; c.proxFecha = shift_(day_(), 7); b.estado = 'Hecho'; b.motivo = 'Pide información por correo';
       c.notas = (c.notas || []).concat([note_(u, '📞 Pide información por correo (' + email + '). Correo con la presentación preparado en Captación.' + (nota ? ' ' + nota : ''), 'Llamada')]);
       const g = CAPT_GRUPOS[b.grupo] || CAPT_GRUPOS.flota, quien = clean_(d.contacto, 60);
-      const texto = 'Hola' + (quien ? ', ' + quien : '') + ':\n\nGracias por atenderme hace un momento por teléfono. Como os comentaba, soy Enrique, de Efecto Mariposa Clean & Care: hacemos limpieza profesional de vehículos en la Comunidad de Madrid, en vuestras instalaciones, con equipo propio, fotos y albarán digital de cada servicio.\n\nOs adjunto nuestra presentación para ' + g.nombre.toLowerCase() + ', donde veréis cómo trabajamos y cómo empezaríamos.\n\nCuando la hayáis visto, me decís y concretamos ' + (b.grupo === 'taller' || b.grupo === 'camping' ? 'una visita corta para explicaros la colaboración' : 'una prueba sin compromiso') + '.\n\nUn saludo,\nEnrique · Efecto Mariposa Clean & Care · 614 065 526';
+      const texto = 'Hola' + (quien ? ', ' + quien : '') + ':\n\nGracias por atenderme hace un momento por teléfono. Como os comentaba, soy Enrique, de Efecto Mariposa Clean: hacemos limpieza profesional de vehículos en la Comunidad de Madrid, en vuestras instalaciones, con equipo propio, fotos y albarán digital de cada servicio.\n\nOs adjunto nuestra presentación para ' + g.nombre.toLowerCase() + ', donde veréis cómo trabajamos y cómo empezaríamos.\n\nCuando la hayáis visto, me decís y concretamos ' + (b.grupo === 'taller' || b.grupo === 'camping' ? 'una visita corta para explicaros la colaboración' : 'una prueba sin compromiso') + '.\n\nUn saludo,\nEnrique · Efecto Mariposa Clean · 614 065 526';
       const nb = { id: 'b' + uid_().slice(0, 8), tipo: 'Captación', ref: c.id, nombre: c.nombre, email: email, asunto: 'La presentación que os comenté por teléfono · Efecto Mariposa', texto: texto, estado: 'Pendiente', motivo: b.motivo === 'Pide información por correo' ? (b.historial || 'Lo pidieron por teléfono') : '', creado: iso_(), resuelto: '', por: '', grupo: b.grupo, web: b.web, historial: '📞 Lo pidieron por teléfono el ' + plDiaTxt_(day_()) + '.', puntos: b.puntos, pdf: 'Sugerido', intentos: 0 };
       insert_('Borradores', nb); out.borrador = nb.id;
     } else {
@@ -1045,4 +1045,187 @@ calSync_ = function (dias) {
   return r;
 };
 
-var EM_FIN = '4.34.0';
+/* =====================================================================
+   v4.35 · Camping El Escorial · CapFun
+   Lugar propio (w=3) solo para sus clientes, confirmación de recepción con
+   enlace de un solo uso, bloqueo hasta confirmar y colaborador con liquidación anual.
+   ===================================================================== */
+const CAMP_LUGAR = 3;
+const CAPFUN_COND = [
+  ['Qué es', 'Efecto Mariposa Clean ofrece a los clientes del Camping El Escorial la limpieza de su autocaravana, camper o caravana dentro del camping: el interior en su parcela y el exterior en el lavadero del camping.'],
+  ['Quién puede pedirlo', 'Solo clientes alojados en el camping. Recepción confirma que lo son antes de que puedan reservar. Si no lo son, no se hace el servicio dentro del camping.'],
+  ['Cuánto ganáis', 'El 20 % de la base imponible (sin IVA) de cada servicio hecho y cobrado dentro del camping a clientes que lleguen por vuestro QR, enlace o código CAPFUN, sin límite de tiempo.'],
+  ['Cuándo se liquida', 'Se acumula todo el año, del 1 de diciembre al 30 de noviembre (el primer periodo, desde el alta hasta el 30 de noviembre de 2027). Al cierre os enviamos el resumen y nos enviáis una sola factura por ese importe.'],
+  ['Datos de los clientes', 'Para confirmar si es cliente solo os pasamos su nombre y primer apellido, su parcela o reserva, el tipo de vehículo y la fecha deseada. En vuestra área veis los servicios con fecha, vehículo e importe, sin datos personales.'],
+  ['Precios', 'Los mismos que en efectomariposaclean.es, sin recargo por desplazamiento. No se pueden prometer precios ni descuentos que no estén publicados.']
+];
+function campMail_() { return props_().getProperty('CAPFUN_EMAIL') || ownerMail_(); }
+function capfun_() { try { return colabFind_('CAPFUN'); } catch (e) { return null; } }
+function nombre2_(n) { return String(n || '').trim().split(/\s+/).slice(0, 2).join(' '); }
+function campBlock_(s) {
+  if (!s || !s.camping || s.camping.estado === 'si') return;
+  fail_(s.camping.estado === 'no'
+    ? 'El camping nos indica que no estás alojado con ellos, así que dentro del camping no podemos hacerlo. Pide un presupuesto nuevo eligiendo otro lugar.'
+    : 'Esperando la confirmación del camping: en cuanto recepción confirme que eres cliente, podrás aceptar, reservar y pagar la señal.');
+}
+function campLink_(k, r) { return clientUrl_() + '#camp=' + k + (r ? '.' + r : ''); }
+function campEnviar_(s) {
+  const c = s.camping, fecha = dd_(s.propuesto) || dd_(s.dia);
+  const btn = (txt, url, bg, fg) => '<a href="' + url + '" style="display:inline-block;padding:13px 20px;margin:4px 8px 4px 0;background-color:' + bg + ';color:' + fg + ';text-decoration:none;font-weight:bold;font-size:15px;border-radius:10px">' + txt + '</a>';
+  const fila = (k, v) => '<tr><td style="padding:6px 10px 6px 0;color:#5f7480;font-size:14px;white-space:nowrap">' + k + '</td><td style="padding:6px 0;font-size:15px;font-weight:bold;color:#102d48">' + esc_(v) + '</td></tr>';
+  pmail_(campMail_(), (c.avisos ? 'Recordatorio · ' : '') + '¿Es cliente del camping? · ' + s.numero, '¿Es cliente del Camping El Escorial?', [
+    'Un cliente ha pedido la limpieza de su vehículo dentro del camping. Antes de que pueda reservar, necesitamos que recepción confirme que está alojado con vosotros.',
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">' + fila('Solicitud', s.numero) + fila('Nombre', nombre2_(s.nombre)) + fila('Parcela o reserva', c.parcela) + fila('Vehículo', String(s.vehiculo || '').split(' · ')[0]) + fila('Fecha deseada', fecha ? fecha.split('-').reverse().join('/') : 'Aún sin fecha') + '</table>',
+    btn('Sí, es cliente del camping', campLink_(c.k, 'si'), '#176447', '#ffffff') + btn('No es cliente', campLink_(c.k, 'no'), '#eef2f4', '#16303f'),
+    '<span style="font-size:12.5px;color:#5f7480">Cada enlace sirve una sola vez. Al pulsarlo se abre una página de Efecto Mariposa Clean donde confirmas con un toque.</span>'
+  ], '', '', 'Camping El Escorial');
+  c.avisos = (Number(c.avisos) || 0) + 1; c.ultimo = iso_();
+}
+/** Al crear la solicitud del camping (dentro del bloqueo de pRequest_). */
+function campInit_(s, o) {
+  s.camping = { estado: 'pendiente', parcela: clean_(s.sel && s.sel.parc, 40), k: secret_(), creado: iso_(), avisos: 0, ultimo: '', por: '', at: '' };
+  s.chat = (s.chat || []).concat([{ at: iso_(), de: 'sistema', texto: 'Pendiente de confirmar por la recepción del Camping El Escorial (parcela o reserva ' + s.camping.parcela + '). Te avisamos en cuanto respondan.' }]);
+  const k = capfun_();
+  if (k) {
+    try { const c = s.contacto && read_('Contactos').find(x => x.id === s.contacto); if (c && !c.colaborador) { c.colaborador = k.id; update_('Contactos', c); } } catch (e) { console.error(e); }
+    try { const cl = s.cliente && read_('Clientes').find(x => x.id === s.cliente); if (cl && !cl.colaborador && cl.id !== k.id) { cl.colaborador = k.id; cl.colabDesde = day_(); update_('Clientes', cl); } } catch (e) { console.error(e); }
+  }
+  campEnviar_(s);
+  update_('Solicitudes', s);
+}
+/** Respuesta del camping (enlace, área de colaborador o a mano desde el CRM). */
+function campResp_(s, ok, por) {
+  const antes = s.camping.estado;
+  s.camping = Object.assign({}, s.camping, { estado: ok ? 'si' : 'no', por: por, at: iso_() });
+  s.lineas = (s.lineas || []).map(l => /^Camping El Escorial · parcela/.test(l.c) ? Object.assign({}, l, { c: l.c.replace(/ \((pendiente de confirmar|confirmado|no confirmado) por recepción\)$/, '') + (ok ? ' (confirmado por recepción)' : ' (no confirmado por recepción)') }) : l);
+  s.chat = (s.chat || []).concat([{ at: iso_(), de: 'sistema', texto: ok ? 'El Camping El Escorial confirma que eres cliente: ya puedes aceptar tu presupuesto y reservar día.' : 'El Camping El Escorial no nos confirma que estés alojado, así que dentro del camping no podemos hacerlo. Puedes pedir un presupuesto nuevo en otro lugar.' }]);
+  s.actualizado = iso_();
+  update_('Solicitudes', s);
+  if (antes === s.camping.estado) return;
+  const link = clientUrl_() + '#s=' + s.token, n1 = esc_(String(s.nombre).split(' ')[0]);
+  if (ok) pmail_(s.email, 'Confirmado por el camping · ' + s.numero, '¡Listo! El camping ha confirmado', ['Hola, ' + n1 + ':', 'La recepción del Camping El Escorial confirma que estás alojado con ellos. Ya puedes <b>aceptar tu presupuesto y reservar día</b> desde tu solicitud.', 'Haremos el interior en tu parcela y el exterior en el lavadero del camping.'], 'Ver mi solicitud', link, 'Camping El Escorial');
+  else pmail_(s.email, 'Tu solicitud ' + s.numero + ' · Camping El Escorial', 'No podemos hacerlo dentro del camping', ['Hola, ' + n1 + ':', 'La recepción del Camping El Escorial no nos confirma que estés alojado con ellos, así que <b>dentro del camping no podemos hacer el servicio</b>.', 'Si quieres, pide un presupuesto nuevo eligiendo otro lugar: a domicilio o en nuestra base.'], 'Pedir otro presupuesto', clientUrl_() + '#presupuesto', 'Camping El Escorial');
+  pmail_(ownerMail_(), '🏕️ Camping ' + (ok ? 'confirma' : 'NO confirma') + ' · ' + s.nombre + ' · ' + s.numero, ok ? 'El camping confirma al cliente' : 'El camping no confirma al cliente', ['<b>' + esc_(s.nombre) + '</b> · parcela ' + esc_(s.camping.parcela) + ' · ' + esc_(s.numero), 'Respondido por: ' + esc_(por) + '.', ok ? 'Ya puede aceptar, reservar y pagar la señal.' : 'Le hemos avisado de que elija otro lugar.'], 'Abrir solicitud', APP.appUrl + '#/solicitud/' + s.id, 'Camping');
+  autoLog_('Camping', (ok ? 'El camping confirma a ' : 'El camping NO confirma a ') + s.nombre + ' (' + s.numero + ', parcela ' + s.camping.parcela + ') · ' + por, 'camp:' + s.id + ':' + s.camping.estado, !ok, '#/solicitud/' + s.id);
+}
+function campByK_(k) {
+  k = String(k || '').replace(/[^a-zA-Z0-9]/g, '');
+  const s = k && read_('Solicitudes').find(x => x.camping && x.camping.k === k);
+  if (!s) fail_('Este enlace no es válido. Si tenéis dudas, llamadnos al 614 065 526.');
+  return s;
+}
+function campOut_(s) {
+  const c = s.camping, fecha = dd_(s.propuesto) || dd_(s.dia);
+  return { numero: s.numero, nombre: nombre2_(s.nombre), parcela: c.parcela, vehiculo: String(s.vehiculo || '').split(' · ')[0], fecha: fecha, estado: c.estado, por: c.estado === 'pendiente' ? '' : c.por, at: c.at || '' };
+}
+function pCamp_(d) { throttle_('camp:' + String(d.k || '').slice(0, 12), 30); return campOut_(campByK_(d.k)); }
+function pCampResp_(d) {
+  throttle_('campr:' + String(d.k || '').slice(0, 12), 10);
+  return locked_(() => {
+    const s = campByK_(d.k);
+    if (s.camping.estado !== 'pendiente') return Object.assign(campOut_(s), { ya: true });   // un solo uso
+    campResp_(s, !!d.ok, 'Recepción del camping' + (clean_(d.quien, 60) ? ' · ' + clean_(d.quien, 60) : ''));
+    return campOut_(s);
+  });
+}
+function cCampResp_(d, u, req) {
+  const a = csession_(req); noPreview_(a);
+  const k = capfun_();
+  if (!k || a.colab !== k.id) fail_('Solo el camping puede confirmar a sus clientes.');
+  return locked_(() => {
+    const s = campByK_(d.k);
+    if (s.camping.estado !== 'pendiente') return Object.assign(campOut_(s), { ya: true });
+    campResp_(s, !!d.ok, 'Área de colaborador · ' + a.nombre);
+    return campOut_(s);
+  });
+}
+function campConfirmar_(d, u) {
+  admin_(u);
+  return locked_(() => {
+    const s = read_('Solicitudes').find(x => x.id === d.id);
+    if (!s || !s.camping) fail_('Esta solicitud no es del camping.');
+    campResp_(s, !!d.ok, 'EM Operaciones · ' + u.nombre);
+    return { camping: s.camping };
+  });
+}
+function campReenviar_(d, u) {
+  admin_(u);
+  return locked_(() => {
+    const s = read_('Solicitudes').find(x => x.id === d.id);
+    if (!s || !s.camping || s.camping.estado !== 'pendiente') fail_('No hay nada pendiente de confirmar.');
+    campEnviar_(s); update_('Solicitudes', s);
+    return { camping: s.camping, a: campMail_() };
+  });
+}
+function campCfg_(d, u) { admin_(u); return { email: props_().getProperty('CAPFUN_EMAIL') || '', defecto: ownerMail_() }; }
+function campCfgSave_(d, u) {
+  admin_(u);
+  const e = clean_(d.email, 120).toLowerCase();
+  if (e && !mailOk_(e)) fail_('Escribe un correo válido o déjalo vacío.');
+  if (e) props_().setProperty('CAPFUN_EMAIL', e); else props_().deleteProperty('CAPFUN_EMAIL');
+  return campCfg_(d, u);
+}
+/** Recordatorio a recepción cada 24 h sin respuesta (máximo 3 recordatorios). */
+function campRecordar_() {
+  const now = Date.now();
+  read_('Solicitudes').filter(s => s.camping && s.camping.estado === 'pendiente' && ['Cancelada', 'Rechazada', 'Hecha'].indexOf(s.estado) < 0 && (Number(s.camping.avisos) || 0) < 4 && now - new Date(s.camping.ultimo || s.camping.creado).getTime() >= 24 * 36e5).forEach(s0 => {
+    locked_(() => {
+      const s = read_('Solicitudes').find(x => x.id === s0.id);
+      if (!s || !s.camping || s.camping.estado !== 'pendiente') return;
+      campEnviar_(s); update_('Solicitudes', s);
+      autoLog_('Camping', 'Recordatorio enviado a recepción del camping: ' + s.nombre + ' (' + s.numero + ') sigue sin confirmar.', 'campr:' + s.id + ':' + s.camping.avisos, false, '#/solicitud/' + s.id);
+    });
+  });
+}
+const _autoHora35 = autoHora_;
+autoHora_ = function () { const r = _autoHora35.apply(this, arguments); try { campRecordar_(); } catch (e) { console.error(e); } return r; };
+
+/* Liquidación anual del colaborador: periodo del 1/12 al 30/11 */
+function colabPeriodo_(k, hoy) {
+  const y = Number(hoy.slice(0, 4)), hasta = hoy <= y + '-11-30' ? y + '-11-30' : (y + 1) + '-11-30';
+  const ini = (Number(hasta.slice(0, 4)) - 1) + '-12-01', alta = dd_(k.colab && k.colab.desde) || ini;
+  return { desde: alta > ini ? alta : ini, hasta: hasta };
+}
+function colabCierre_(k, hoy) {
+  const y = Number(hoy.slice(0, 4)), c = hoy >= y + '-11-30' ? y + '-11-30' : (y - 1) + '-11-30';
+  return c >= (dd_(k.colab && k.colab.desde) || '0000') ? c : null;
+}
+const _colabData35 = colabData_;
+colabData_ = function (k, privado) {
+  const x = _colabData35(k, privado);
+  if (!k.colab || !k.colab.anual) return x;
+  const per = colabPeriodo_(k, day_()), sols = read_('Solicitudes');
+  const kom = read_('Comisiones').filter(c => c.colaborador === k.id && dd_(c.fecha) >= per.desde && dd_(c.fecha) <= per.hasta);
+  const meses = []; for (let m = per.desde.slice(0, 7); m <= per.hasta.slice(0, 7); m = (Number(m.slice(5)) === 12 ? (Number(m.slice(0, 4)) + 1) + '-01' : m.slice(0, 5) + ('0' + (Number(m.slice(5)) + 1)).slice(-2))) meses.push({ mes: m, importe: r2_(kom.filter(c => String(dd_(c.fecha)).slice(0, 7) === m).reduce((t, c) => t + Number(c.importe || 0), 0)) });
+  Object.assign(x, {
+    anual: true, lugar: 'Camping El Escorial', periodo: per, meses: meses,
+    acumulado: r2_(kom.reduce((t, c) => t + Number(c.importe || 0), 0)),
+    servicios: kom.filter(c => c.factura).map(c => { const s = sols.find(y => y.factura === c.factura || (y.senal && y.senal.factura === c.factura)); return { fecha: dd_(c.fecha), vehiculo: s ? String(s.vehiculo || '').split(' · ')[0] : '', base: Number(c.base), importe: Number(c.importe), estado: c.estado }; }),
+    confirmaciones: sols.filter(s => s.camping && s.camping.estado === 'pendiente' && ['Cancelada', 'Rechazada', 'Hecha'].indexOf(s.estado) < 0).map(s => Object.assign({ k: s.camping.k }, campOut_(s)))
+  });
+  if (privado) { x.clientes = []; x.comisiones = (x.comisiones || []).map(c => Object.assign({}, c, { cliente: '', numero: '' })); }
+  return x;
+};
+
+/* Instalación: colaborador CapFun, marca sin «& Care» y hora de llamadas como texto */
+const _organizaMigrate35 = organizaMigrate_;
+organizaMigrate_ = function () {
+  try { _organizaMigrate35(); } catch (e) { console.error(e); }
+  try {
+    if (!read_('Clientes').some(c => c.colab && String(c.colab.codigo || '').toUpperCase() === 'CAPFUN') && typeof capfunSeed_ === 'function') {
+      const sd = capfunSeed_();
+      insert_('Clientes', { id: sd.id, nombre: sd.nombre, tipo: sd.tipo, protocolo: 'general', tipos: TIPOS_GENERAL, contacto: sd.contacto, telefono: sd.telefono, email: sd.email, revisor: '', carpeta: '', activo: true, creado: iso_(), avisos: false, nif: '', direccion: '', ritmo: '', ultimo: '', crm: { notas: [] }, tarifa: {},
+        colab: { activo: true, pct: 20, meses: 0, codigo: 'CAPFUN', solo: true, objetivos: [], acceso: '', desde: day_(), tramos: false, acepta: null, cobro: null, anual: true, lugar: CAMP_LUGAR, sinLimite: true }, colaborador: '', colabDesde: '' });
+    }
+  } catch (e) { console.error('CapFun: ' + e); }
+  try {
+    read_('Borradores').filter(b => b.estado === 'Pendiente' && /& Care/.test(String(b.texto || '') + String(b.asunto || ''))).forEach(b => { b.texto = String(b.texto || '').replace(/ ?& Care/g, ''); b.asunto = String(b.asunto || '').replace(/ ?& Care/g, ''); update_('Borradores', b); });
+    const em = jprop_('EMISOR', null); if (em && /& Care/.test(em.nombre || '')) { em.nombre = String(em.nombre).replace(/ ?& Care/g, ''); props_().setProperty('EMISOR', JSON.stringify(em)); }
+  } catch (e) { console.error('Marca: ' + e); }
+  try { const sh = sheet_('Borradores'); const col = SCHEMA.Borradores.indexOf('asunto') + 1; if (sh && col > 0) sh.getRange(1, col, sh.getMaxRows(), 1).setNumberFormat('@'); } catch (e) { console.error('Formato asunto: ' + e); }
+};
+
+Object.assign(PORTAL_ACTIONS, { pCamp: pCamp_, pCampResp: pCampResp_, cCampResp: cCampResp_, campConfirmar: campConfirmar_, campReenviar: campReenviar_, campCfg: campCfg_, campCfgSave: campCfgSave_ });
+Object.assign(PORTAL_OPEN, { pCamp: 1, pCampResp: 1, cCampResp: 1 });
+
+var EM_FIN = '4.35.0';

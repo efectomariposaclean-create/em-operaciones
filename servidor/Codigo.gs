@@ -10,7 +10,7 @@
 
 const APP = {
   nombre: 'Efecto Mariposa · Operaciones',
-  version: '4.34.0',
+  version: '4.35.0',
   appUrl: 'https://efectomariposaclean-create.github.io/em-operaciones/',
   diasEnlace: 30,          // días que el enlace del particular sigue activo tras la entrega
   zona: 'Europe/Madrid',
@@ -60,14 +60,14 @@ const SCHEMA = {
   Cuentas:    ['id', 'email', 'nombre', 'telefono', 'hash', 'sal', 'tipo', 'cliente', 'contacto', 'rol', 'ofertas', 'bienvenida', 'tokenV', 'activo', 'creado', 'ultimo', 'procedencia', 'ayuda', 'usuario', 'colab', 'colabSol', 'ref', 'invitadoPor', 'avatar', 'empresaNombre', 'cif', 'enlazar'],
   Monedero:   ['id', 'tipo', 'cliente', 'cuenta', 'nombre', 'codigo', 'visitas', 'usadas', 'saldo', 'inicial', 'caduca', 'para', 'de', 'email', 'notas', 'movs', 'creado', 'activo', 'usuario', 'total', 'pagado', 'ref', 'matricula', 'comp', 'estado'],
   Ofertas:    ['id', 'titulo', 'texto', 'pct', 'hasta', 'activa', 'enviada', 'n', 'creado'],
-  Solicitudes:['id', 'numero', 'fecha', 'cuenta', 'contacto', 'cliente', 'nombre', 'telefono', 'email', 'sel', 'vehiculo', 'resumen', 'lineas', 'manual', 'descuento', 'total', 'estado', 'fotos', 'chat', 'dia', 'propuesto', 'token', 'revisado', 'notas', 'carpeta', 'ofertas', 'evento', 'actualizado', 'vale', 'procedencia', 'vehiculoId', 'matricula', 'servicio', 'bono', 'reserva', 'horas', 'senal', 'factura', 'recordado', 'invita', 'invitaPagado', 'limpia'],
+  Solicitudes:['id', 'numero', 'fecha', 'cuenta', 'contacto', 'cliente', 'nombre', 'telefono', 'email', 'sel', 'vehiculo', 'resumen', 'lineas', 'manual', 'descuento', 'total', 'estado', 'fotos', 'chat', 'dia', 'propuesto', 'token', 'revisado', 'notas', 'carpeta', 'ofertas', 'evento', 'actualizado', 'vale', 'procedencia', 'vehiculoId', 'matricula', 'servicio', 'bono', 'reserva', 'horas', 'senal', 'factura', 'recordado', 'invita', 'invitaPagado', 'limpia', 'camping'],
   Comisiones: ['id', 'colaborador', 'cliente', 'factura', 'numero', 'fecha', 'base', 'pct', 'importe', 'estado', 'liquidacion', 'creado'],
   Vehiculos:  ['id', 'cliente', 'cuenta', 'contacto', 'tipo', 'modelo', 'matricula', 'notas', 'creado', 'activo'],
   Contabilidad:['id', 'fecha', 'tipo', 'categoria', 'concepto', 'proveedor', 'imponible', 'ivaPct', 'iva', 'total', 'deducible', 'ivaDed', 'metodo', 'justificante', 'notas', 'origen', 'ref', 'por', 'creado']
 };
 const NOCACHE = { Articulos: 1, Movimientos: 1, Cargas: 1, Ubicaciones: 1 };
-const JSON_COLS = { limpia: 1, tipos: 1, acceso: 1, extras: 1, grupos: 1, notas: 1, fases: 1, maquina: 1, recibo: 1, archivado: 1, resuelta: 1, descansos: 1, geo: 1, auditoria: 1, servicios: 1, antes: 1, despues: 1, avisos: 1, conformidad: 1, base: 1, segun: 1, no: 1, crm: 1, tarifa: 1, lineas: 1, cobros: 1, datos: 1, anticipo: 1, sel: 1, descuento: 1, fotos: 1, chat: 1, respuestas: 1, movs: 1, vale: 1, comp: 1, colab: 1, bono: 1, colabSol: 1, reserva: 1, senal: 1, perm: 1 };
-const SCHEMA_V = '31';
+const JSON_COLS = { camping: 1, limpia: 1, tipos: 1, acceso: 1, extras: 1, grupos: 1, notas: 1, fases: 1, maquina: 1, recibo: 1, archivado: 1, resuelta: 1, descansos: 1, geo: 1, auditoria: 1, servicios: 1, antes: 1, despues: 1, avisos: 1, conformidad: 1, base: 1, segun: 1, no: 1, crm: 1, tarifa: 1, lineas: 1, cobros: 1, datos: 1, anticipo: 1, sel: 1, descuento: 1, fotos: 1, chat: 1, respuestas: 1, movs: 1, vale: 1, comp: 1, colab: 1, bono: 1, colabSol: 1, reserva: 1, senal: 1, perm: 1 };
+const SCHEMA_V = '32';
 const ARCHIVABLES = ['Servicios', 'Tiempos', 'Incidencias', 'Fotos', 'Jornadas', 'Cambios', 'Actividad'];
 
 /* ------------------------------------------------------------------ */
@@ -263,7 +263,7 @@ function parseRow_(cols, r) {
   cols.forEach((c, i) => {
     let v = r[i];
     if (JSON_COLS[c]) { try { v = v === '' ? null : JSON.parse(v); } catch (e) { v = null; } }
-    else if (v instanceof Date) v = dateCell_(v);
+    else if (v instanceof Date) v = c === 'asunto' ? Utilities.formatDate(v, _tz || APP.zona, 'yyyy-MM-dd HH:mm') : dateCell_(v);   // v4.35: la hora de una llamada programada no se pierde
     o[c] = v;
   });
   return o;
@@ -288,6 +288,7 @@ function rowOf_(cols, o) {
     const v = o[c];
     if (JSON_COLS[c]) return v == null ? '' : JSON.stringify(v);
     if (v === undefined || v === null) return '';
+    if (c === 'asunto' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(v)) return "'" + v;   // v4.35: como texto, para que Sheets no lo convierta en fecha
     return v;
   });
 }
@@ -594,7 +595,7 @@ function mailHtml_(title, lines, button, link, foot, badge) {
     '<body style="margin:0;padding:0;' + W + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="' + W + '"><tr><td align="center" style="padding:20px 10px;' + W + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;' + W + 'border:1px solid #e2e8eb;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#16303f">' +
-    '<tr><td style="padding:0;' + W + '"><img src="' + APP.appUrl + 'icons/email-banner.png" width="560" alt="Efecto Mariposa · Clean &amp; Care" style="display:block;width:100%;max-width:560px;height:auto;border:0"></td></tr>' +
+    '<tr><td style="padding:0;' + W + '"><img src="' + APP.appUrl + 'icons/email-banner.png" width="560" alt="Efecto Mariposa Clean" style="display:block;width:100%;max-width:560px;height:auto;border:0"></td></tr>' +
     '<tr><td style="padding:26px 28px 8px;' + W + '">' +
     (badge ? '<span style="display:inline-block;background-color:#e6f2ec;color:#16573e;font-size:12px;font-weight:bold;letter-spacing:.04em;text-transform:uppercase;padding:5px 11px;border-radius:20px;margin-bottom:12px">' + badge + '</span>' : '') +
     '<h1 style="font-size:22px;line-height:1.3;margin:0 0 14px;color:#102d48">' + title + '</h1>' +
@@ -602,7 +603,7 @@ function mailHtml_(title, lines, button, link, foot, badge) {
     (link ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 10px"><tr><td style="background-color:#176447;border-radius:10px"><a href="' + link + '" style="display:inline-block;padding:14px 24px;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px">' + button + '</a></td></tr></table>' : '') +
     '</td></tr>' +
     '<tr><td style="padding:16px 28px 22px;' + W + 'border-top:1px solid #eef2f4;color:#5f7480;font-size:12.5px;line-height:1.55">' + (foot || 'Recibes este aviso porque Efecto Mariposa está trabajando en tu vehículo.') +
-    '<br><span style="color:#8a9ba4">Efecto Mariposa Clean &amp; Care · Comunidad de Madrid</span></td></tr>' +
+    '<br><span style="color:#8a9ba4">Efecto Mariposa Clean · Comunidad de Madrid</span></td></tr>' +
     '</table></td></tr></table></body></html>';
 }
 function sendMail_(m) {

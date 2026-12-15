@@ -87,6 +87,7 @@ function resOut_(s) {
 }
 function pSlots_(d) {
   const s = solByToken_(d.t), cfg = resCfg_();
+  if (typeof campBlock_ === 'function') campBlock_(s);
   if (!cfg.activa) fail_('Ahora mismo reservamos por teléfono: llámanos al 614 065 526.');
   if (['Recibida', 'Presupuesto revisado', 'Aceptada', 'Programada'].indexOf(s.estado) < 0) fail_('Esta solicitud ya no admite reservas.');
   if (s.bono) fail_('Las visitas con bono las coordinamos contigo.');
@@ -101,6 +102,7 @@ function pReservar_(d) {
   const hora = Number(m[1]) + Number(m[2]) / 60;
   return locked_(() => {
     const s = solByToken_(d.t), now = Date.now();
+    if (typeof campBlock_ === 'function') campBlock_(s);
     if (['Recibida', 'Presupuesto revisado', 'Aceptada', 'Programada'].indexOf(s.estado) < 0) fail_('Esta solicitud ya no admite reservas.');
     const prev = s.reserva && resActiva_(s, now) ? s.reserva : null;
     if (prev && prev.dia && dt_(prev.dia, Number(prev.hora)).getTime() - now <= 24 * 36e5) fail_('Faltan menos de 24 horas para tu cita: para cambiarla, llámanos al 614 065 526.');
@@ -134,6 +136,7 @@ function pagoTxt_(s) {
 function pSenalAviso_(d) {
   return locked_(() => {
     const s = solByToken_(d.t);
+    if (typeof campBlock_ === 'function') campBlock_(s);
     if (!s.reserva) fail_('Primero elige tu día.');
     s.reserva.avisada = iso_(); s.actualizado = iso_();
     s.chat = (s.chat || []).concat([{ at: iso_(), de: 'cliente', texto: 'He enviado la señal del 50 % (' + eurP_(Number(s.total) / 2) + ')' + (d.como ? ' por ' + clean_(d.como, 30) : '') + '.' }]);

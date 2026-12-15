@@ -102,7 +102,7 @@ function eur_(n) {
 }
 function dayOk_(x) { const t = String(x || ''); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : /^\d{4}-\d{2}-\d{2}T/.test(t) || x instanceof Date ? dayN_(x) : ''; }
 function jprop_(k, def) { try { return JSON.parse(props_().getProperty(k) || '') || def; } catch (e) { return def; } }
-function emisor_() { return jprop_('EMISOR', { nombre: 'Efecto Mariposa Clean & Care', titular: '', nif: '', direccion: '', telefono: '', email: '', web: '', iban: '', pago: 'Transferencia bancaria', condiciones: '' }); }
+function emisor_() { return jprop_('EMISOR', { nombre: 'Efecto Mariposa Clean', titular: '', nif: '', direccion: '', telefono: '', email: '', web: '', iban: '', pago: 'Transferencia bancaria', condiciones: '' }); }
 function objetivos_() {
   const o = jprop_('OBJETIVOS', {});
   if (o && o.anual !== undefined) { const m = {}; m[day_().slice(0, 4)] = o; return m; }
@@ -162,7 +162,7 @@ function docHtml_(o) {
     '.ft{position:absolute;left:38px;right:38px;bottom:22px;border-top:1px solid #e6edef;padding-top:7px;font-size:8px;color:#7d9099;text-align:center}';
   const meta = (o.meta || []).filter(x => x[1]).map(x => '<b>' + esc_(x[0]) + ':</b> ' + esc_(x[1])).join('<br>');
   const head = '<table class="top"><tr><td>' + (logo ? '<img class="logo" src="' + logo + '">' : '<b style="font-size:16px;color:' + navy + '">Efecto Mariposa</b>') + '</td>' +
-    '<td class="em"><b>' + esc_(e.nombre || 'Efecto Mariposa Clean & Care') + '</b><br>' + [e.titular && esc_(e.titular) + (e.nif ? ' · NIF ' + esc_(e.nif) : ''), esc_(e.direccion), [e.telefono && 'Tel. ' + esc_(e.telefono), esc_(e.email)].filter(Boolean).join(' · '), esc_(e.web)].filter(Boolean).join('<br>') + '</td></tr></table><div class="bar"></div>' +
+    '<td class="em"><b>' + esc_(e.nombre || 'Efecto Mariposa Clean') + '</b><br>' + [e.titular && esc_(e.titular) + (e.nif ? ' · NIF ' + esc_(e.nif) : ''), esc_(e.direccion), [e.telefono && 'Tel. ' + esc_(e.telefono), esc_(e.email)].filter(Boolean).join(' · '), esc_(e.web)].filter(Boolean).join('<br>') + '</td></tr></table><div class="bar"></div>' +
     '<table class="hd"><tr><td><div class="tt">' + esc_(o.tipo) + '</div>' + (o.numero ? '<div class="no">N.º ' + esc_(o.numero) + '</div>' : '') + '<div class="mt">' + meta + '</div></td>' +
     '<td style="text-align:right"><div class="to" style="margin-left:auto;text-align:left"><small>' + esc_(o.paraTitulo || 'CLIENTE') + '</small><b>' + esc_(para.nombre || '') + '</b>' + (para.nif ? '<br>NIF/CIF ' + esc_(para.nif) : '') + (para.direccion ? '<br>' + esc_(para.direccion) : '') + (para.contacto ? '<br>' + esc_(para.contacto) : '') + '</div></td></tr></table>';
   const table = !(o.cols && o.cols.length) ? '' : '<table class="l"><tr>' + o.cols.map((c, i) => '<th' + (o.right && o.right.indexOf(i) >= 0 ? ' class="r"' : '') + '>' + esc_(c) + '</th>').join('') + '</tr>' +
@@ -754,7 +754,7 @@ function dirAi_(d, u) {
   while (H.length && H[0].r !== 'user') H.shift();
   if (!H.length || H[H.length - 1].r !== 'user') fail_('Escribe qué necesitas.');
   const e = emisor_();
-  const sys = 'Eres el asistente de dirección de Efecto Mariposa Clean & Care, el socio comercial y de gestión de Enrique (dueño). Hablas en español de España, directo, cercano y breve, como un buen jefe de ventas. ' +
+  const sys = 'Eres el asistente de dirección de Efecto Mariposa Clean, el socio comercial y de gestión de Enrique (dueño). Hablas en español de España, directo, cercano y breve, como un buen jefe de ventas. ' +
     'Tienes abajo una foto actual del CRM en JSON (prospectos con su próxima acción, clientes, solicitudes abiertas, servicios en curso, facturas pendientes y resumen de facturación y gastos). Responde con datos concretos (nombres, fechas, importes) y prioriza: qué hacer hoy, a quién llamar y con qué mensaje. Si no está en los datos, dilo; no inventes. ' +
     'Puedes PROPONER acciones; Enrique las confirma con un botón. Tipos: ' +
     '{"tipo":"nota","kind":"contacto|cliente","id":"...","nombre":"...","texto":"...","canal":"Llamada|WhatsApp|Email|Visita|Nota"} · ' +

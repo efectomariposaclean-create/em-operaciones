@@ -43,6 +43,8 @@ const COLAB = (() => {
   if (c) { LS.set('col', { v: c, t: now }); return c; }
   return prev && now - prev.t < 30 * 864e5 ? prev.v : '';
 })();
+/* v4.35 · Clientes del Camping El Escorial (QR de CapFun): ?origen=CAPFUN o ?col=CAPFUN */
+const CAMP = /CAPFUN/.test(ORIGEN || '') || COLAB === 'CAPFUN';
 /* v4.14 · Invitación de un cliente: ?ref=CODIGO (se recuerda 30 días). */
 const INV = (() => {
   let c = null;
@@ -142,7 +144,7 @@ function calc(q) {
   } else {
     const r = RATES[q.v], inten = q.s === 2;
     t = r[q.s] * (q.s ? 1 + q.a / 100 : 1) + (q.ex ? r[q.ex + 2] : 0) + (inten ? 0 : q.seat) + q.bed + q.xt.reduce((s, k) => s + (inten && (k === 'oz' || k === 49) ? 0 : XTP[k] || 0), 0);
-    if (q.w === 1) t *= 1.1;
+    if (q.w === 1) t *= 1.1;   // el camping (w 3) va sin recargo
   }
   t = Math.round(t * 100) / 100;
   const acc = !!S.token, bien = (!acc || (S.cuenta && S.cuenta.bienvenida)) && t >= MIN_BIEN;
@@ -151,8 +153,9 @@ function calc(q) {
   return { bruto: t, pct: pct, brisa: brisa && brisa >= pct ? brisa : 0, desc: Math.round(t * pct) / 100, bien: bien, conCuenta: !acc && bien && brisa < 10 ? Math.round(t * 90) / 100 : 0 };
 }
 function selOf(q) {
-  if (q.tipo === 'coche') return { tipo: 'coche', v: q.cv, s: q.cs, seats: q.cx.indexOf('tap') >= 0 ? 0 : q.seats, ex: q.cx.slice(), w: q.w, rec: q.w === 2 && q.rec, sm: q.sm, ck: q.ck };
-  return { tipo: 'auto', v: q.v, a: q.a, st: q.st, s: q.s, ex: q.ex, seat: q.s === 2 ? 0 : q.seat, bed: q.bed, xt: q.xt.map(k => ({ 49: 'oz', 59: 'pl', 39: 'fr' }[k] || k)).filter(k => !(q.s === 2 && k === 'oz')), w: q.w, rec: q.w === 2 && q.rec, sm: q.sm, ck: q.ck };
+  const cp = q.w === 3 ? { parc: String(q.parc || '').trim(), campOk: !!q.campOk } : {};
+  if (q.tipo === 'coche') return Object.assign({ tipo: 'coche', v: q.cv, s: q.cs, seats: q.cx.indexOf('tap') >= 0 ? 0 : q.seats, ex: q.cx.slice(), w: q.w, rec: q.w === 2 && q.rec, sm: q.w !== 3 && q.sm, ck: q.ck }, cp);
+  return Object.assign({ tipo: 'auto', v: q.v, a: q.a, st: q.st, s: q.s, ex: q.ex, seat: q.s === 2 ? 0 : q.seat, bed: q.bed, xt: q.xt.map(k => ({ 49: 'oz', 59: 'pl', 39: 'fr' }[k] || k)).filter(k => !(q.s === 2 && k === 'oz')), w: q.w, rec: q.w === 2 && q.rec, sm: q.w !== 3 && q.sm, ck: q.ck }, cp);
 }
 
 /* ---------------- v4.12 · PDF al momento y área más viva ---------------- */
@@ -318,6 +321,9 @@ function viewHome() {
 /* ---------------- Presupuesto en 1 minuto ---------------- */
 function viewQuote() {
   const q = S.q || (S.q = defQ());
+  if (CAMP && !q.campSet) { q.w = 3; q.campSet = true; q.sm = false; }   // v4.35: llega por el QR del camping
+  if (!CAMP && q.w === 3) q.w = 2;
+  if (q.w === 3) q.sm = false;
   const save = () => { LS.set('q', q); draw(); };
   function draw() {
     const auto = q.tipo !== 'coche', C = calc(q);
@@ -349,23 +355,34 @@ function viewQuote() {
       h += '<div class="h">Extras</div><div class="chips">' + CEXT.map(x => chip('cx', x[0], (q.cx.indexOf(x[0]) >= 0 ? '✓ ' : '+ ') + x[1], eur(x[2]), q.cx.indexOf(x[0]) >= 0)).join('') + '</div>';
     }
     h += '<div class="h">¿Dónde lo hacemos?</div>' +
+      (CAMP ? opt('w', 3, 'Camping El Escorial · CapFun', 'Interior en tu parcela y exterior en el lavadero del camping. Solo para clientes del camping.', 'Sin recargo', q.w === 3) +
+        (q.w === 3 ? '<div class="camp"><label class="f">Nº de parcela o de reserva en el camping<input class="in" id="parc" maxlength="40" placeholder="Ej.: P-23 o nº de reserva" value="' + esc(q.parc || '') + '"></label>' +
+          '<p class="note warn" style="margin:8px 0 0">Solo hacemos servicios dentro del Camping El Escorial a sus clientes. Recepción del camping confirmará que eres cliente antes de que puedas reservar. Si no lo eres, elige otro lugar.</p>' +
+          '<label class="ck" style="margin-top:8px"><input type="checkbox" id="campok"' + (q.campOk ? ' checked' : '') + '> <span>Acepto que pasemos mi nombre y primer apellido, mi parcela, el tipo de vehículo y la fecha a la recepción del camping para confirmarlo.</span></label></div>' : '') : '') +
       opt('w', 2, 'En nuestra base · San Martín de la Vega', q.rec ? 'Te lo recogemos (a 10-15 min: Valdemoro, Pinto, Ciempozuelos…). Vuelves tú a por él.' : 'Nos lo traes tú, o pide que te lo recojamos.', q.w === 2 && q.rec ? 'Recogida gratis' : '', q.w === 2) +
       (q.w === 2 ? '<div class="chips">' + chip('rec', false, 'Lo llevo yo', '', !q.rec) + chip('rec', true, 'Recogedlo vosotros', '', q.rec) + '</div>' : '') +
       opt('w', 0, 'Recinto de Alcalá de Henares', 'Nos vemos en el recinto el día acordado', '', q.w === 0) +
       opt('w', 1, 'A domicilio', 'Casa, parcela o nave. Si no hay agua o luz, llevamos generador y depósito (puede llevar suplemento).', auto ? '+10 %' : 'Sin recargo', q.w === 1) +
-      '<div class="chips" style="margin-top:4px">' + chip('sm', !q.sm, (q.sm ? '✓ ' : '+ ') + 'Mi vehículo está en San Martín de la Vega', '', q.sm) + '</div>' +
+      (q.w === 3 ? '' : '<div class="chips" style="margin-top:4px">' + chip('sm', !q.sm, (q.sm ? '✓ ' : '+ ') + 'Mi vehículo está en San Martín de la Vega', '', q.sm) + '</div>') +
       '<p class="note warn" style="margin-top:8px">¿Varias limpiezas al año? Con un <b>bono</b> ahorras hasta un 12 % (Escapadas, Temporadas, Siempre a punto). Pregúntanos al enviar.</p>';
     const dtxt = C.brisa ? 'Oferta especial de Aurora −' + C.brisa + ' % (enviándolo hoy)' : C.conCuenta ? 'Con tu cuenta (−10 % en el 1.er servicio)' : C.pct === 10 ? 'Bienvenida: −10 % en tu primer servicio' : C.pct === 5 ? 'Vehículos en San Martín de la Vega −5 %' : 'Desde 150 €: −10 % al crear tu cuenta';
     const damt = C.conCuenta ? eur(C.conCuenta) : C.pct ? '−' + eur(C.desc) : '';
     APP.innerHTML = top('Tu presupuesto en 1 minuto', 'Paso 1 de 3 · sin cuenta', '') + '<div class="pad">' + h + '</div>' +
-      '<div class="bar"><div class="in2"><div class="dsc' + (C.pct || C.conCuenta ? ' on' : '') + '"><span>' + esc(dtxt) + '</span><b>' + damt + '</b></div><div class="row"><div class="tot"><small>Total IVA incluido</small><b>' + eur(C.bruto - C.desc) + '</b></div><a class="btn" href="#datos">Continuar</a></div><div class="small muted" style="font-size:10.5px;margin-top:3px">Lo revisamos con tus fotos y te llamamos si algo no cuadra. <button type="button" class="pdfl" id="qpdf">Descargar en PDF</button></div></div></div>';
+      '<div class="bar"><div class="in2"><div class="dsc' + (C.pct || C.conCuenta ? ' on' : '') + '"><span>' + esc(dtxt) + '</span><b>' + damt + '</b></div><div class="row"><div class="tot"><small>Total IVA incluido</small><b>' + eur(C.bruto - C.desc) + '</b></div><a class="btn" href="#datos" id="qgo">Continuar</a></div><div class="small muted" style="font-size:10.5px;margin-top:3px">Lo revisamos con tus fotos y te llamamos si algo no cuadra. <button type="button" class="pdfl" id="qpdf">Descargar en PDF</button></div></div></div>';
     $$('[data-tipo]').forEach(b => b.onclick = () => { q.tipo = b.dataset.tipo; save(); });
     $('#qpdf').onclick = () => dlPdf('pQuotePdf', { sel: selOf(q), device: device });
+    if ($('#parc')) $('#parc').oninput = e => { q.parc = e.target.value.slice(0, 40); LS.set('q', q); };
+    if ($('#campok')) $('#campok').onchange = e => { q.campOk = e.target.checked; LS.set('q', q); };
+    $('#qgo').onclick = e => {
+      if (q.w !== 3) return;
+      if (!String(q.parc || '').trim()) { e.preventDefault(); toast('Escribe tu nº de parcela o de reserva en el camping.', true); const i = $('#parc'); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } return; }
+      if (!q.campOk) { e.preventDefault(); toast('Marca que aceptas que pasemos tus datos a la recepción del camping.', true); }
+    };
     $$('[data-k]').forEach(b => b.onclick = () => {
       const k = b.dataset.k, val = JSON.parse(b.dataset.val);
       if (k === 'xt' || k === 'cx') { const a = q[k], i = a.indexOf(val); if (i >= 0) a.splice(i, 1); else a.push(val); if (k === 'cx' && val === 'tap') q.seats = 0; }
       else if (k === 'st') { q.st = val; if (val && q.s === 0) q.s = 1; }
-      else if (k === 'w') { q.w = val; if (val !== 2) q.rec = false; }
+      else if (k === 'w') { q.w = val; if (val !== 2) q.rec = false; if (val === 3) q.sm = false; }
       else q[k] = val;
       const y = window.scrollY; save(); window.scrollTo(0, y);
     });
@@ -460,7 +477,7 @@ async function viewSol(t) {
   const STP = esBono ? [['Recibida', 'Visita pedida con tu bono'], ['Presupuesto revisado', 'Sin presupuesto: va con tu bono'], ['Aceptada', 'Te confirmamos el día'], ['Programada', 'Te esperamos el día acordado'], ['Hecha', 'Se descuenta la visita de tu bono']] : STEPS;
   const idx = STP.findIndex(x => x[0] === s.estado), closed = ['Rechazada', 'Cancelada'].indexOf(s.estado) >= 0;
   const chipCls = s.estado === 'Hecha' || s.estado === 'Programada' ? 'ok' : closed ? 'bad' : '';
-  const lines = s.lineas.map(l => '<div><span>' + esc(l.c) + '</span><b>' + (l.imp ? eur(l.imp) : esBono ? 'Incluido' : 'Gratis') + '</b></div>').join('') +
+  const lines = s.lineas.map(l => '<div><span>' + esc(l.c) + '</span><b>' + (l.imp ? eur(l.imp) : /^Camping El Escorial/.test(l.c) ? eur(0) : esBono ? 'Incluido' : 'Gratis') + '</b></div>').join('') +
     (s.descuento ? '<div class="d"><span>' + esc(s.descuento.n) + ' (−' + s.descuento.pct + ' %)</span><b>−' + eur(s.descuento.imp) + '</b></div>' : '') +
     '<div class="small muted" style="border:0"><span>Base + IVA 21 %</span><span>' + eur(s.total / 1.21) + ' + ' + eur(s.total - s.total / 1.21) + '</span></div>' +
     '<div class="tt"><span>' + (esBono ? 'A pagar en la visita' : 'Total') + '</span><b>' + eur(s.total) + '</b></div>' +
@@ -469,9 +486,13 @@ async function viewSol(t) {
     (closed ? '' : '<div class="steps" style="margin-top:10px">' + STP.map((x, i) => '<div class="s ' + (i < idx || s.estado === 'Hecha' ? 'done' : i === idx ? 'now' : '') + '"><span class="k">' + (i < idx || s.estado === 'Hecha' ? '✓' : i + 1) + '</span><div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div></div>').join('') + '</div>') + '</div>';
   h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="color:var(--navy)">' + (esBono ? 'Tu visita con bono' : s.revisado ? 'Presupuesto revisado' : 'Presupuesto calculado') + '</b><span class="small muted">' + esc(s.numero) + '</span></div><div class="lines">' + lines + '</div>' +
     '<p class="small muted" style="margin-top:8px">' + (esBono ? (s.total ? 'El importe es la parte del bono que se paga en esta visita.' : 'Esta visita ya está pagada con tu bono.') : s.revisado ? 'Revisado por Enrique. El descuento no se acumula con otras ofertas.' : 'Pendiente de revisión: lo confirmamos al ver tus fotos.') + '</p>' + (esBono ? '' : '<button class="btn sm ghost" id="spdf" style="margin-top:8px">' + ico('down', 15) + ' Descargar presupuesto en PDF</button>') + '</div>';
-  h += resCard(s);
+  const campEspera = s.camping && s.camping.estado !== 'si';
+  if (s.camping) h += s.camping.estado === 'si' ? '<p class="note ok">🏕️ <b>Confirmado por el Camping El Escorial.</b> Interior en tu parcela (' + esc(s.camping.parcela) + ') y exterior en el lavadero del camping.</p>'
+    : s.camping.estado === 'no' ? '<div class="card"><b style="color:var(--bad)">No podemos hacerlo dentro del camping</b><p class="small" style="margin:6px 0 0">La recepción del Camping El Escorial no nos confirma que estés alojado con ellos. Puedes pedir un presupuesto nuevo eligiendo otro lugar.</p><a class="btn sm" href="#presupuesto" style="margin-top:8px">Pedir otro presupuesto</a></div>'
+    : '<div class="card campw"><b style="color:var(--navy)">⏳ Esperando confirmación del camping</b><p class="small" style="margin:6px 0 0">Recepción del Camping El Escorial confirmará que eres cliente (parcela o reserva <b>' + esc(s.camping.parcela) + '</b>). Hasta entonces puedes ver tu presupuesto y subir fotos, pero aún no puedes aceptar, reservar día ni pagar la señal. Te avisamos por correo en cuanto respondan.</p></div>';
+  if (!campEspera) h += resCard(s);
   if (!s.cuenta && s.bienvenida > 0 && !closed) h += '<div class="promo"><div class="badge">−10 %</div><h3>Crea tu cuenta y ahorra ' + eur(s.bienvenida) + '</h3><p>Ya tenemos tus datos: solo elige una contraseña. −10 % en tu primer servicio desde 150 €. No acumulable con otras ofertas.</p><input class="in" id="pw" type="password" autocomplete="new-password" placeholder="Contraseña (mín. 8 caracteres)"><label class="ck" style="color:#c9d6dc;margin-top:8px"><input type="checkbox" id="of"> <span>Quiero ofertas exclusivas por correo</span></label><button class="btn" id="reg" style="margin-top:8px">Crear mi cuenta</button></div>';
-  if (s.estado === 'Presupuesto revisado' && !(s.res && s.res.activa)) h += '<div class="card"><b style="color:var(--navy)">¿Te parece bien? Acéptalo y propón día</b><div class="grid2" style="margin-top:8px"><label class="f">Día<input class="in" type="date" id="dia" min="' + tomorrow() + '"></label><label class="f">Franja<select class="in" id="fr"><option>Mañana</option><option>Tarde</option><option>Me da igual</option></select></label></div><button class="btn" id="acc" style="margin-top:10px">Aceptar presupuesto</button></div>';
+  if (s.estado === 'Presupuesto revisado' && !(s.res && s.res.activa) && !campEspera) h += '<div class="card"><b style="color:var(--navy)">¿Te parece bien? Acéptalo y propón día</b><div class="grid2" style="margin-top:8px"><label class="f">Día<input class="in" type="date" id="dia" min="' + tomorrow() + '"></label><label class="f">Franja<select class="in" id="fr"><option>Mañana</option><option>Tarde</option><option>Me da igual</option></select></label></div><button class="btn" id="acc" style="margin-top:10px">Aceptar presupuesto</button></div>';
   if (s.estado === 'Aceptada' && !(s.res && s.res.reserva)) h += '<p class="note">Has propuesto el <b>' + fday(s.propuesto) + '</b>. Te confirmamos el día muy pronto.</p>';
   if (s.estado === 'Programada' && !(s.res && s.res.reserva)) h += '<p class="note"><b>Servicio confirmado: ' + fday(s.dia) + '.</b> El día antes te recordamos cómo dejarlo preparado.</p>';
   h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:var(--navy)">Tus fotos</b>' + (closed || s.estado === 'Hecha' ? '' : '<a class="btn sm ghost" href="#fotos=' + esc(t) + '">+ Añadir</a>') + '</div>' +
@@ -763,12 +784,53 @@ async function colabPanel(box) {
   box.innerHTML =
     '<div class="card"><b style="color:var(--navy)">Tu enlace</b><p class="small muted" style="margin:2px 0 8px">Compártelo o enseña el QR. Quien pida presupuesto desde aquí queda asociado a ti.</p><div style="display:flex;gap:12px;align-items:center"><img src="' + qr + '" alt="QR" style="width:110px;height:110px;border-radius:10px;border:1px solid #e3e8ef"><div style="flex:1;min-width:0"><div class="small" style="word-break:break-all">' + esc(x.enlace) + '</div><button class="btn sm" id="ccp" style="margin-top:8px">Copiar enlace</button> <a class="btn sm ghost" href="' + qr + '" target="_blank" rel="noopener" style="margin-top:8px">Descargar QR</a></div></div><p class="small muted" style="margin-top:8px">Tu código: <b>' + esc(x.codigo) + '</b></p></div>' +
     (x.tramos ? '<div class="card"><b style="color:var(--navy)">Tu tramo este año: ' + x.tramo.pct + ' %</b><p class="small" style="margin:4px 0 0">Tus clientes llevan <b>' + eur(x.tramo.facturado) + '</b> facturados en ' + new Date().getFullYear() + ' (sin IVA).</p>' + (x.tramo.siguiente ? '<p class="small muted" style="margin:4px 0 0">Te faltan <b>' + eur(x.tramo.falta) + '</b> para pasar al <b>' + x.tramo.siguiente[1] + ' %</b>' + (x.tramo.siguiente[0] === x.tramo.premio[0] ? ' y ganar <b>' + eur(x.tramo.premio[1]) + ' de premio</b>' : '') + '.</p>' + bar(x.tramo.facturado, x.tramo.siguiente[0]) : '<p class="small" style="margin:4px 0 0">🏆 Estás en el tramo más alto.</p>') + '<div class="tr3" style="margin-top:10px">' + x.tramo.tabla.map(t => '<div' + (t[1] === x.tramo.pct ? ' style="background:#e6f4ec;border:2px solid #1f7a55"' : '') + '><b>' + t[1] + ' %</b><span class="small">' + (t[0] ? 'desde ' + eur(t[0]).replace(',00', '') : 'al empezar') + '</span></div>').join('') + '</div></div>' : '') +
-    '<div class="card"><b style="color:var(--navy)">Tus comisiones' + (x.tramos ? '' : ' · ' + esc(x.pct) + ' %') + '</b><div class="lines" style="margin-top:6px"><div><span>Este mes</span><b>' + eur(x.mes) + '</b></div><div><span>Este año</span><b>' + eur(x.ano) + '</b></div><div class="d"><span>Pendiente de liquidar</span><b>' + eur(x.pendiente) + '</b></div><div style="border:0"><span>Ya pagado</span><b>' + eur(x.pagado) + '</b></div></div><p class="small muted" style="margin-top:6px">Ganas ' + (x.tramos ? 'tu porcentaje' : 'el ' + esc(x.pct) + ' %') + ' de lo que factura cada cliente que traes (sin IVA), durante sus primeros 12 meses. Cada mes te enviamos la liquidación' + (x.empresa ? ' y tú nos envías tu factura por ese importe.' : ' y te lo ingresamos' + (x.cobro ? ' por ' + esc(x.cobro.metodo) : '') + '.') + '</p></div>' +
+    '<div class="card"><b style="color:var(--navy)">Tus comisiones' + (x.tramos ? '' : ' · ' + esc(x.pct) + ' %') + '</b><div class="lines" style="margin-top:6px"><div><span>Este mes</span><b>' + eur(x.mes) + '</b></div><div><span>Este año</span><b>' + eur(x.ano) + '</b></div><div class="d"><span>Pendiente de liquidar</span><b>' + eur(x.pendiente) + '</b></div><div style="border:0"><span>Ya pagado</span><b>' + eur(x.pagado) + '</b></div></div><p class="small muted" style="margin-top:6px">' + (x.anual ? 'Ganáis el ' + esc(x.pct) + ' % (sin IVA) de cada servicio hecho y cobrado en el ' + esc(x.lugar || 'camping') + ', sin límite de tiempo. Se acumula todo el año. Al cierre, el 30 de noviembre, te enviamos el resumen y nos envías una sola factura.' : 'Ganas ' + (x.tramos ? 'tu porcentaje' : 'el ' + esc(x.pct) + ' %') + ' de lo que factura cada cliente que traes (sin IVA), durante sus primeros 12 meses. Cada mes te enviamos la liquidación' + (x.empresa ? ' y tú nos envías tu factura por ese importe.' : ' y te lo ingresamos' + (x.cobro ? ' por ' + esc(x.cobro.metodo) : '') + '.')) + '</p></div>' + (x.anual ? campColabHtml(x) : '') +
     (x.objetivos.length ? '<div class="card"><b style="color:var(--navy)">Tus objetivos</b>' + x.objetivos.map(o => '<div style="margin-top:10px"><b class="small">' + esc(o.titulo || 'Objetivo') + '</b>' + (o.premio ? '<span class="small muted"> · ' + esc(o.premio) + '</span>' : '') + (o.hasta ? '<div class="small muted">Hasta el ' + fday(o.hasta) + '</div>' : '') + (o.clientes ? '<div class="small" style="margin-top:4px">Clientes: ' + o.llevaClientes + ' de ' + o.clientes + '</div>' + bar(o.llevaClientes, o.clientes) : '') + (o.facturacion ? '<div class="small" style="margin-top:4px">Facturación: ' + eur(o.llevaFacturacion) + ' de ' + eur(Number(o.facturacion)) + '</div>' + bar(o.llevaFacturacion, Number(o.facturacion)) : '') + '</div>').join('') + '</div>' : '') +
-    '<div class="card"><b style="color:var(--navy)">Clientes que has traído</b>' + (x.clientes.length ? x.clientes.map(c => '<div class="li"><div class="g"><b>' + esc(c.nombre) + '</b><span>Desde el ' + fday(c.desde) + ' · ' + c.servicios + (c.servicios === 1 ? ' servicio' : ' servicios') + '</span></div></div>').join('') : '<p class="small muted" style="margin-top:4px">Aún ninguno. ¡Comparte tu enlace!</p>') + '</div>' +
+    (x.anual ? '' : '<div class="card"><b style="color:var(--navy)">Clientes que has traído</b>') + (x.anual ? '' : x.clientes.length ? x.clientes.map(c => '<div class="li"><div class="g"><b>' + esc(c.nombre) + '</b><span>Desde el ' + fday(c.desde) + ' · ' + c.servicios + (c.servicios === 1 ? ' servicio' : ' servicios') + '</span></div></div>').join('') : '<p class="small muted" style="margin-top:4px">Aún ninguno. ¡Comparte tu enlace!</p>') + (x.anual ? '' : '</div>') +
     '<a class="card" href="#guia" style="display:block;text-decoration:none"><b style="color:var(--navy)">📘 Guía del colaborador</b><p class="small muted" style="margin:2px 0 0">Consejos para recomendarnos y un mensaje listo para WhatsApp.</p></a>' +
     (x.comisiones.length ? '<div class="card"><b style="color:var(--navy)">Movimientos</b>' + x.comisiones.slice(0, 40).map(k => '<div class="li"><div class="g"><b>' + eur(k.importe) + '</b><span>' + fday(k.fecha) + ' · ' + esc(k.cliente) + ' · ' + esc(k.pct) + ' % de ' + eur(k.base) + '</span></div><span class="st ' + (k.estado === 'Liquidada' ? 'ok' : '') + '">' + esc(k.estado) + '</span></div>').join('') + '</div>' : '');
   $('#ccp', box).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.enlace) : Promise.reject()).then(() => toast('Enlace copiado'), () => toast(x.enlace));
+}
+/* ---------------- v4.35 · Confirmación del Camping El Escorial ---------------- */
+function campColabHtml(x) {
+  const max = Math.max(1, ...x.meses.map(m => m.importe));
+  const mes = m => new Date(m + '-15T12:00:00Z').toLocaleDateString('es-ES', { month: 'short', timeZone: 'UTC' }).replace('.', '');
+  return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="color:var(--navy)">Acumulado del periodo</b><span class="small muted">' + fday(x.periodo.desde) + ' – ' + fday(x.periodo.hasta) + '</span></div>' +
+    '<b style="display:block;font-size:28px;color:var(--navy);margin:4px 0 8px">' + eur(x.acumulado) + '</b>' +
+    '<div class="cmes">' + x.meses.map(m => '<div title="' + esc(mes(m.mes)) + ': ' + eur(m.importe) + '"><i style="height:' + Math.round(4 + 56 * m.importe / max) + 'px"></i><small>' + esc(mes(m.mes)) + '</small></div>').join('') + '</div>' +
+    '<p class="small muted" style="margin:8px 0 0">Al cierre, el 30 de noviembre, te enviamos el resumen y nos envías una sola factura.</p></div>' +
+    '<div class="card"><b style="color:var(--navy)">Servicios del periodo</b>' + (x.servicios.length ? x.servicios.map(v => '<div class="li"><div class="g"><b>' + esc(v.vehiculo || 'Servicio') + '</b><span>' + fday(v.fecha) + ' · base ' + eur(v.base) + '</span></div><b>' + eur(v.importe) + '</b></div>').join('') : '<p class="small muted" style="margin-top:4px">Todavía no hay servicios hechos en el camping este periodo.</p>') + '</div>' +
+    '<div class="card" id="campconf"><b style="color:var(--navy)">Confirmaciones pendientes' + (x.confirmaciones.length ? ' (' + x.confirmaciones.length + ')' : '') + '</b>' + (x.confirmaciones.length ? x.confirmaciones.map(c => '<div class="li" style="flex-wrap:wrap;gap:8px"><div class="g"><b>' + esc(c.nombre) + ' · parcela ' + esc(c.parcela) + '</b><span>' + esc(c.numero) + ' · ' + esc(c.vehiculo) + (c.fecha ? ' · ' + fday(c.fecha) : '') + '</span></div><div style="display:flex;gap:6px"><button class="btn sm" data-cs="' + esc(c.k) + '">Sí, es cliente</button><button class="btn sm ghost" data-cn="' + esc(c.k) + '">No es cliente</button></div></div>').join('') : '<p class="small muted" style="margin-top:4px">No hay ninguna pendiente.</p>') + '</div>';
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-cs],[data-cn]'); if (!b || !document.getElementById('campconf')) return;
+  if (S.preview) return toast('Vista de dirección: aquí confirma el camping.', true);
+  const ok = !!b.dataset.cs; busy(b, true);
+  try { await api('cCampResp', { k: b.dataset.cs || b.dataset.cn, ok: ok }); toast(ok ? 'Confirmado. Ya puede reservar.' : 'Hecho. Le avisamos de que elija otro lugar.'); colabPanel($('#bizb')); } catch (x) { busy(b, false); toast(x.message, true); }
+});
+async function viewCamp(arg) {
+  const k = String(arg || '').split('.')[0], pre = String(arg || '').split('.')[1] || '';
+  history.replaceState(null, '', location.pathname + '#camp=' + k);
+  APP.innerHTML = top('Camping El Escorial', 'Confirmación de cliente', null) + '<div class="spin"></div>';
+  let x; try { x = await api('pCamp', { k: k }); } catch (e) { return viewError(e.message); }
+  const draw = (r) => {
+    const fila = (a, b) => '<div><span>' + esc(a) + '</span><b>' + esc(b) + '</b></div>';
+    let h = '<div class="card campc"><img src="' + LOGO + '" alt="" aria-hidden="true" class="cwm"><b style="color:var(--navy);font-size:18px">¿Es cliente del Camping El Escorial?</b>' +
+      '<div class="lines" style="margin-top:10px">' + fila('Solicitud', r.numero) + fila('Nombre', r.nombre) + fila('Parcela o reserva', r.parcela) + fila('Vehículo', r.vehiculo) + '<div style="border:0">' + '<span>Fecha deseada</span><b>' + esc(r.fecha ? fday(r.fecha) : 'Aún sin fecha') + '</b></div></div>';
+    if (r.estado === 'pendiente') {
+      h += '<label class="f" style="margin-top:12px">Tu nombre (opcional)<input class="in" id="cq" maxlength="60" placeholder="Quién confirma en recepción"></label>' +
+        '<div class="grid2" style="margin-top:12px"><button class="btn' + (pre === 'no' ? ' ghost' : '') + '" id="csi">Sí, es cliente</button><button class="btn' + (pre === 'no' ? '' : ' ghost') + '" id="cno">No es cliente</button></div>' +
+        '<p class="small muted" style="margin:10px 0 0">Solo vemos lo necesario para confirmarlo. Este enlace sirve una sola vez.</p>';
+    } else {
+      h += '<div class="note ' + (r.estado === 'si' ? 'ok' : 'warn') + '" style="margin-top:12px">' + (r.estado === 'si' ? '✓ <b>Confirmado como cliente del camping.</b> Ya puede reservar.' : '✗ <b>Marcado como no cliente.</b> Le avisamos de que elija otro lugar.') + (r.at ? '<br><span class="small muted">' + esc(r.por || '') + ' · ' + new Date(r.at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</span>' : '') + '</div>' +
+        (r.ya ? '<p class="small muted" style="margin:8px 0 0">Este enlace ya se había usado: no se ha cambiado nada.</p>' : '<p class="small" style="margin:8px 0 0">¡Gracias! Ya podéis cerrar esta página.</p>');
+    }
+    APP.innerHTML = top('Camping El Escorial', 'Confirmación de cliente', null) + '<div class="pad">' + h + '</div><p class="small muted center" style="margin:8px 0 20px">Efecto Mariposa Clean · 614 065 526</p>';
+    const go2 = async ok => { const b = $(ok ? '#csi' : '#cno'); busy(b, true); try { draw(await api('pCampResp', { k: k, ok: ok, quien: ($('#cq') || {}).value || '' })); } catch (e) { busy(b, false); toast(e.message, true); } };
+    if ($('#csi')) $('#csi').onclick = () => go2(true);
+    if ($('#cno')) $('#cno').onclick = () => go2(false);
+  };
+  draw(x);
 }
 function viewGuia() {
   const tier = (p, t, hi) => '<div' + (hi ? ' style="background:#e6f4ec;border:2px solid #1f7a55"' : '') + '><b>' + p + '</b><span class="small">' + t + '</span></div>';
@@ -782,7 +844,7 @@ function viewGuia() {
     '<b style="color:var(--navy);display:block;margin-top:12px">Cómo recomendarnos bien</b><ul class="small" style="margin:4px 0 0 18px;padding:0"><li>Por WhatsApp a quien tenga un vehículo que limpiar, o en tus estados y redes.</li><li>Si tienes un negocio, imprime tu QR y déjalo a la vista.</li><li>Cuenta tu experiencia si ya eres cliente.</li></ul>' +
     '<p class="small" style="background:#e9f6ef;border-radius:12px;padding:10px 12px;margin-top:8px"><i>«¡Hola! Te paso a los de Efecto Mariposa: limpian coches, furgonetas y autocaravanas a domicilio y lo dejan como nuevo. Con este enlace calculas el precio en un minuto: (tu enlace)»</i></p>' +
     '<b style="color:var(--navy)">Lo que no se puede hacer</b><ul class="small" style="margin:4px 0 0 18px;padding:0"><li>Prometer precios o descuentos que no estén publicados.</li><li>Enviar publicidad a quien no la quiere o hacer spam en grupos.</li><li>Pasarnos datos de otras personas sin su permiso.</li></ul>' +
-    '<p class="small muted" style="margin-top:12px;border-top:1px solid #e3e8ef;padding-top:8px">Efecto Mariposa Clean &amp; Care · WhatsApp 614 065 526 · efectomariposaclean.es</p></div>' +
+    '<p class="small muted" style="margin-top:12px;border-top:1px solid #e3e8ef;padding-top:8px">Efecto Mariposa Clean · WhatsApp 614 065 526 · efectomariposaclean.es</p></div>' +
     '<button class="btn" id="gpr">Guardar en PDF o imprimir</button></div>';
   $('#gpr').onclick = () => window.print();
 }
@@ -888,6 +950,7 @@ function route() {
   window.scrollTo(0, 0);
   if (h.indexOf('s=') === 0) return viewSol(h.slice(2));
   if (h.indexOf('fotos=') === 0) return viewPhotos(h.slice(6));
+  if (h.indexOf('camp=') === 0) return viewCamp(h.slice(5));
   if (h.indexOf('m=') === 0) return viewMagic(h.slice(2));
   if (h.indexOf('inv=') === 0) return viewInvite(h.slice(4));
   if (h.indexOf('bono=') === 0) return viewBonoUsar(h.slice(5));
