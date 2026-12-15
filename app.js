@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.41.0';
+const VERSION = '4.42.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -3905,13 +3905,60 @@ function mountColab(el, c) {
     const b = $('#colBody', el); if (!b) return;
     const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=' + encodeURIComponent(x.enlace);
     b.innerHTML = (x.tramos ? '<div class="small" style="margin-top:6px">Este año: <b>' + money(x.tramo.facturado) + '</b> facturado por sus clientes · tramo actual <b>' + x.tramo.pct + ' %</b>' + (x.tramo.siguiente ? ' · le faltan ' + money(x.tramo.falta) + ' para el ' + x.tramo.siguiente[1] + ' %' : '') + '</div>' : '') + '<div class="kpis k4" style="margin-top:8px"><div class="kpi"><small>Clientes traídos</small><b>' + x.clientes.length + '</b></div><div class="kpi ' + (x.pendiente > 0 ? 'alert' : '') + '"><small>Pendiente de pagar</small><b>' + money(x.pendiente) + '</b></div><div class="kpi"><small>Comisiones ' + madridDay().slice(0, 4) + '</small><b>' + money(x.ano) + '</b></div><div class="kpi"><small>Pagado</small><b>' + money(x.pagado) + '</b></div></div>' +
-      (x.embudo ? '<div class="kpis kpis3" style="margin-top:8px"><div class="kpi"><small>👀 Visitas a su enlace</small><b>' + x.embudo.total.visitas + '</b></div><div class="kpi"><small>📝 Presupuestos</small><b>' + x.embudo.total.presupuestos + '</b>' + (x.embudo.conv.presupuestos !== null ? '<small>' + x.embudo.conv.presupuestos + ' % de las visitas</small>' : '') + '</div><div class="kpi"><small>✅ Servicios hechos</small><b>' + x.embudo.total.servicios + '</b>' + (x.embudo.conv.servicios !== null ? '<small>' + x.embudo.conv.servicios + ' % de los presupuestos</small>' : '') + '</div></div><p class="tiny muted" style="margin-top:4px">' + (x.anual ? 'Periodo de su acuerdo' : 'Últimos 12 meses') + (x.embudo.desde ? '. Visitas contadas desde el ' + esc(fDate(x.embudo.desde + 'T12:00:00Z')) : '') + '. Lo mismo, con gráficas, en su área de colaborador.</p>' : '') +
+      (x.embudo ? '<div class="kpis kpis3" style="margin-top:8px"><div class="kpi"><small>👀 Visitas a su enlace</small><b>' + x.embudo.total.visitas + '</b></div><div class="kpi"><small>📝 Presupuestos</small><b>' + x.embudo.total.presupuestos + '</b>' + (x.embudo.conv.presupuestos !== null ? '<small>' + x.embudo.conv.presupuestos + ' % de las visitas</small>' : '') + '</div><div class="kpi"><small>✅ Servicios hechos</small><b>' + x.embudo.total.servicios + '</b>' + (x.embudo.conv.servicios !== null ? '<small>' + x.embudo.conv.servicios + ' % de los presupuestos</small>' : '') + '</div></div><p class="tiny muted" style="margin-top:4px">' + 'Últimos 12 meses' + (x.embudo.desde ? '. Visitas contadas desde el ' + esc(fDate(x.embudo.desde + 'T12:00:00Z')) : '') + '. Lo mismo, con gráficas, en su área de colaborador.</p>' : '') +
+      (x.cfg ? '<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm soft" id="cacu">⚙️ Acuerdo y sede</button><button class="btn sm soft" id="cacc2">🔑 Accesos (' + ((x.accesos && x.accesos.accesos) || []).length + ')</button></div><p class="tiny muted" style="margin-top:4px">' +
+        [x.cfg.liq === 'anual' ? 'Liquidación anual (cierre ' + ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][x.cfg.cierre] + ')' : 'Liquidación mensual', x.cfg.sinLimite ? 'sin límite de tiempo' : x.cfg.meses + ' meses por cliente', x.cfg.sede.activa ? 'sede: ' + esc(x.cfg.sede.nombre) + (x.cfg.sede.confirmar ? ' (confirman clientes)' : '') : 'sin sede', x.cfg.contrato ? 'contrato ✓' : 'sin contrato', x.cfg.material ? 'material ✓' : ''].filter(Boolean).join(' · ') + '</p>' : '') +
       '<div class="row" style="gap:10px;margin-top:10px;align-items:center"><img src="' + qr + '" alt="QR" style="width:92px;height:92px;border-radius:8px;border:1px solid var(--line)"><div class="grow"><div class="small ellipsis">' + esc(x.enlace) + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn sm soft" id="ccopy">' + icon('copy', 's') + 'Copiar enlace</button><a class="btn sm soft" href="' + qr + '" target="_blank" rel="noopener">' + icon('download', 's') + 'QR</a></div></div></div>' +
       (x.objetivos.length ? x.objetivos.map(o => '<div style="margin-top:10px"><b class="small">' + esc(o.titulo || 'Objetivo') + '</b>' + (o.premio ? ' <span class="small muted">· ' + esc(o.premio) + '</span>' : '') + (o.clientes ? '<div class="tiny muted">Clientes ' + o.llevaClientes + ' de ' + o.clientes + '</div><div class="progress"><i style="width:' + Math.min(100, Math.round(100 * o.llevaClientes / o.clientes)) + '%"></i></div>' : '') + (o.facturacion ? '<div class="tiny muted">Facturación ' + money(o.llevaFacturacion) + ' de ' + money(o.facturacion) + '</div><div class="progress"><i style="width:' + Math.min(100, Math.round(100 * o.llevaFacturacion / o.facturacion)) + '%"></i></div>' : '') + '</div>').join('') : '') +
       (x.clientes.length ? '<details style="margin-top:10px"><summary class="small"><b>Clientes que ha traído (' + x.clientes.length + ')</b></summary>' + x.clientes.map(y => rowLink('ficha/' + y.id, esc(y.nombre), 'Desde ' + esc(fDate(y.desde + 'T12:00:00Z')) + ' · ' + money(y.facturado) + ' sin IVA', '')).join('') + '</details>' : '') +
       (x.comisiones.length ? '<details style="margin-top:6px"><summary class="small"><b>Comisiones (' + x.comisiones.length + ')</b></summary>' + x.comisiones.map(y => '<div class="li" style="display:flex;gap:8px"><div class="grow small">' + esc(fDate(y.fecha + 'T12:00:00Z') + ' · ' + y.numero + ' · ' + y.cliente) + '</div><b class="small">' + money(y.importe) + '</b><span class="chip ' + (y.estado === 'Liquidada' ? 'ok' : 'warn') + '">' + esc(y.estado) + '</span></div>').join('') + '</details>' : '') +
       '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' + (x.pendiente > 0 ? '<button class="btn sm green" id="cliq">' + icon('check', 's') + 'Liquidar ' + money(x.pendiente) + '</button>' : '') + '<button class="btn sm soft" id="cacc">' + icon('mail', 's') + (x.acceso ? 'Reenviar acceso' : 'Dar acceso a su área') + '</button></div>' + (x.acceso ? '<p class="tiny muted" style="margin-top:4px">Acceso: ' + esc(x.acceso) + '</p>' : '');
     $('#ccopy', b).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.enlace) : Promise.reject()).then(() => toast('Enlace copiado'), () => promptSheet('Enlace', 'Cópialo', { placeholder: x.enlace }));
+    /* v4.42 · Acuerdo configurable y accesos de su gente, sin tocar código */
+    if ($('#cacu', b)) $('#cacu', b).onclick = () => {
+      const g = x.cfg, sd = g.sede, MS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+      sheet('Acuerdo con ' + c.nombre, '<p class="small muted" style="margin-top:0">El % y los tramos se cambian en «Editar acuerdo». Aquí, lo demás. Todo aparece al momento en su área.</p>' +
+        '<label class="f">Liquidación</label><select class="in" id="aliq"><option value="mensual"' + (g.liq === 'mensual' ? ' selected' : '') + '>Mensual</option><option value="anual"' + (g.liq === 'anual' ? ' selected' : '') + '>Anual</option></select>' +
+        '<div id="acw"' + (g.liq === 'anual' ? '' : ' hidden') + '><label class="f">Mes de cierre</label><select class="in" id="acie">' + MS.map((m, i) => '<option value="' + (i + 1) + '"' + (g.cierre === i + 1 ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></div>' +
+        '<label class="check"><input type="checkbox" id="asin"' + (g.sinLimite ? ' checked' : '') + '> Comisión sin límite de tiempo</label><div id="amw"' + (g.sinLimite ? ' hidden' : '') + '><label class="f">Meses por cliente</label><input class="in" id="ames" type="number" min="1" max="60" value="' + g.meses + '"></div>' +
+        '<label class="f">Contrato firmado (enlace de Drive)</label><input class="in" id="acon" placeholder="https://drive.google.com/…" value="' + esc(g.contrato) + '">' +
+        '<label class="f">Material para descargar (carpeta de Drive compartida)</label><input class="in" id="amat" placeholder="https://drive.google.com/…" value="' + esc(g.material) + '">' +
+        '<div class="card" style="margin-top:10px;padding:10px"><label class="check"><input type="checkbox" id="asd"' + (sd.activa ? ' checked' : '') + '> <b>Trabajamos en sus instalaciones (sede)</b></label><div id="asdw"' + (sd.activa ? '' : ' hidden') + '>' +
+          '<label class="f">Nombre de la sede</label><input class="in" id="asn" placeholder="Camping El Escorial, Taller García…" value="' + esc(sd.nombre || '') + '">' +
+          '<label class="f">Qué le preguntamos al cliente (opcional)</label><input class="in" id="asc" placeholder="Nº de parcela o de reserva" value="' + esc(sd.campo || '') + '">' +
+          '<label class="f">Cómo se llama ese dato, en corto</label><input class="in" id="asco" placeholder="parcela/reserva, orden, plaza…" value="' + esc(sd.corto || '') + '">' +
+          '<label class="f">Nota para el cliente</label><input class="in" id="asno" placeholder="El interior en tu parcela y el exterior en el lavadero." value="' + esc(sd.nota || '') + '">' +
+          '<label class="check"><input type="checkbox" id="ascf"' + (sd.confirmar !== false ? ' checked' : '') + '> Tienen que confirmar que es cliente suyo antes de reservar</label>' +
+          '<label class="f">Correo de avisos de la sede (si no, te llegan a ti)</label><input class="in" id="asem" type="email" value="' + esc(sd.email || '') + '">' +
+          '<label class="check"><input type="checkbox" id="asso"' + (sd.soloSede !== false ? ' checked' : '') + '> La comisión solo cuenta en servicios hechos en su sede</label></div></div>' +
+        '<label class="f">Condiciones propias (una por línea: «Título: texto»). Vacío = las automáticas</label><textarea class="in" id="acnd" rows="5" placeholder="' + esc(g.generadas.map(l => l[0] + ': ' + l[1]).join('\n')) + '">' + esc(g.condiciones) + '</textarea>' +
+        '<details style="margin-top:6px"><summary class="small">Ver las automáticas</summary><ol class="small">' + g.generadas.map(l => '<li><b>' + esc(l[0]) + ':</b> ' + esc(l[1]) + '</li>').join('') + '</ol></details>' +
+        '<div class="actions"><button class="btn" id="asv">Guardar acuerdo</button></div>', (sh, close) => {
+        $('#aliq', sh).onchange = e => { $('#acw', sh).hidden = e.target.value !== 'anual'; };
+        $('#asin', sh).onchange = e => { $('#amw', sh).hidden = e.target.checked; };
+        $('#asd', sh).onchange = e => { $('#asdw', sh).hidden = !e.target.checked; };
+        $('#asv', sh).onclick = async () => {
+          const d = { id: c.id, liq: $('#aliq', sh).value, cierre: Number($('#acie', sh).value), sinLimite: $('#asin', sh).checked, meses: Number($('#ames', sh).value), contrato: $('#acon', sh).value.trim(), material: $('#amat', sh).value.trim(), condiciones: $('#acnd', sh).value,
+            sede: { activa: $('#asd', sh).checked, nombre: $('#asn', sh).value, campo: $('#asc', sh).value, corto: $('#asco', sh).value, nota: $('#asno', sh).value, confirmar: $('#ascf', sh).checked, email: $('#asem', sh).value.trim(), soloSede: $('#asso', sh).checked } };
+          if (await command(async () => { await api('colabAcuerdo', d); }, 'Acuerdo guardado')) { close(); render(); }
+        };
+      });
+    };
+    if ($('#cacc2', b)) $('#cacc2', b).onclick = () => {
+      const A = x.accesos, P = {}; A.permisos.forEach(p => P[p[0]] = p[1]);
+      const reopen = () => { close0(); render(); setTimeout(() => { const bb = $('#cacc2'); if (bb) bb.click(); }, 600); };
+      let close0 = () => {};
+      sheet('Accesos de ' + c.nombre, '<p class="small muted" style="margin-top:0">Enlaces privados para su gente (recepción, jefe de taller…). Cada uno ve solo lo que marques. Su jefe también puede gestionarlos desde su área.</p>' +
+        (A.accesos.length ? A.accesos.map(a => '<div class="li" style="display:block"><b>' + esc(a.nombre) + '</b><div class="tiny muted">' + a.permisos.map(p => esc(P[p] || p)).join(' · ') + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn sm soft" data-xcp="' + esc(a.url) + '">' + icon('copy', 's') + 'Copiar enlace</button><button class="btn sm soft" data-xch="' + esc(a.id) + '">Cambiar enlace</button><button class="btn sm soft" data-xdel="' + esc(a.id) + '">Borrar</button></div></div>').join('') : '<p class="small muted">Todavía no tiene accesos.</p>') +
+        '<label class="f" style="margin-top:10px">Nuevo acceso para…</label><input class="in" id="xnn" placeholder="Recepción, Jefe de taller, Mecánicos…">' + A.permisos.map(p => '<label class="check"><input type="checkbox" data-xp value="' + esc(p[0]) + '"' + (p[0] !== 'dinero' ? ' checked' : '') + '> ' + esc(p[1]) + '</label>').join('') +
+        '<div class="actions"><button class="btn" id="xnew">Crear acceso</button></div>', (sh, close) => {
+        close0 = close;
+        $$('[data-xcp]', sh).forEach(bt => bt.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(bt.dataset.xcp) : Promise.reject()).then(() => toast('Enlace copiado'), () => toast(bt.dataset.xcp)));
+        $$('[data-xch]', sh).forEach(bt => bt.onclick = async () => { if (await command(async () => { await api('colabAccesos', { id: c.id, op: 'cambiar', acceso: bt.dataset.xch }); }, 'Enlace nuevo listo')) reopen(); });
+        $$('[data-xdel]', sh).forEach(bt => bt.onclick = async () => { if (!(await confirmSheet('Borrar acceso', 'Ese enlace dejará de funcionar.', 'Borrar'))) return; if (await command(async () => { await api('colabAccesos', { id: c.id, op: 'borrar', acceso: bt.dataset.xdel }); }, 'Acceso borrado')) reopen(); });
+        $('#xnew', sh).onclick = async () => { if (await command(async () => { await api('colabAccesos', { id: c.id, op: 'nuevo', nombre: $('#xnn', sh).value, permisos: $$('[data-xp]', sh).filter(i => i.checked).map(i => i.value) }); }, 'Acceso creado')) reopen(); };
+      });
+    };
     const lq = $('#cliq', b); if (lq) lq.onclick = async () => { if (!(await confirmSheet('Liquidar comisiones', 'Se marcan como pagadas ' + money(x.pendiente) + ', se guarda el PDF de la liquidación y le avisamos para que te envíe su factura.', 'Liquidar'))) return; let r; if (await command(async () => { r = await api('colabLiquidar', { id: c.id }, 90000); }, '')) { toast('Liquidación ' + r.ref + ' · ' + money(r.total)); render(); } };
     $('#cacc', b).onclick = () => {
       const gente = (S.data.users || []).filter(w => w.rol === 'cliente' && w.activo !== false && w.email && (w.acceso || []).indexOf(c.id) >= 0);
@@ -6271,8 +6318,8 @@ VIEWS.solicitud = function (r) {
   const v = _sol435(r);
   const s = S.sol && S.sol.id === r.id ? S.sol : null;
   if (!v || !v.html || !s || !s.camping || !SRV435()) return v;
-  const c = s.camping, est = { pendiente: ['warn', '⏳ Pendiente de confirmar por recepción'], si: ['ok', '✓ Cliente confirmado por el camping'], no: ['bad', '✗ El camping dice que no es cliente'] }[c.estado] || ['', c.estado];
-  const card = '<div class="card"><div class="row between"><h2>🏕️ Camping El Escorial · CapFun</h2><span class="chip ' + est[0] + '">' + esc(est[1]) + '</span></div>' +
+  const c = s.camping, est = { pendiente: ['warn', '⏳ Pendiente de confirmar por recepción'], si: ['ok', '✓ Cliente confirmado por ' + (c.nombre || 'el camping')], no: ['bad', '✗ ' + (c.nombre || 'El camping') + ' dice que no es cliente'] }[c.estado] || ['', c.estado];
+  const card = '<div class="card"><div class="row between"><h2>📍 ' + esc(c.nombre || 'Camping El Escorial') + '</h2><span class="chip ' + est[0] + '">' + esc(est[1]) + '</span></div>' +
     '<p class="small" style="margin:6px 0 0">Parcela o reserva: <b>' + esc(c.parcela || '—') + '</b>' + (c.estado !== 'pendiente' && c.at ? ' · ' + esc(c.por || '') + ' · ' + esc(fDate(c.at)) : ' · avisos a recepción: ' + (Number(c.avisos) || 0)) + '</p>' +
     (c.estado === 'pendiente' ? '<p class="small muted" style="margin:4px 0 0">Mientras no confirmen, el cliente no puede aceptar, reservar ni pagar la señal.</p>' : '') +
     '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' + (c.estado !== 'si' ? '<button class="btn sm green" id="cpsi">' + icon('check', 's') + 'Es cliente</button>' : '') + (c.estado !== 'no' ? '<button class="btn sm ghost" id="cpno">No es cliente</button>' : '') + (c.estado === 'pendiente' ? '<button class="btn sm ghost" id="cpre">Reenviar a recepción</button>' : '') + '</div></div>';
@@ -6281,7 +6328,7 @@ VIEWS.solicitud = function (r) {
   const m = v.mount;
   v.mount = el => {
     if (m) m(el);
-    const resp = async ok => { if (!(await confirmSheet(ok ? '¿Confirmar que es cliente del camping?' : '¿Marcar que no es cliente del camping?', ok ? 'Se desbloquea su presupuesto y le avisamos por correo.' : 'Le avisamos de que dentro del camping no podemos hacerlo.', ok ? 'Confirmar' : 'Marcar', !ok))) return; if (await command(async () => { await api('campConfirmar', { id: s.id, ok: ok }); S.sol = await api('solGet', { id: s.id }); }, ok ? 'Confirmado' : 'Marcado como no cliente')) render(); };
+    const resp = async ok => { if (!(await confirmSheet(ok ? '¿Confirmar que es cliente suyo?' : '¿Marcar que no es cliente suyo?', ok ? 'Se desbloquea su presupuesto y le avisamos por correo.' : 'Le avisamos de que dentro del camping no podemos hacerlo.', ok ? 'Confirmar' : 'Marcar', !ok))) return; if (await command(async () => { await api('campConfirmar', { id: s.id, ok: ok }); S.sol = await api('solGet', { id: s.id }); }, ok ? 'Confirmado' : 'Marcado como no cliente')) render(); };
     const a = $('#cpsi', el); if (a) a.onclick = () => resp(true);
     const b = $('#cpno', el); if (b) b.onclick = () => resp(false);
     const c2 = $('#cpre', el); if (c2) c2.onclick = async () => { let x; if (await command(async () => { x = await api('campReenviar', { id: s.id }); S.sol = await api('solGet', { id: s.id }); }, 'Reenviado a recepción')) render(); void x; };
@@ -6331,9 +6378,9 @@ const SRV439 = () => verGE(srvVer(), '4.40.0');
 function campEntradasHtml(c, id) {
   const e = c.entradas || [], last = e[e.length - 1], dentro = !!(last && !last.sale);
   const hm = v => v ? new Date(v).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }) : '';
-  return '<div class="card" id="' + id + '"><div class="row between"><h2>🏕️ Camping El Escorial · parcela ' + esc(c.parcela || '—') + '</h2>' + (dentro ? '<span class="chip ok">Dentro desde las ' + esc(hm(last.entra)) + '</span>' : '') + '</div>' +
+  return '<div class="card" id="' + id + '"><div class="row between"><h2>📍 ' + esc(c.nombre || 'Camping El Escorial') + ' · ' + esc(c.campo || 'parcela') + ' ' + esc(c.parcela || '—') + '</h2>' + (dentro ? '<span class="chip ok">Dentro desde las ' + esc(hm(last.entra)) + '</span>' : '') + '</div>' +
     (c.estado !== 'si' ? '<p class="small muted" style="margin:6px 0 0">Recepción todavía no ha confirmado a este cliente: no entres hasta que esté confirmado.</p>'
-      : '<p class="small muted" style="margin:6px 0 8px">Marca al llegar y al irte: recepción del camping lo ve en su panel.</p><div class="row" style="gap:8px;flex-wrap:wrap">' + (dentro ? '<button class="btn sm danger" data-cent="sale">🔴 Salgo del camping</button>' : '<button class="btn sm green" data-cent="entra">🟢 Entro al camping</button>') + '</div>') +
+      : '<p class="small muted" style="margin:6px 0 8px">Marca al llegar y al irte: lo ven en su panel.</p><div class="row" style="gap:8px;flex-wrap:wrap">' + (dentro ? '<button class="btn sm danger" data-cent="sale">🔴 Salgo del camping</button>' : '<button class="btn sm green" data-cent="entra">🟢 Entro al camping</button>') + '</div>') +
     (e.length ? '<div class="list" style="margin-top:8px">' + e.slice(-4).reverse().map(x => '<div class="li"><div class="grow small">🟢 ' + esc(fDate(x.entra)) + ' ' + esc(hm(x.entra)) + (x.sale ? ' · 🔴 ' + esc(hm(x.sale)) : ' · sigue dentro') + '</div><span class="small muted">' + esc(x.por || '') + '</span></div>').join('') + '</div>' : '') + '</div>';
 }
 function campEntradasBind(el, data, reload) {
