@@ -317,7 +317,7 @@ img.veh.vph{display:block;object-fit:contain;filter:drop-shadow(0 10px 12px rgba
   #app:has(> .hero) > .pad{margin-top:0!important;padding:56px 44px;align-self:center;width:100%;box-sizing:border-box}
   #app:has(> .hero) > .pad .card{box-shadow:0 24px 60px -30px rgba(16,45,72,.35)}
   /* Área con sesión: más ancha, sobre fondo de marca, sin aspecto de móvil */
-  body:not(:has(#app > .hero)){background:linear-gradient(180deg,rgba(16,45,72,.80),rgba(16,45,72,.55) 220px,#eef2f5 221px,#eef2f5) ,url(img/portada.webp) center 55%/100% auto no-repeat fixed}
+  body:not(:has(#app > .hero)){background:radial-gradient(40% 180px at 85% 0%,rgba(226,185,100,.28),transparent 70%),linear-gradient(180deg,#102d48 0,#16405f 220px,#eef2f5 221px,#eef2f5);background-attachment:scroll}
   body:not(:has(#app > .hero)) #app{max-width:920px;margin:28px auto 0;background:var(--bg,#f4f6f8);border-radius:28px 28px 0 0;box-shadow:0 30px 80px -40px rgba(10,31,51,.6);min-height:calc(100vh - 28px)}
   .bnav{max-width:640px}
   .bar .in2{max-width:880px}
@@ -357,9 +357,11 @@ p.valor{font-size:12.5px;line-height:1.5;margin:-2px 0 10px;padding:8px 12px;bac
 @media (min-width:900px){
   body.wcol #app{max-width:1080px}
   body.wcol .bnav{max-width:1056px}
-  body.wcol .cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
-  body.wcol .cgrid>.card,body.wcol .cgrid>.note{margin:0}
-  body.wcol .cgrid>.note,body.wcol .cgrid>.card[style*="border-left:4px"]{grid-column:1/-1}
+  body.wcol .cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;margin-top:14px}
+  body.wcol .cgrid>.card,body.wcol .cgrid>.note{margin:0;box-sizing:border-box}
+  body.wcol .cgrid>.cfull{grid-column:1/-1}
+  body.wcol .rcols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+  body.wcol .rcols .rlast{border-left:1px solid var(--line);padding-left:24px}
 }
 /* v4.39 · Panel de recepción: control de servicios */
 .rsv2{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;background:#fff}
@@ -371,3 +373,11 @@ p.valor{font-size:12.5px;line-height:1.5;margin:-2px 0 10px;padding:8px 12px;bac
 .rsv2 .rg small{display:block;font-size:11px;color:var(--muted,#6b7a86)}.rsv2 .rg b{font-size:13.5px}
 .rsv2 .rin{margin-top:8px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
 @media (min-width:900px){body.wcol .rsv2 .rg{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* v4.41 · Área de CapFun en móvil: recepción con su separación */
+.rcols .rlast{margin-top:14px}
+@media (min-width:900px){body.wcol .rcols .rlast{margin-top:0}}
+.rbtn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.rbtn>*{margin:0;text-align:center}.rbtn>#rnw{grid-column:1/-1}
+@media (min-width:900px){body.wcol .rbtn{grid-template-columns:repeat(3,minmax(0,1fr))}body.wcol .rbtn>#rnw{grid-column:auto}}
+/* v4.41 · Separación entre tarjetas del área y fondo de marca sin franja arriba */
+#bizb>*+*{margin-top:12px}
+@media (min-width:900px){body.wcol #bizb.cgrid>*{margin:0}body:not(:has(#app > .hero)){display:flow-root}}
