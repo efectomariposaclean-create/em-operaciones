@@ -794,7 +794,7 @@ async function colabPanel(box) {
   const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=' + encodeURIComponent(x.enlace);
   const bar = (v, t) => '<div class="cbar"><i style="width:' + Math.min(100, Math.round(100 * v / t)) + '%"></i></div>';
   box.innerHTML = prevCond + (x.enlace || prevCond ? '' : '<p class="note cfull" style="margin-bottom:10px">Su enlace y su QR aparecerán aquí cuando acepte las condiciones.</p>') +
-    (x.enlace ? '<div class="card cfull">' : '<div class="card" hidden>') + '<b style="color:var(--navy)">Tu enlace</b><p class="small muted" style="margin:2px 0 8px">Compártelo o enseña el QR. Quien pida presupuesto desde aquí queda asociado a ti.</p><div style="display:flex;gap:12px;align-items:center"><img src="' + qr + '" alt="QR" style="width:110px;height:110px;border-radius:10px;border:1px solid #e3e8ef"><div style="flex:1;min-width:0"><div class="small" style="word-break:break-all">' + esc(x.enlace) + '</div><button class="btn sm" id="ccp" style="margin-top:8px">Copiar enlace</button> <a class="btn sm ghost" href="' + qr + '" target="_blank" rel="noopener" style="margin-top:8px">Descargar QR</a></div></div><p class="small muted" style="margin-top:8px">Tu código: <b>' + esc(x.codigo) + '</b></p></div>' +
+    (x.enlace ? '<div class="card cfull">' : '<div class="card" hidden>') + '<b style="color:var(--navy)">Tu enlace</b><p class="small muted" style="margin:2px 0 8px">Compártelo o enseña el QR. Quien pida presupuesto desde aquí queda asociado a ti.</p><div style="display:flex;gap:12px;align-items:center"><img src="' + qr + '" alt="QR" style="width:110px;height:110px;border-radius:10px;border:1px solid #e3e8ef"><div style="flex:1;min-width:0"><div class="small" style="word-break:break-all">' + esc(x.enlace) + '</div><button class="btn sm" id="ccp" style="margin-top:8px">Copiar enlace</button> <a class="btn sm ghost" href="' + qr + '" target="_blank" rel="noopener" style="margin-top:8px">Descargar QR</a></div></div><p class="small muted" style="margin-top:8px">Tu código: <b>' + esc(x.codigo) + '</b></p></div>' + embudoHtml(x.embudo) +
     (x.tramos ? '<div class="card"><b style="color:var(--navy)">Tu tramo este año: ' + x.tramo.pct + ' %</b><p class="small" style="margin:4px 0 0">Tus clientes llevan <b>' + eur(x.tramo.facturado) + '</b> facturados en ' + new Date().getFullYear() + ' (sin IVA).</p>' + (x.tramo.siguiente ? '<p class="small muted" style="margin:4px 0 0">Te faltan <b>' + eur(x.tramo.falta) + '</b> para pasar al <b>' + x.tramo.siguiente[1] + ' %</b>' + (x.tramo.siguiente[0] === x.tramo.premio[0] ? ' y ganar <b>' + eur(x.tramo.premio[1]) + ' de premio</b>' : '') + '.</p>' + bar(x.tramo.facturado, x.tramo.siguiente[0]) : '<p class="small" style="margin:4px 0 0">🏆 Estás en el tramo más alto.</p>') + '<div class="tr3" style="margin-top:10px">' + x.tramo.tabla.map(t => '<div' + (t[1] === x.tramo.pct ? ' style="background:#e6f4ec;border:2px solid #1f7a55"' : '') + '><b>' + t[1] + ' %</b><span class="small">' + (t[0] ? 'desde ' + eur(t[0]).replace(',00', '') : 'al empezar') + '</span></div>').join('') + '</div></div>' : '') +
     '<div class="card"><b style="color:var(--navy)">Tus comisiones' + (x.tramos ? '' : ' · ' + esc(x.pct) + ' %') + '</b><div class="lines" style="margin-top:6px"><div><span>Este mes</span><b>' + eur(x.mes) + '</b></div><div><span>Este año</span><b>' + eur(x.ano) + '</b></div><div class="d"><span>Pendiente de liquidar</span><b>' + eur(x.pendiente) + '</b></div><div style="border:0"><span>Ya pagado</span><b>' + eur(x.pagado) + '</b></div></div><p class="small muted" style="margin-top:6px">' + (x.anual ? 'Ganáis el ' + esc(x.pct) + ' % (sin IVA) de cada servicio hecho y cobrado en el ' + esc(x.lugar || 'camping') + ', sin límite de tiempo. Se acumula todo el año. Al cierre, el 30 de noviembre, te enviamos el resumen y nos envías una sola factura.' : 'Ganas ' + (x.tramos ? 'tu porcentaje' : 'el ' + esc(x.pct) + ' %') + ' de lo que factura cada cliente que traes (sin IVA), durante sus primeros 12 meses. Cada mes te enviamos la liquidación' + (x.empresa ? ' y tú nos envías tu factura por ese importe.' : ' y te lo ingresamos' + (x.cobro ? ' por ' + esc(x.cobro.metodo) : '') + '.')) + '</p></div>' + (x.anual ? campColabHtml(x) : '') +
     (x.objetivos.length ? '<div class="card"><b style="color:var(--navy)">Tus objetivos</b>' + x.objetivos.map(o => '<div style="margin-top:10px"><b class="small">' + esc(o.titulo || 'Objetivo') + '</b>' + (o.premio ? '<span class="small muted"> · ' + esc(o.premio) + '</span>' : '') + (o.hasta ? '<div class="small muted">Hasta el ' + fday(o.hasta) + '</div>' : '') + (o.clientes ? '<div class="small" style="margin-top:4px">Clientes: ' + o.llevaClientes + ' de ' + o.clientes + '</div>' + bar(o.llevaClientes, o.clientes) : '') + (o.facturacion ? '<div class="small" style="margin-top:4px">Facturación: ' + eur(o.llevaFacturacion) + ' de ' + eur(Number(o.facturacion)) + '</div>' + bar(o.llevaFacturacion, Number(o.facturacion)) : '') + '</div>').join('') + '</div>' : '') +
@@ -804,6 +804,23 @@ async function colabPanel(box) {
   $('#ccp', box).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.enlace) : Promise.reject()).then(() => toast('Enlace copiado'), () => toast(x.enlace));
   box.classList.toggle('cgrid', !!x.acuerdo); document.body.classList.toggle('wcol', !!x.acuerdo);
   if (x.acuerdo) recepPanel($('#recepbox', box));
+}
+/* v4.41 · Tu enlace en números: visitas → presupuestos → servicios → ganado, mes a mes */
+function embudoHtml(e) {
+  if (!e || !e.meses) return '';
+  const mes = m => new Date(m + '-15T12:00:00Z').toLocaleDateString('es-ES', { month: 'short', timeZone: 'UTC' }).replace('.', '');
+  const ser = [['visitas', '👀', 'Visitas a tu enlace', 'Personas que han abierto tu enlace o tu QR', '#7fa9c9'], ['presupuestos', '📝', 'Presupuestos pedidos', '', '#c9a24c'], ['servicios', '✅', 'Servicios hechos', 'Hechos y cobrados', '#1f7a55'], ['ganado', '💶', 'Has ganado', 'Tu comisión, sin IVA', '#16405f']];
+  const conv = { presupuestos: e.conv.presupuestos !== null ? e.conv.presupuestos + ' % de las visitas' : '', servicios: e.conv.servicios !== null ? e.conv.servicios + ' % de los presupuestos' : '' };
+  const tile = s => {
+    const max = Math.max(1, ...e.meses.map(m => m[s[0]]));
+    return '<div class="emb"><div class="emh"><span>' + s[1] + '</span><small>' + s[2] + '</small></div>' +
+      '<b>' + (s[0] === 'ganado' ? eur(e.total.ganado) : e.total[s[0]]) + '</b><small class="emc">' + (conv[s[0]] || s[3]) + '</small>' +
+      '<div class="emg">' + e.meses.map(m => '<i title="' + esc(mes(m.mes)) + ': ' + (s[0] === 'ganado' ? eur(m[s[0]]) : m[s[0]]) + '" style="height:' + (m[s[0]] ? Math.round(6 + 34 * m[s[0]] / max) : 3) + 'px;background:' + (m[s[0]] ? s[4] : '#e3e8ef') + (m.mes === e.mesActual ? ';outline:2px solid ' + s[4] + '33' : '') + '"></i>').join('') + '</div>' +
+      '<div class="eml"><small>' + esc(mes(e.meses[0].mes)) + '</small><small>' + esc(mes(e.meses[e.meses.length - 1].mes)) + '</small></div></div>';
+  };
+  return '<div class="card cfull"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><b style="color:var(--navy)">📊 Tu enlace en números</b><span class="small muted">' + esc(mes(e.meses[0].mes)) + ' ' + e.meses[0].mes.slice(0, 4) + ' – ' + esc(mes(e.meses[11].mes)) + ' ' + e.meses[11].mes.slice(0, 4) + '</span></div>' +
+    '<div class="embs">' + ser.map(tile).join('') + '</div>' +
+    '<p class="small muted" style="margin:8px 0 0">De quien abre tu enlace a quien pide presupuesto, y de ahí a los servicios que se hacen. Cada barra es un mes.' + (e.desde ? ' Las visitas se cuentan desde el ' + fday(e.desde) + '.' : '') + '</p></div>';
 }
 /* v4.38 · Empresas con acuerdo propio (CapFun): su acuerdo y el acceso de recepción, que controla la dirección */
 function acuerdoHtml(x) {
@@ -1039,4 +1056,13 @@ function route() {
 }
 window.addEventListener('hashchange', () => { route(); setTimeout(asisFab, 300); });
 route(); setTimeout(asisFab, 600);
+/* v4.41 · Cuenta la visita cuando alguien abre el enlace o el QR de un colaborador (una vez al día por dispositivo) */
+(() => {
+  let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+  const col = q.get('col') || '', org = q.get('origen') || '';
+  if (!col && !/^(QR-|CAPFUN)/i.test(org)) return;
+  const k = 'vis:' + (col || org).toUpperCase() + ':' + new Date().toISOString().slice(0, 10);
+  if (LS.get(k, 0)) return; LS.set(k, 1);
+  api('pVisita', { col: col, origen: org, device: device }).catch(() => {});
+})();
 })();
