@@ -248,12 +248,19 @@ function navHtml(TABS, tab) {
   const b = t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + ico(t[2], 22) + '<span>' + t[1] + '</span></button>';
   return TABS.slice(0, 2).map(b).join('') + '<a class="bcen" href="#asis" aria-label="Pregunta a Aurora"><span>' + ico('bfly', 30, '#fff') + '</span><b>Aurora</b></a>' + TABS.slice(2).map(b).join('');
 }
+/* v4.43 · Saludo: en cuentas de empresa o colaborador, la persona de contacto (o el nombre completo de la empresa) */
+function saludo(me) {
+  const emp = me.esEmpresa || me.cuenta.tipo === 'empresa' || me.cuenta.tipo === 'colaborador';
+  if (!emp) return 'Hola, ' + String(me.cuenta.nombre || '').split(' ')[0];
+  return 'Hola, ' + (me.contacto ? me.contacto.split(' ')[0] : (me.empresa || me.cuenta.nombre));
+}
+function subArea(me) { const e = me.empresa || ''; return S.preview ? 'Vista de dirección' + (e ? ' · ' + e : ' · solo lectura') : (e || 'Mi área'); }
 function todoAMano(me) {
   const res = me.solicitudes.find(x => ['Recibida', 'Presupuesto revisado', 'Aceptada', 'Programada'].indexOf(x.estado) >= 0 && !x.bono);
   const saldo = (me.monedero || []).filter(m => m.tipo === 'regalo').reduce((t, m) => t + (Number(m.saldo) || 0), 0);
-  const A = [['spark', 'Presupuesto', 'en 1 minuto', '#nuevo', 'g'], ['cal', 'Reservar', res ? 'tu día y hora' : 'pide primero', res ? '#s=' + res.t : '#nuevo', 'b'], ['doc', 'Documentos', 'facturas y PDF', '#area', 'p', 'docs'], ['gift', 'Invita y gana', '10 € por amigo', '#area', 'o', 'monedero'], ['phone', 'Instalar app', 'en tu móvil', '#instalar', 'b'], ['wa', 'Hablar', 'Aurora o Enrique', '#asis', 'g']];
-  return '<section class="tam"><h2>Todo a mano</h2><div class="tamg">' + A.map(a => '<a class="tama" href="' + a[3] + '"' + (a[5] ? ' data-gotab="' + a[5] + '"' : '') + '><span class="ti ' + a[4] + '">' + ico(a[0], 20) + '</span><b>' + a[1] + '</b><small>' + a[2] + '</small></a>').join('') + '</div></section>' +
-    '<a class="wstrip" href="#area" data-gotab="monedero"><span class="wi">' + ico('wallet', 24, '#fff') + '</span><div><small>TU MONEDERO</small><b>' + eur(saldo) + '</b></div><span class="wl">Invitar y ganar ›</span></a>';
+  const A = [['spark', 'Presupuesto', 'en 1 minuto', '#nuevo', 'g'], ['cal', 'Reservar', res ? 'tu día y hora' : 'pide primero', res ? '#s=' + res.t : '#nuevo', 'b'], ['doc', 'Documentos', 'facturas y PDF', '#area', 'p', 'docs'], ].concat(me.esEmpresa ? (me.cuenta.colab ? [['hand', 'Colaborador', 'tu panel y accesos', '#area', 'o', 'colab']] : []) : [['gift', 'Invita y gana', '10 € por amigo', '#area', 'o', 'monedero']]).concat([['phone', 'Instalar app', 'en tu móvil', '#instalar', 'b'], ['wa', 'Hablar', 'Aurora o Enrique', '#asis', 'g']]);
+  return '<section class="tam"><h2>Todo a mano</h2><div class="tamg">' + A.map(a => '<a class="tama" href="' + a[3] + '"' + (a[5] ? ' data-gotab="' + a[5] + '"' : '') + '><span class="ti ' + a[4] + '">' + ico(a[0], 20) + '</span><b>' + a[1] + '</b><small>' + a[2] + '</small></a>').join('') + '</div></section>' + (me.esEmpresa ? '' :
+    '<a class="wstrip" href="#area" data-gotab="monedero"><span class="wi">' + ico('wallet', 24, '#fff') + '</span><div><small>TU MONEDERO</small><b>' + eur(saldo) + '</b></div><span class="wl">Invitar y ganar ›</span></a>');
 }
 function invitaHtml(x) {
   if (x.colab) return '<div class="card"><b style="color:var(--navy)">Eres colaborador 🤝</b><p class="small muted" style="margin:4px 0 0">Comparte tu enlace de colaborador (pestaña Colaborador): cobras tu comisión en dinero.</p></div>';
@@ -673,12 +680,14 @@ async function viewArea(tab, cached) {
     me.facturas.forEach(f => items.push({ d: f.fecha, k: VK(f.concepto), kind: 'f', t: 'Factura', num: f.numero, sub: f.concepto || 'Factura', amt: eur(f.total), st: f.estado, ok: /Pagad|Cobrad/.test(f.estado), file: 'factura', id: f.id }));
     me.servicios.filter(x => x.albaran).forEach(x => items.push({ d: x.cerrado, k: VK(x.vehiculo + ' ' + x.tipo), kind: 'a', t: 'Albarán', num: x.albaran, sub: x.matricula + ' · ' + x.tipo, amt: '', st: 'Firmado', ok: true, file: 'albaran', id: x.id }));
     me.solicitudes.filter(x => !x.bono && !/^Bono /.test(x.resumen || '')).forEach(x => items.push({ d: x.fecha, k: VK(x.vehiculo + ' ' + x.resumen), kind: 'p', t: 'Presupuesto', num: x.numero, sub: x.resumen, amt: x.total ? eur(x.total) : '', st: x.estado, ok: x.estado === 'Hecha' || x.estado === 'Programada', href: '#s=' + x.t }));
-    (me.documentos || []).forEach(x => items.push({ d: x.fecha, k: 'autocaravana', kind: 'c', t: 'Documento', num: '', sub: x.nombre, amt: '', st: x.carpeta === 'Contratos y documentos' ? 'Certificado / contrato' : x.carpeta, ok: true, file: 'doc', id: x.id }));
+    const DET = { 'Contratos y documentos': 'Certificado / contrato', Propuestas: 'Propuesta', Reuniones: 'Reunión', 'Publicidad y fotos': 'Material y fotos', 'Recibidos del cliente': 'Enviado por ti' };
+    (me.documentos || []).forEach(x => items.push({ d: x.fecha, k: 'autocaravana', kind: x.recibido ? 'r' : x.carpeta === 'Publicidad y fotos' ? 'm' : 'c', t: x.recibido ? 'Enviado por ti' : x.ext === 'png' || x.ext === 'jpg' ? 'Imagen' : 'Documento', num: '', sub: x.nombre, amt: '', st: DET[x.carpeta] || x.carpeta, ok: true, file: 'doc', id: x.id }));
     items.sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
-    const F = { todo: 'Todos', f: 'Facturas', a: 'Albaranes', p: 'Presupuestos', c: 'Certificados y contratos' };
+    const F = { todo: 'Todos', f: 'Facturas', a: 'Albaranes', p: 'Presupuestos', c: 'Certificados y contratos', m: 'Material y fotos' };
     const vis = items.filter(x => DOCF === 'todo' || x.kind === DOCF);
     const lastA = items.find(x => x.kind === 'a');
     h = (lastA ? '<section class="dhero"><div class="g"><small>ÚLTIMO ALBARÁN FIRMADO</small><b>' + esc(lastA.sub) + '</b><span>' + esc(fd(lastA.d)) + ' · Nº ' + esc(lastA.num) + '</span><button class="btn sm" data-file="albaran" data-id="' + esc(lastA.id) + '">Descargar albarán</button></div>' + veh(lastA.k || 'autocaravana', 'md') + '</section>' : '') +
+      (S.preview ? '' : '<details class="card dsend"><summary><b style="color:var(--navy)">📎 Enviar un documento a Efecto Mariposa</b></summary><p class="small muted" style="margin:6px 0 8px">PDF, JPG, PNG o Word, hasta 10 MB. Nos llega al momento.</p><label class="f">Archivo<input class="in" type="file" id="dsf" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,application/pdf,image/png,image/jpeg,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><label class="f" style="margin-top:8px">Nota (opcional)<textarea class="in" id="dsn" rows="2" maxlength="500" placeholder="Ej.: factura de noviembre, datos para el contrato…"></textarea></label><button class="btn sm" id="dsb" style="margin-top:8px">Enviar documento</button></details>') +
       '<div class="fchips">' + Object.keys(F).map(k => '<button data-docf="' + k + '" class="' + (DOCF === k ? 'on' : '') + '">' + F[k] + (k === 'todo' ? '' : ' · ' + items.filter(x => x.kind === k).length) + '</button>').join('') + '</div>';
     let mes = '';
     h += vis.length ? vis.map(x => {
@@ -739,10 +748,20 @@ async function viewArea(tab, cached) {
   if (tab === 'inicio') h = h.replace('<div id="cxa"></div>', '<div id="cxa"></div>' + todoAMano(me));
   if (tab === 'monedero') h = '<div id="invx">' + (S.inv ? invitaHtml(S.inv) : '') + '</div>' + h;
   if (tab === 'cuenta') h = perfilTop(me) + h;
-  APP.innerHTML = top('Hola, ' + me.cuenta.nombre.split(' ')[0], S.preview ? 'Vista de dirección · solo lectura' : 'Mi área', null) + '<div class="pad">' + (S.preview ? '<p class="note warn">👁️ Estás viendo el área tal como la ve este cliente. No se puede cambiar nada.</p>' : '') + h + '</div><nav class="bnav">' + navHtml(TABS, tab) + '</nav>';
+  APP.innerHTML = top(saludo(me), subArea(me), null) + '<div class="pad">' + (S.preview ? '<p class="note warn">👁️ Estás viendo el área tal como la ve este cliente. No se puede cambiar nada.</p>' : '') + h + '</div><nav class="bnav">' + navHtml(TABS, tab) + '</nav>';
   $$('[data-tab]').forEach(b => b.onclick = () => { window.scrollTo(0, 0); viewArea(b.dataset.tab); });
   $$('[data-gotab]').forEach(a => a.onclick = e => { e.preventDefault(); window.scrollTo(0, 0); viewArea(a.dataset.gotab, true); });
   $$('[data-docf]').forEach(b => b.onclick = () => { DOCF = b.dataset.docf; viewArea('docs', true); });
+  if ($('#dsb')) $('#dsb').onclick = () => {   // v4.43 · el cliente nos envía un documento
+    const f = ($('#dsf').files || [])[0], b = $('#dsb');
+    if (!f) return toast('Elige un archivo.', true);
+    if (!/\.(pdf|jpe?g|png|docx?)$/i.test(f.name)) return toast('Solo PDF, JPG, PNG o Word.', true);
+    if (f.size > 10 * 1024 * 1024) return toast('El archivo pasa de 10 MB.', true);
+    const rd = new FileReader(); busy(b, true, 'Enviando…');
+    rd.onload = async () => { try { const r = await api('cDocSubir', { nombre: f.name, data: rd.result, nota: $('#dsn').value }); toast('¡Recibido! Ya lo tenemos.'); S.me.documentos = r.documentos; DOCF = 'todo'; viewArea('docs', true); } catch (e) { busy(b, false); toast(e.message, true); } };
+    rd.onerror = () => { busy(b, false); toast('No he podido leer el archivo.', true); };
+    rd.readAsDataURL(f);
+  };
   if ($('#tobcalc')) $('#tobcalc').onclick = () => $('#bcalc').scrollIntoView({ behavior: 'smooth' });
   bindTiles(); if ($('#cxa')) cExtraLoad(); asisPos(); areaBind(me, tab);
   if (tab === 'colab') colabPanel($('#bizb'));
@@ -786,7 +805,7 @@ async function viewBiz(me, tab) {
       '<button class="btn sm" id="dsv">Guardar mis datos</button></div>' +
       '<div class="card" style="display:flex;flex-direction:column;gap:10px"><details><summary>Cambiar contraseña</summary><label class="f" style="margin-top:8px">Actual<input class="in" type="password" id="pa"></label><label class="f" style="margin-top:8px">Nueva<input class="in" type="password" id="pn" autocomplete="new-password"></label><button class="btn sm" id="pwb" style="margin-top:8px">Guardar</button></details><button class="btn ghost" id="out">Cerrar sesión</button></div><p class="small muted center">¿Dudas? Llámanos al <a href="tel:614065526">614 065 526</a></p>';
   }
-  APP.innerHTML = top('Hola, ' + me.cuenta.nombre.split(' ')[0], S.preview ? 'Vista de dirección · solo lectura' : (me.empresa || 'Mi área'), null) + '<div class="pad">' + (TABS.length > 1 ? '<div class="seg">' + TABS.map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' : '') + '<div id="bizb">' + h + '</div></div>';
+  APP.innerHTML = top(saludo(me), subArea(me), null) + '<div class="pad">' + (TABS.length > 1 ? '<div class="seg">' + TABS.map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' : '') + '<div id="bizb">' + h + '</div></div>';
   $$('[data-tab]').forEach(b => b.onclick = () => viewArea(b.dataset.tab, true));
   if ($('#bflota')) $('#bflota').onclick = async () => { const b = $('#bflota'); if (S.preview) return toast('En la vista previa no se abre la flota.', true); busy(b, true); try { const r = await api('cPortal', {}); location.href = 'index.html' + r.url.slice(r.url.indexOf('#')); } catch (e) { busy(b, false); toast(e.message, true); } };
   if ($('#dsv')) $('#dsv').onclick = async () => { try { const r = await api('cSave', Object.assign({ nombre: $('#dn').value.trim(), email: $('#de').value.trim() }, $('#dt').value.trim() ? { telefono: $('#dt').value.trim() } : {})); S.cuenta = r.cuenta; LS.set('cuenta', r.cuenta); toast('Datos guardados'); S.me = null; viewArea('cuenta'); } catch (x) { toast(x.message, true); } };
