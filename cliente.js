@@ -842,16 +842,23 @@ function campColabHtml(x) {
     '';
 }
 async function viewRecep(p) {
-  APP.innerHTML = top('Recepción · Camping El Escorial', 'Confirmación de clientes', null) + '<div class="spin"></div>';
+  APP.innerHTML = top('Recepción · Camping El Escorial', 'Control de servicios', null) + '<div class="spin"></div>';
   let x; try { x = await api('pCampPanel', { p: p }); } catch (e) { return viewError(e.message); }
-  const quien = LS.get('recepQuien', '');
-  const li = (c, btns) => '<div class="li" style="flex-wrap:wrap;gap:8px"><div class="g"><b>' + esc(c.nombre) + ' · parcela ' + esc(c.parcela) + '</b><span>' + esc(c.numero) + ' · ' + esc(c.vehiculo) + (c.fecha ? ' · ' + fday(c.fecha) : '') + '</span></div>' + btns + '</div>';
-  APP.innerHTML = top('Recepción · Camping El Escorial', 'Confirmación de clientes', null) + '<div class="pad">' +
-    '<div class="card campc"><img src="' + LOGO + '" alt="" aria-hidden="true" class="cwm"><b style="color:var(--navy);font-size:17px">¿Son clientes del camping?</b><p class="small muted" style="margin:4px 0 10px">Confirma solo si la persona está alojada en el camping. Mientras no lo confirméis, no puede reservar la limpieza.</p>' +
+  const quien = LS.get('recepQuien', ''), hm = v => v ? new Date(v).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '';
+  const dmy = v => v ? new Date(v).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) : '';
+  const S2 = x.servicios || [];
+  const pend = S2.filter(c => c.estado === 'pend'), resto = S2.filter(c => c.estado !== 'pend');
+  const ficha = c => '<div class="rsv2 ' + esc(c.estado) + '"><div class="rh"><b>' + esc(c.nombre) + '</b><span class="rst">' + esc(c.estadoTxt) + '</span></div>' +
+    '<div class="rg"><div><small>Día y hora</small><b>' + (c.dia ? esc(fday(c.dia)) + (c.hora ? ' · ' + esc(c.hora) : '') : 'Por fijar') + '</b></div><div><small>Parcela o reserva</small><b>' + esc(c.parcela) + '</b></div><div><small>Vehículo</small><b>' + esc(c.vehiculo) + '</b></div><div><small>De nuestro equipo va</small><b>' + (c.equipo.length ? esc(c.equipo.join(', ')) : 'Se asigna al fijar el día') + '</b></div></div>' +
+    (c.entradas.length ? '<div class="rin">' + c.entradas.map(e => '<span>🟢 Entró ' + esc(dmy(e.entra)) + ' a las <b>' + esc(hm(e.entra)) + '</b>' + (e.sale ? ' · 🔴 salió a las <b>' + esc(hm(e.sale)) + '</b>' : ' · <b>sigue dentro</b>') + '</span>').join('') + '</div>' : '') +
+    (c.estado === 'pend' ? '<div class="grid2" style="margin-top:8px"><button class="btn sm" data-rs="' + esc(c.k) + '">Sí, es cliente</button><button class="btn sm ghost" data-rn="' + esc(c.k) + '">No es cliente</button></div>' : '') + '</div>';
+  APP.innerHTML = top('Recepción · Camping El Escorial', 'Control de servicios', null) + '<div class="pad">' +
+    '<div class="card campc"><img src="' + LOGO + '" alt="" aria-hidden="true" class="cwm"><b style="color:var(--navy);font-size:17px">Servicios de limpieza en el camping</b><p class="small muted" style="margin:4px 0 10px">Confirma solo a quien esté alojado en el camping: hasta entonces no puede reservar. Aquí ves también quién de nuestro equipo va y a qué hora entra y sale.</p>' +
     '<label class="f">Quién confirma (opcional)<input class="in" id="rq" maxlength="60" value="' + esc(quien) + '" placeholder="Tu nombre"></label></div>' +
-    '<div class="card"><b style="color:var(--navy)">Pendientes' + (x.pendientes.length ? ' (' + x.pendientes.length + ')' : '') + '</b>' + (x.pendientes.length ? x.pendientes.map(c => li(c, '<div style="display:flex;gap:6px"><button class="btn sm" data-rs="' + esc(c.k) + '">Sí, es cliente</button><button class="btn sm ghost" data-rn="' + esc(c.k) + '">No es cliente</button></div>')).join('') : '<p class="small muted" style="margin-top:6px">No hay nadie esperando confirmación. ✓</p>') + '</div>' +
-    (x.recientes.length ? '<div class="card"><b style="color:var(--navy)">Ya respondidas</b>' + x.recientes.map(c => li(c, '<span class="st ' + (c.estado === 'si' ? 'ok' : '') + '">' + (c.estado === 'si' ? 'Cliente' : 'No cliente') + '</span>')).join('') + '</div>' : '') +
+    '<div class="card"><b style="color:var(--navy)">Pendientes de confirmar' + (pend.length ? ' (' + pend.length + ')' : '') + '</b>' + (pend.length ? pend.map(ficha).join('') : '<p class="small muted" style="margin-top:6px">Nadie esperando confirmación. ✓</p>') + '</div>' +
+    '<div class="card"><b style="color:var(--navy)">Todos los servicios</b>' + (resto.length ? resto.map(ficha).join('') : '<p class="small muted" style="margin-top:6px">Todavía no hay servicios en el camping.</p>') + '</div>' +
     '<button class="btn ghost wide" id="rref">Actualizar</button><p class="small muted center" style="margin:10px 0 20px">Efecto Mariposa Clean · 614 065 526</p></div>';
+  document.body.classList.add('wcol');
   $('#rref').onclick = () => viewRecep(p);
   $$('[data-rs],[data-rn]').forEach(b => b.onclick = async () => {
     const ok = !!b.dataset.rs, k = b.dataset.rs || b.dataset.rn, q = $('#rq').value.trim(); LS.set('recepQuien', q);

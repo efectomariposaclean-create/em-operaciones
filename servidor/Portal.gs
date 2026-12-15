@@ -321,7 +321,7 @@ function pRequest_(d) {
   const sel = info ? { w: 2 } : (d.sel || {});
   if (sel.ck !== undefined) { sel.cierre = cierreOk_(sel.ck); delete sel.ck; }
   if (!info && Number(sel.w) === 3) {   // v4.35 · Camping El Escorial (CapFun): solo sus clientes, con parcela y permiso para avisar a recepción
-    if (!/CAPFUN/.test(o.canal) && !/^CAPFUN$/i.test(o.colab)) fail_('Ese lugar es solo para clientes del Camping El Escorial.');
+    // v4.39: también desde la web, sin QR (la confirmación de recepción hace de filtro)
     sel.parc = clean_(sel.parc, 40);
     if (!sel.parc) fail_('Escribe tu nº de parcela o de reserva en el camping.');
     if (!sel.campOk) fail_('Marca que aceptas que pasemos tu nombre y tu parcela a la recepción del camping.');
@@ -480,7 +480,7 @@ function pAccept_(d) {
 function solAdmin_(s) {
   const o = solOut_(s);
   o.id = s.id; o.telefono = s.telefono; o.email = s.email; o.contacto = s.contacto; o.cliente = s.cliente; o.sel = s.sel; o.manual = s.manual || 0; o.notas = s.notas; o.cuentaId = s.cuenta; o.vehiculoId = s.vehiculoId || ''; o.servicioId = s.servicio || ''; o.procedencia = s.procedencia || '';
-  if (s.camping) o.camping = { estado: s.camping.estado, parcela: s.camping.parcela || '', por: s.camping.por || '', at: s.camping.at || '', avisos: Number(s.camping.avisos) || 0 };   // v4.35
+  if (s.camping) o.camping = { estado: s.camping.estado, parcela: s.camping.parcela || '', por: s.camping.por || '', at: s.camping.at || '', avisos: Number(s.camping.avisos) || 0, entradas: s.camping.entradas || [] };   // v4.35 · v4.39 entradas
   if (typeof resOut_ === 'function') { o.res = resOut_(s); o.reservaRaw = s.reserva || null; o.senalRaw = s.senal || null; o.horasMan = s.horas || ''; o.horasEst = horasDe_(s, resCfg_()); o.facturaFinal = s.factura || ''; }
   return o;
 }

@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.38.0';
+const VERSION = '4.39.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6322,6 +6322,48 @@ VIEWS.solicitud = function (r) {
   const b = '<div class="banner" style="margin:0 0 12px;background:#fff8ea;color:#7a5a1c">📍 <span class="grow"><b>Vehículo en San Martín de la Vega.</b> No lleva descuento automático: decide tú si le haces alguno al coordinar.</span></div>';
   const mk = '<div class="card"><h2>Fotos del cliente</h2>';
   v.html = v.html.indexOf(mk) >= 0 ? v.html.replace(mk, b + mk) : b + v.html;
+  return v;
+};
+
+/* ---------- v4.39 · Camping: entrada y salida de nuestro equipo ---------- */
+const SRV439 = () => verGE(srvVer(), '4.39.0');
+function campEntradasHtml(c, id) {
+  const e = c.entradas || [], last = e[e.length - 1], dentro = !!(last && !last.sale);
+  const hm = v => v ? new Date(v).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }) : '';
+  return '<div class="card" id="' + id + '"><div class="row between"><h2>🏕️ Camping El Escorial · parcela ' + esc(c.parcela || '—') + '</h2>' + (dentro ? '<span class="chip ok">Dentro desde las ' + esc(hm(last.entra)) + '</span>' : '') + '</div>' +
+    (c.estado !== 'si' ? '<p class="small muted" style="margin:6px 0 0">Recepción todavía no ha confirmado a este cliente: no entres hasta que esté confirmado.</p>'
+      : '<p class="small muted" style="margin:6px 0 8px">Marca al llegar y al irte: recepción del camping lo ve en su panel.</p><div class="row" style="gap:8px;flex-wrap:wrap">' + (dentro ? '<button class="btn sm danger" data-cent="sale">🔴 Salgo del camping</button>' : '<button class="btn sm green" data-cent="entra">🟢 Entro al camping</button>') + '</div>') +
+    (e.length ? '<div class="list" style="margin-top:8px">' + e.slice(-4).reverse().map(x => '<div class="li"><div class="grow small">🟢 ' + esc(fDate(x.entra)) + ' ' + esc(hm(x.entra)) + (x.sale ? ' · 🔴 ' + esc(hm(x.sale)) : ' · sigue dentro') + '</div><span class="small muted">' + esc(x.por || '') + '</span></div>').join('') + '</div>' : '') + '</div>';
+}
+function campEntradasBind(el, data, reload) {
+  $$('[data-cent]', el).forEach(b => b.onclick = async () => {
+    const t = b.dataset.cent;
+    if (await command(async () => { await api('campEntrada', Object.assign({ tipo: t }, data)); await reload(); }, t === 'entra' ? 'Entrada registrada' : 'Salida registrada')) render();
+  });
+}
+const _srv439 = VIEWS.servicio;
+VIEWS.servicio = function (r) {
+  const v = _srv439(r);
+  if (!v || !v.html || !SRV439()) return v;
+  const m = v.mount;
+  v.mount = el => {
+    if (m) m(el);
+    const put = c => { const old = $('#campsvc', el); const h = campEntradasHtml(c, 'campsvc'); if (old) old.outerHTML = h; else el.insertAdjacentHTML('afterbegin', h); campEntradasBind(el, { servicio: r.id }, async () => { S.campSvc = Object.assign(await api('campServicio', { servicio: r.id }), { id: r.id }); }); };
+    if (S.campSvc && S.campSvc.id === r.id) { if (S.campSvc.camping) put(S.campSvc); return; }
+    api('campServicio', { servicio: r.id }).then(c => { S.campSvc = Object.assign(c, { id: r.id }); if (c.camping) put(c); }).catch(() => {});
+  };
+  return v;
+};
+const _sol439 = VIEWS.solicitud;
+VIEWS.solicitud = function (r) {
+  const v = _sol439(r);
+  const s = S.sol && S.sol.id === r.id ? S.sol : null;
+  if (!v || !v.html || !s || !s.camping || !SRV439() || s.camping.estado !== 'si') return v;
+  const card = campEntradasHtml(s.camping, 'campsol');
+  const mk = '<div class="card"><h2>Fotos del cliente</h2>';
+  v.html = v.html.indexOf(mk) >= 0 ? v.html.replace(mk, card + mk) : v.html + card;
+  const m = v.mount;
+  v.mount = el => { if (m) m(el); campEntradasBind(el, { solicitud: s.id }, async () => { S.sol = await api('solGet', { id: s.id }); }); };
   return v;
 };
 

@@ -1085,7 +1085,7 @@ function campEnviar_(s) {
 function campInit_(s, o) {
   s.camping = { estado: 'pendiente', parcela: clean_(s.sel && s.sel.parc, 40), k: secret_(), creado: iso_(), avisos: 0, ultimo: '', por: '', at: '' };
   s.chat = (s.chat || []).concat([{ at: iso_(), de: 'sistema', texto: 'Pendiente de confirmar por la recepción del Camping El Escorial (parcela o reserva ' + s.camping.parcela + '). Te avisamos en cuanto respondan.' }]);
-  const k = capfun_();
+  const k = (o && (/CAPFUN/.test(o.canal || '') || /^CAPFUN$/i.test(o.colab || ''))) ? capfun_() : null;   // v4.39: la comisión solo si viene por su QR o su código
   if (k) {
     try { const c = s.contacto && read_('Contactos').find(x => x.id === s.contacto); if (c && !c.colaborador) { c.colaborador = k.id; update_('Contactos', c); } } catch (e) { console.error(e); }
     try { const cl = s.cliente && read_('Clientes').find(x => x.id === s.cliente); if (cl && !cl.colaborador && cl.id !== k.id) { cl.colaborador = k.id; cl.colabDesde = day_(); update_('Clientes', cl); } } catch (e) { console.error(e); }
@@ -1299,4 +1299,64 @@ campCfgSave_ = function (d, u) {
 Object.assign(PORTAL_ACTIONS, { cCampPanel: cCampPanel_, cColab: cColab_, campCfg: campCfg_, campCfgSave: campCfgSave_ });
 Object.assign(PORTAL_OPEN, { cCampPanel: 1 });
 
-var EM_FIN = '4.38.0';
+/* =====================================================================
+   v4.39 · Control del camping: servicios, quién va de nuestro equipo y registro de entrada y salida
+   ===================================================================== */
+function campNombres_(ids, us) {
+  return (Array.isArray(ids) ? ids : []).map(id => { const w = us.find(x => x.id === id); if (!w) return ''; const p = String(w.nombre || '').trim().split(/\s+/); return p[0] + (p[1] ? ' ' + p[1][0] + '.' : ''); }).filter(Boolean);
+}
+function campCuando_(s) {
+  if (s.reserva && s.reserva.dia) return { dia: dd_(s.reserva.dia), hora: s.reserva.hora !== undefined && s.reserva.hora !== '' ? hTxt_(Number(s.reserva.hora)) : '' };
+  if (s.dia) return { dia: dd_(s.dia), hora: '' };
+  return { dia: dd_(s.propuesto) || '', hora: '' };
+}
+function campEstado_(s) {
+  const c = s.camping, e = c.entradas || [], dentro = e.length && !e[e.length - 1].sale;
+  if (c.estado === 'pendiente') return ['pend', 'Pendiente de confirmar'];
+  if (c.estado === 'no') return ['no', 'No es cliente'];
+  if (s.estado === 'Hecha') return ['hecho', 'Hecho'];
+  if (dentro) return ['dentro', 'Nuestro equipo está dentro'];
+  return ['ok', 'Confirmado'];
+}
+function campServicios_() {
+  const us = read_('Usuarios'), svs = read_('Servicios'), desde = shift_(day_(), -60);
+  return read_('Solicitudes').filter(s => s.camping && ['Cancelada', 'Rechazada'].indexOf(s.estado) < 0 && String(dd_(s.fecha) || s.fecha) >= desde)
+    .map(s => {
+      const sv = s.servicio ? svs.find(x => x.id === s.servicio) : null, cu = campCuando_(s), st = campEstado_(s);
+      return { k: s.camping.estado === 'pendiente' ? s.camping.k : '', numero: s.numero, nombre: nombre2_(s.nombre), parcela: s.camping.parcela, vehiculo: String(s.vehiculo || '').split(' · ')[0],
+        dia: cu.dia, hora: cu.hora, estado: st[0], estadoTxt: st[1], equipo: campNombres_([].concat(s.limpia || [], sv && sv.limpia || []).filter((x, i, a) => a.indexOf(x) === i), us),
+        entradas: (s.camping.entradas || []).map(x => ({ entra: x.entra, sale: x.sale || '', por: x.por || '' })) };
+    })
+    .sort((a, b) => (a.estado === 'pend' ? 0 : 1) - (b.estado === 'pend' ? 0 : 1) || String(b.dia || '9').localeCompare(String(a.dia || '9')));
+}
+const _pCampPanel39 = pCampPanel_;
+pCampPanel_ = function (d) { const r = _pCampPanel39(d); r.servicios = campServicios_(); return r; };   // sin precios, teléfonos ni correos
+/** Nuestro equipo marca la entrada y la salida del camping desde su app. */
+function campSolDe_(d) {
+  const all = read_('Solicitudes');
+  const s = d.solicitud ? all.find(x => x.id === d.solicitud) : all.find(x => x.camping && x.servicio && x.servicio === d.servicio);
+  return s && s.camping ? s : null;
+}
+function campServicio_(d, u) {
+  staff_(u);
+  const s = campSolDe_(d);
+  if (!s) return { camping: false };
+  return { camping: true, solicitud: s.id, numero: s.numero, parcela: s.camping.parcela, estado: s.camping.estado, entradas: s.camping.entradas || [] };
+}
+function campEntrada_(d, u) {
+  staff_(u);
+  return locked_(() => {
+    const s = campSolDe_(d);
+    if (!s) fail_('Este servicio no es del camping.');
+    if (s.camping.estado !== 'si') fail_('Recepción todavía no ha confirmado a este cliente.');
+    const e = s.camping.entradas = s.camping.entradas || [], last = e[e.length - 1], quien = String(u.nombre || '').trim();
+    if (d.tipo === 'entra') { if (last && !last.sale) fail_('Ya consta que estáis dentro desde las ' + Utilities.formatDate(new Date(last.entra), APP.zona, 'HH:mm') + '.'); e.push({ entra: iso_(), sale: '', por: quien }); }
+    else if (d.tipo === 'sale') { if (!last || last.sale) fail_('Primero marca la entrada.'); last.sale = iso_(); last.porSale = quien; }
+    else fail_('Indica entrada o salida.');
+    s.actualizado = iso_(); update_('Solicitudes', s);
+    return { entradas: e };
+  });
+}
+Object.assign(PORTAL_ACTIONS, { pCampPanel: pCampPanel_, campServicio: campServicio_, campEntrada: campEntrada_ });
+
+var EM_FIN = '4.39.0';

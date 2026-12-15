@@ -361,3 +361,13 @@ p.valor{font-size:12.5px;line-height:1.5;margin:-2px 0 10px;padding:8px 12px;bac
   body.wcol .cgrid>.card,body.wcol .cgrid>.note{margin:0}
   body.wcol .cgrid>.note,body.wcol .cgrid>.card[style*="border-left:4px"]{grid-column:1/-1}
 }
+/* v4.39 · Panel de recepción: control de servicios */
+.rsv2{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;background:#fff}
+.rsv2.pend{border-left:4px solid #a8842f}.rsv2.dentro{border-left:4px solid #1f7a55;background:#f3faf6}.rsv2.no{opacity:.65}.rsv2.hecho{background:#f6f8f9}
+.rsv2 .rh{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.rsv2 .rst{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:#eef2f4;color:#16303f;white-space:nowrap}
+.rsv2.pend .rst{background:#fff4e5;color:#8a5a12}.rsv2.ok .rst,.rsv2.dentro .rst{background:#e6f4ec;color:#16573e}
+.rsv2 .rg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:8px}
+.rsv2 .rg small{display:block;font-size:11px;color:var(--muted,#6b7a86)}.rsv2 .rg b{font-size:13.5px}
+.rsv2 .rin{margin-top:8px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+@media (min-width:900px){body.wcol .rsv2 .rg{grid-template-columns:repeat(4,minmax(0,1fr))}}
