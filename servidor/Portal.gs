@@ -1562,7 +1562,7 @@ function colabSave_(d, u) {
     const extra = { tramos: d.tramos !== undefined ? !!d.tramos : (prev.tramos !== undefined ? !!prev.tramos : !!d.nuevo), acepta: prev.acepta || null, cobro: d.cobro ? { metodo: clean_(d.cobro.metodo, 20), dato: clean_(d.cobro.dato, 60) } : (prev.cobro || null) };
     c.colab = { activo: d.activo !== false, pct: Math.max(0, Math.min(50, Number(String(d.pct === undefined ? prev.pct : d.pct).replace(',', '.')) || 0)), meses: 12, codigo: prev.codigo || colabCode_(c.nombre, all.filter(x => x.id !== c.id)), solo: d.solo !== undefined ? !!d.solo : !!prev.solo || !!d.nuevo, objetivos: objetivos, acceso: prev.acceso || '', desde: prev.desde || day_() };
     Object.assign(c.colab, extra);
-    ['anual', 'lugar', 'sinLimite'].forEach(key => { if (prev[key] !== undefined) c.colab[key] = prev[key]; });   // v4.35: CapFun conserva su acuerdo
+    ['anual', 'lugar', 'sinLimite', 'contrato'].forEach(key => { if (prev[key] !== undefined) c.colab[key] = prev[key]; });   // v4.35: CapFun conserva su acuerdo
     if (c.colab.sinLimite) c.colab.meses = 0;
     update_('Clientes', c);
     return { id: c.id, colab: c.colab, enlace: clientUrl_() + '?col=' + c.colab.codigo };

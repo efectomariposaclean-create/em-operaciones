@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.37.0';
+const VERSION = '4.38.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6292,14 +6292,16 @@ VIEWS.ajustes = function (r) {
   const v = _aj435(r);
   if (!v || !v.html || !SRV435() || !isDir()) return v;
   const box = '<div class="card"><h2>🏕️ Camping El Escorial · CapFun</h2><p class="small muted" style="margin:4px 0 8px">Correo de recepción del camping: ahí llegan las confirmaciones de clientes. Si lo dejas vacío, llegan a tu correo.</p><div class="row" style="gap:8px"><input class="in grow" id="cpm" type="email" inputmode="email" placeholder="Cargando…" style="margin:0"><button class="btn sm" id="cpms">Guardar</button></div>' +
-    (verGE(srvVer(), '4.36.0') ? '<h3 class="segh" style="margin-top:14px">Panel de recepción</h3><p class="small muted" style="margin:2px 0 8px">Enlace privado para el ordenador de recepción: solo ven quién espera confirmación, sin ningún importe. Si se filtra, cámbialo y el anterior deja de funcionar.</p><div class="small" id="cprl" style="word-break:break-all;color:var(--muted)">Cargando…</div><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="cprc">Copiar enlace</button><button class="btn sm ghost" id="cprn">Cambiar enlace</button></div>' : '') + '</div>';
+    (verGE(srvVer(), '4.36.0') ? '<h3 class="segh" style="margin-top:14px">Panel de recepción</h3><p class="small muted" style="margin:2px 0 8px">Enlace privado para el ordenador de recepción: solo ven quién espera confirmación, sin ningún importe. Si se filtra, cámbialo y el anterior deja de funcionar.</p><div class="small" id="cprl" style="word-break:break-all;color:var(--muted)">Cargando…</div><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="cprc">Copiar enlace</button><button class="btn sm ghost" id="cprn">Cambiar enlace</button></div>' : '') +
+    (verGE(srvVer(), '4.38.0') ? '<h3 class="segh" style="margin-top:14px">Contrato firmado</h3><p class="small muted" style="margin:2px 0 8px">Pega el enlace de Drive del contrato firmado: CapFun lo verá en su área, en «Tu acuerdo de colaboración».</p><div class="row" style="gap:8px"><input class="in grow" id="cpct" type="url" placeholder="https://drive.google.com/…" style="margin:0"><button class="btn sm" id="cpcts">Guardar</button></div>' : '') + '</div>';
   const mk = '<button class="btn danger wide" style="margin-top:12px" data-act="logout">';
   v.html = v.html.indexOf(mk) >= 0 ? v.html.replace(mk, box + mk) : v.html + box;
   const m = v.mount;
   v.mount = el => {
     if (m) m(el);
     const i = $('#cpm', el); if (!i) return;
-    api('campCfg', {}).then(c => { i.value = c.email || ''; i.placeholder = c.defecto || 'recepcion@camping.es'; }).catch(() => { i.placeholder = 'recepcion@camping.es'; });
+    api('campCfg', {}).then(c => { i.value = c.email || ''; i.placeholder = c.defecto || 'recepcion@camping.es'; const ct = $('#cpct', el); if (ct) ct.value = c.contrato || ''; }).catch(() => { i.placeholder = 'recepcion@camping.es'; });
+    const cts = $('#cpcts', el); if (cts) cts.onclick = () => command(async () => { const c = await api('campCfgSave', { contrato: $('#cpct', el).value.trim() }); $('#cpct', el).value = c.contrato || ''; }, 'Contrato guardado');
     $('#cpms', el).onclick = () => command(async () => { const c = await api('campCfgSave', { email: i.value.trim() }); i.value = c.email || ''; }, 'Correo de recepción guardado');
     const rl = $('#cprl', el); if (!rl) return;
     let url = '';

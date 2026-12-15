@@ -1263,4 +1263,40 @@ function campPanel_(d, u) {
 Object.assign(PORTAL_ACTIONS, { pCampPanel: pCampPanel_, pCampPanelResp: pCampPanelResp_, campPanel: campPanel_ });
 Object.assign(PORTAL_OPEN, { pCampPanel: 1, pCampPanelResp: 1 });
 
-var EM_FIN = '4.37.0';
+/* =====================================================================
+   v4.38 · Área de dirección de CapFun: su acuerdo y el control del acceso de recepción
+   ===================================================================== */
+function campRecientes_() {
+  return read_('Solicitudes').filter(s => s.camping && s.camping.estado !== 'pendiente').sort((a, b) => String(b.camping.at).localeCompare(String(a.camping.at))).slice(0, 10)
+    .map(s => ({ parcela: s.camping.parcela, estado: s.camping.estado, por: s.camping.por || '', at: s.camping.at || '' }));   // sin nombres ni importes
+}
+function cCampPanel_(d, u, req) {
+  const a = csession_(req), k = capfun_();
+  if (!k || a.colab !== k.id) fail_('Solo la dirección del camping gestiona el acceso de recepción.');
+  if (d.nuevo) { noPreview_(a); props_().setProperty('CAMP_RECEP_K', 'r' + secret_().slice(0, 28)); }
+  else if (!props_().getProperty('CAMP_RECEP_K')) props_().setProperty('CAMP_RECEP_K', 'r' + secret_().slice(0, 28));
+  return { url: campPanelUrl_(), recientes: campRecientes_(), pendientes: read_('Solicitudes').filter(s => s.camping && s.camping.estado === 'pendiente' && ['Cancelada', 'Rechazada', 'Hecha'].indexOf(s.estado) < 0).length };
+}
+const _cColab38 = cColab_;
+cColab_ = function (d, u, req) {
+  const x = _cColab38(d, u, req);
+  const k = capfun_();
+  if (k && x.id === k.id) { x.acuerdo = true; x.contrato = (k.colab && k.colab.contrato) || ''; x.condicionesAcuerdo = CAPFUN_COND; }
+  return x;
+};
+const _campCfg38 = campCfg_;
+campCfg_ = function (d, u) { const r = _campCfg38(d, u); const k = capfun_(); r.contrato = (k && k.colab && k.colab.contrato) || ''; return r; };
+const _campCfgSave38 = campCfgSave_;
+campCfgSave_ = function (d, u) {
+  if (d.contrato !== undefined) {
+    admin_(u);
+    const url = clean_(d.contrato, 300);
+    if (url && !/^https:\/\//.test(url)) fail_('Pega el enlace completo del contrato (empieza por https://).');
+    locked_(() => { const k = capfun_(); if (!k) fail_('No encuentro a CapFun.'); k.colab = Object.assign({}, k.colab, { contrato: url }); update_('Clientes', k); });
+  }
+  return d.email !== undefined ? _campCfgSave38(d, u) : campCfg_(d, u);
+};
+Object.assign(PORTAL_ACTIONS, { cCampPanel: cCampPanel_, cColab: cColab_, campCfg: campCfg_, campCfgSave: campCfgSave_ });
+Object.assign(PORTAL_OPEN, { cCampPanel: 1 });
+
+var EM_FIN = '4.38.0';

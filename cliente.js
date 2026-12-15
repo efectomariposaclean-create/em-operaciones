@@ -799,9 +799,36 @@ async function colabPanel(box) {
     '<div class="card"><b style="color:var(--navy)">Tus comisiones' + (x.tramos ? '' : ' · ' + esc(x.pct) + ' %') + '</b><div class="lines" style="margin-top:6px"><div><span>Este mes</span><b>' + eur(x.mes) + '</b></div><div><span>Este año</span><b>' + eur(x.ano) + '</b></div><div class="d"><span>Pendiente de liquidar</span><b>' + eur(x.pendiente) + '</b></div><div style="border:0"><span>Ya pagado</span><b>' + eur(x.pagado) + '</b></div></div><p class="small muted" style="margin-top:6px">' + (x.anual ? 'Ganáis el ' + esc(x.pct) + ' % (sin IVA) de cada servicio hecho y cobrado en el ' + esc(x.lugar || 'camping') + ', sin límite de tiempo. Se acumula todo el año. Al cierre, el 30 de noviembre, te enviamos el resumen y nos envías una sola factura.' : 'Ganas ' + (x.tramos ? 'tu porcentaje' : 'el ' + esc(x.pct) + ' %') + ' de lo que factura cada cliente que traes (sin IVA), durante sus primeros 12 meses. Cada mes te enviamos la liquidación' + (x.empresa ? ' y tú nos envías tu factura por ese importe.' : ' y te lo ingresamos' + (x.cobro ? ' por ' + esc(x.cobro.metodo) : '') + '.')) + '</p></div>' + (x.anual ? campColabHtml(x) : '') +
     (x.objetivos.length ? '<div class="card"><b style="color:var(--navy)">Tus objetivos</b>' + x.objetivos.map(o => '<div style="margin-top:10px"><b class="small">' + esc(o.titulo || 'Objetivo') + '</b>' + (o.premio ? '<span class="small muted"> · ' + esc(o.premio) + '</span>' : '') + (o.hasta ? '<div class="small muted">Hasta el ' + fday(o.hasta) + '</div>' : '') + (o.clientes ? '<div class="small" style="margin-top:4px">Clientes: ' + o.llevaClientes + ' de ' + o.clientes + '</div>' + bar(o.llevaClientes, o.clientes) : '') + (o.facturacion ? '<div class="small" style="margin-top:4px">Facturación: ' + eur(o.llevaFacturacion) + ' de ' + eur(Number(o.facturacion)) + '</div>' + bar(o.llevaFacturacion, Number(o.facturacion)) : '') + '</div>').join('') + '</div>' : '') +
     (x.anual ? '' : '<div class="card"><b style="color:var(--navy)">Clientes que has traído</b>') + (x.anual ? '' : x.clientes.length ? x.clientes.map(c => '<div class="li"><div class="g"><b>' + esc(c.nombre) + '</b><span>Desde el ' + fday(c.desde) + ' · ' + c.servicios + (c.servicios === 1 ? ' servicio' : ' servicios') + '</span></div></div>').join('') : '<p class="small muted" style="margin-top:4px">Aún ninguno. ¡Comparte tu enlace!</p>') + (x.anual ? '' : '</div>') +
-    '<a class="card" href="#guia" style="display:block;text-decoration:none"><b style="color:var(--navy)">📘 Guía del colaborador</b><p class="small muted" style="margin:2px 0 0">Consejos para recomendarnos y un mensaje listo para WhatsApp.</p></a>' +
+    (x.acuerdo ? acuerdoHtml(x) + '<div class="card" id="recepbox"><b style="color:var(--navy)">🛎️ Acceso de recepción</b><div class="spin" style="margin:12px auto"></div></div>' : '<a class="card" href="#guia" style="display:block;text-decoration:none"><b style="color:var(--navy)">📘 Guía del colaborador</b><p class="small muted" style="margin:2px 0 0">Consejos para recomendarnos y un mensaje listo para WhatsApp.</p></a>') +
     (x.comisiones.length ? '<div class="card"><b style="color:var(--navy)">Movimientos</b>' + x.comisiones.slice(0, 40).map(k => '<div class="li"><div class="g"><b>' + eur(k.importe) + '</b><span>' + fday(k.fecha) + ' · ' + esc(k.cliente) + ' · ' + esc(k.pct) + ' % de ' + eur(k.base) + '</span></div><span class="st ' + (k.estado === 'Liquidada' ? 'ok' : '') + '">' + esc(k.estado) + '</span></div>').join('') + '</div>' : '');
   $('#ccp', box).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.enlace) : Promise.reject()).then(() => toast('Enlace copiado'), () => toast(x.enlace));
+  box.classList.toggle('cgrid', !!x.acuerdo); document.body.classList.toggle('wcol', !!x.acuerdo);
+  if (x.acuerdo) recepPanel($('#recepbox', box));
+}
+/* v4.38 · Empresas con acuerdo propio (CapFun): su acuerdo y el acceso de recepción, que controla la dirección */
+function acuerdoHtml(x) {
+  const ac = x.acepta;
+  return '<div class="card"><b style="color:var(--navy)">📄 Tu acuerdo de colaboración</b>' +
+    '<p class="small" style="margin:6px 0 0">' + (ac ? 'Condiciones aceptadas por <b>' + esc(ac.nombre || '') + '</b> el ' + fday(String(ac.at).slice(0, 10)) + '.' : 'Pendiente de aceptar las condiciones.') + '</p>' +
+    '<details class="qi" style="margin:8px 0 0"><summary>Ver las condiciones</summary><ol>' + (x.condicionesAcuerdo || []).map(c => '<li><b>' + esc(c[0]) + ':</b> ' + esc(c[1]) + '</li>').join('') + '</ol></details>' +
+    (x.contrato ? '<a class="btn sm ghost" href="' + esc(x.contrato) + '" target="_blank" rel="noopener" style="margin-top:8px">📎 Ver el contrato firmado</a>' : '<p class="small muted" style="margin:8px 0 0">El contrato firmado aparecerá aquí.</p>') + '</div>';
+}
+async function recepPanel(el) {
+  if (!el) return;
+  let r; try { r = await api('cCampPanel', {}); } catch (e) { el.innerHTML = '<b style="color:var(--navy)">🛎️ Acceso de recepción</b><p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; return; }
+  const asunto = 'Acceso de recepción · Efecto Mariposa Clean', cuerpo = 'Hola:\n\nEste es el enlace para confirmar qué clientes del camping han pedido la limpieza de su vehículo. Guárdalo en favoritos del ordenador de recepción:\n\n' + r.url + '\n\nSolo hay que pulsar «Sí, es cliente» o «No es cliente». No muestra ningún importe.\n\nGracias.';
+  el.innerHTML = '<b style="color:var(--navy)">🛎️ Acceso de recepción</b>' +
+    '<p class="small" style="margin:4px 0 8px">Tú decides quién confirma a los clientes. Comparte este enlace con recepción: solo ven a quién confirmar, <b>sin ningún importe</b>. Si alguien deja de necesitarlo, cámbialo y el anterior deja de funcionar.' + (r.pendientes ? ' Ahora mismo hay <b>' + r.pendientes + '</b> ' + (r.pendientes === 1 ? 'cliente esperando' : 'clientes esperando') + '.' : '') + '</p>' +
+    '<div class="small" style="word-break:break-all;background:#f6f8f9;border-radius:10px;padding:8px 10px">' + esc(r.url) + '</div>' +
+    '<div class="grid2" style="margin-top:8px"><button class="btn sm" id="rcp">Copiar enlace</button><a class="btn sm ghost" id="rml" href="mailto:?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo.replace(/\\n/g, '\n')) + '">Enviar por correo</a></div>' +
+    '<button class="btn sm ghost wide" id="rnw" style="margin-top:8px">Cambiar enlace</button>' +
+    '<b style="color:var(--navy);display:block;margin-top:12px">Últimas confirmaciones</b>' + (r.recientes.length ? r.recientes.map(c => '<div class="li"><div class="g"><b>Parcela ' + esc(c.parcela) + '</b><span>' + esc(c.por) + (c.at ? ' · ' + new Date(c.at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '') + '</span></div><span class="st ' + (c.estado === 'si' ? 'ok' : '') + '">' + (c.estado === 'si' ? 'Cliente' : 'No cliente') + '</span></div>').join('') : '<p class="small muted" style="margin-top:4px">Todavía no hay ninguna.</p>');
+  $('#rcp', el).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(() => toast('Enlace copiado'), () => toast(r.url));
+  $('#rnw', el).onclick = async () => {
+    if (S.preview) return toast('Vista de dirección: aquí lo cambia el camping.', true);
+    if (!confirm('¿Cambiar el enlace de recepción? El actual dejará de funcionar y tendrás que pasar el nuevo.')) return;
+    const b = $('#rnw', el); busy(b, true); try { await api('cCampPanel', { nuevo: true }); toast('Enlace nuevo listo'); recepPanel(el); } catch (e) { busy(b, false); toast(e.message, true); }
+  };
 }
 /* ---------------- v4.35 · Confirmación del Camping El Escorial ---------------- */
 function campColabHtml(x) {
@@ -979,6 +1006,7 @@ async function viewAsis() {
 }
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
+  document.body.classList.remove('wcol');
   window.scrollTo(0, 0);
   if (h.indexOf('s=') === 0) return viewSol(h.slice(2));
   if (h.indexOf('fotos=') === 0) return viewPhotos(h.slice(6));
