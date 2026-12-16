@@ -1063,6 +1063,7 @@ function asisAct(a, q, i) {
   if (a === 'presupuesto') return q ? '<button class="btn sm" data-asqq="' + i + '">Ver mi presupuesto con estos datos</button>' : '<a class="btn sm" href="#' + (S.token ? 'nuevo' : 'presupuesto') + '">Calcular mi presupuesto</a>';
   if (a === 'bono') return '<a class="btn sm" href="#area" data-asm="monedero">Usar mi bono</a>';
   if (a === 'whatsapp') { const last = (ASIS.msgs.filter(m => m.r === 'u').slice(-1)[0] || {}).t || ''; return '<div class="resc"><div class="rh"><span class="eav">EH</span><div><b>Te paso con Enrique</b><span>Ya le hemos avisado con tu conversación: no tendrás que repetir nada.</span></div></div><div class="rb"><a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/34614065526?text=' + encodeURIComponent('Hola Enrique, vengo del chat de Aurora: ' + last.slice(0, 300)) + '">WhatsApp</a><button class="btn sm ghost" data-llamar="1">Que me llame</button></div></div>'; }
+  if (a === 'colab') return '<a class="btn sm" href="#area" data-asm="colab">Ver mi panel de colaborador</a>';
   if (a === 'colabora') return '<a class="btn sm" href="#colabora">Ver cómo ganar dinero</a>';
   return '';
 }
@@ -1084,6 +1085,13 @@ async function viewAsis() {
       if ((!q && !fotos.length) || ASIS.busy) return;
       if (!q) q = 'Te mando ' + (fotos.length > 1 ? 'estas fotos' : 'esta foto') + ' de mi vehículo. ¿Qué limpieza me recomiendas?';
       if (!fotos.length && /hablar con (enrique|una persona|alguien|un humano)|persona real|^enrique$|que me llam/i.test(q)) { ASIS.msgs.push({ r: 'u', t: q }); ASIS.msgs.push({ r: 'a', t: '¡Claro! Te paso con Enrique. Escríbele por WhatsApp o dile que te llame: ya tiene nuestra conversación.', a: 'whatsapp' }); LS.set('asis', ASIS.msgs.map(m => Object.assign({}, m, { img: undefined }))); draw(); api('pAsisRescate', { sid: ASIS.sid, msgs: ASIS.msgs.slice(-10).map(m => ({ r: m.r, t: m.t })) }).catch(() => {}); return; }
+      if (!fotos.length && asisColab() && /cu[aá]nto (llevo|he|voy)( \w+)? ganad|mis comisiones|cu[aá]nto (gano|he ganado)/i.test(q)) {   // v4.45 · sus números, exactos, sin pasar por la IA
+        ASIS.msgs.push({ r: 'u', t: q }); ASIS.busy = true; draw();
+        try { const x = await api('cColab', {}), tt = (x.embudo && x.embudo.total) || {};
+          ASIS.msgs.push({ r: 'a', a: 'colab', t: 'Este año llevas ' + eur(x.ano || 0) + ' de comisión (sin IVA). Pendiente de liquidar: ' + eur(x.pendiente || 0) + '. Ya pagado: ' + eur(x.pagado || 0) + '. Tu enlace lleva ' + (tt.visitas || 0) + ' visitas y ' + (tt.presupuestos || 0) + ' presupuestos.' + (x.pendienteAceptar ? ' Ojo: falta aceptar las condiciones para activar tu enlace y tu QR.' : '') });
+        } catch (e) { ASIS.msgs.push({ r: 'a', a: 'colab', t: 'Tus comisiones están en tu panel de colaborador, al día.' }); }
+        ASIS.msgs = ASIS.msgs.slice(-40); LS.set('asis', ASIS.msgs.map(m => Object.assign({}, m, { img: undefined }))); ASIS.busy = false; draw(); return;
+      }
       ASIS.msgs.push({ r: 'u', t: q, img: fotos.length ? fotos : undefined }); ASIS.busy = true; draw();
       const body = { sid: ASIS.sid, fotos: fotos, msgs: ASIS.msgs.slice(-12).map(m => ({ r: m.r, t: m.t })) };
       try { let r; try { r = await api('pAsis', body); } catch (e1) { if (!/load failed|failed to fetch|network/i.test(e1.message || '')) throw e1; await new Promise(z => setTimeout(z, 1500)); r = await api('pAsis', body); } ASIS.msgs.push({ r: 'a', t: r.texto, a: r.accion, q: r.q || null }); }
