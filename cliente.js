@@ -1041,7 +1041,7 @@ const ASIS = { msgs: LS.get('asis') || [], info: null, busy: false, sid: LS.get(
 LS.set('asisSid', ASIS.sid);
 const ASIS_Q = ['¿Qué hacéis?', 'Quiero un presupuesto para mi autocaravana', 'Te mando fotos para que me aconsejes', '¿Cómo funcionan los bonos?', '¿Venís a domicilio?', 'Quiero hablar con Enrique'];
 const ASIS_QC = ['¿Cuánto llevo ganado?', '¿Cómo doy acceso a recepción?', '¿Dónde está mi contrato?', 'Quiero un presupuesto para mí', 'Quiero hablar con Enrique'];   // v4.45 · colaboradores y empresas
-const asisColab = () => !!(S.me && S.me.cuenta && (S.me.cuenta.colab || S.me.esEmpresa));
+const asisColab = () => { const c = (S.me && S.me.cuenta) || S.cuenta || {}; return !!((S.me && S.me.esEmpresa) || c.colab || c.tipo === 'empresa' || c.tipo === 'colaborador'); };
 const asisAv = () => '<span class="asav" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v12M12 9C9 4 4 4 4 8c0 3 4 4 8 3M12 9c3-5 8-5 8-1 0 3-4 4-8 3M12 13c-3 1-6 3-5 6 1 2 4 0 5-4M12 13c3 1 6 3 5 6-1 2-4 0-5-4"/></svg></span>';
 async function asisInfo() { if (ASIS.info) return ASIS.info; try { ASIS.info = await api('pAsisInfo', {}); } catch (e) { ASIS.info = { activo: false, nombre: 'Aurora' }; } return ASIS.info; }
 function asisFab() {
