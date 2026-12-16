@@ -656,6 +656,8 @@ async function viewArea(tab, cached) {
       h = hero('Estamos con tu vehículo', VK(x.vehiculo + ' ' + x.tipo) || 'autocaravana', '<span class="pill">● ' + esc(x.etapa === 'Listo' ? '¡Listo para entregar!' : x.etapa) + '</span><span>' + esc(x.matricula + ' · ' + x.tipo) + '</span>' + (x.aviso ? '<span>⚠️ Tienes un aviso</span>' : ''), x.link || '#area', 'Verlo en directo');
     } else if (prox) {
       h = hero(prox.estado === 'Programada' ? 'Tu próxima limpieza' : 'Pendiente de confirmar el día', VK(prox.vehiculo + ' ' + prox.resumen) || 'autocaravana', '<span class="pill' + (prox.estado === 'Programada' ? '' : ' w') + '">● ' + (prox.estado === 'Programada' ? 'Confirmada' : 'Te confirmamos el día') + '</span>' + (prox.matricula ? '<span>' + esc(prox.matricula) + '</span>' : '') + '<div class="vmr">' + (prox.dia ? '<span>' + ico('cal', 17, '#e2b964') + esc(fshort(prox.dia)) + '</span>' : '') + '<span>' + ico('spark', 17, '#e2b964') + esc(prox.resumen) + '</span></div>', '#s=' + prox.t, 'Ver detalle');
+    } else if (me.esEmpresa && me.cuenta.colab) {   // v4.45 · el director ve primero su colaboración
+      h = '<section class="vhero chome"><h1>Tu colaboración</h1><div class="vs">' + veh('autocaravana', 'xl') + '</div><div class="vm" id="cxhome"><span style="color:#c9d6dc;font-weight:500">Cargando tus números…</span></div><a class="btn" href="#area" data-gotab="colab">Ver mi panel ' + ico('arrow', 16) + '</a></section>';
     } else {
       h = hero('¿Qué necesita hoy tu vehículo?', VK(misV[0] && misV[0].tipo) || 'autocaravana', '<span style="color:#c9d6dc;font-weight:500">Precio al momento, sin compromiso.</span>', '#nuevo', 'Pedir presupuesto');
     }
@@ -667,7 +669,7 @@ async function viewArea(tab, cached) {
       return '<a class="goldc" href="' + (activo && libres ? '#bono=' + esc(m.id) : '#area') + '"' + (activo && libres ? '' : ' data-gotab="monedero"') + '><span class="gi">' + vehT((m.comp && m.comp.vehiculo) || m.nombre) + '</span><div class="g"><div class="gt"><b>Bono ' + esc(m.nombre) + '</b><em>' + (activo ? libres + ' libre' + (libres === 1 ? '' : 's') : 'Por activar') + '</em></div>' +
         '<div class="dots">' + Array.from({ length: m.visitas }, (_, i) => '<i class="' + (i < m.usadas ? 'on' : '') + '"></i>').join('') + '</div><span>' + (activo ? (libres ? 'Toca para usar una limpieza' : 'Ya has usado todas las visitas') : 'Paga el 50 % para activarlo') + '</span></div>' + ico('arrow', 18, '#ac812e') + '</a>';
     }).join('');
-    h += '<div class="sec"><h2>Pide tu presupuesto</h2><span>Elige tu vehículo</span></div>' + vtiles();
+    h += '<div class="sec"><h2>' + (me.esEmpresa && me.cuenta.colab ? 'Presupuesto para ti o los tuyos' : 'Pide tu presupuesto') + '</h2><span>Elige tu vehículo</span></div>' + vtiles();
     h += me.ofertas.map(o => '<div class="promo" style="background:linear-gradient(135deg,#ac812e,#c99a3f)"><h3>' + esc(o.titulo) + (o.pct ? ' · −' + o.pct + ' %' : '') + '</h3><p style="color:#fff;opacity:.92">' + esc(o.texto) + (o.hasta ? ' Hasta el ' + fd(o.hasta) + '.' : '') + ' No acumulable.</p><a class="btn sm ghost" href="#nuevo">Reservar con la oferta</a></div>').join('') +
       (me.cuenta.bienvenida ? '<p class="note">Tienes un <b>−10 %</b> en tu primer servicio (desde 150 €).</p>' : '') +
       (!me.cuenta.colab && !S.preview ? (me.cuenta.colabSol === 'Pendiente' ? '<div class="card"><b style="color:var(--navy)">🤝 Tu solicitud de colaborador está en revisión</b><p class="small muted" style="margin:4px 0 0">Te escribimos en 24–48 horas.</p></div>' : '<a class="card" href="#colabora" style="display:block;text-decoration:none;border:2px solid #ac812e"><b style="color:var(--navy)">💶 Gana un dinero extra recomendándonos</b><p class="small muted" style="margin:4px 0 0">Sin inversión. Hasta un 15 % de lo que facturen las personas que traigas. Ver cómo funciona ›</p></a>') : '');
@@ -681,19 +683,20 @@ async function viewArea(tab, cached) {
     me.servicios.filter(x => x.albaran).forEach(x => items.push({ d: x.cerrado, k: VK(x.vehiculo + ' ' + x.tipo), kind: 'a', t: 'Albarán', num: x.albaran, sub: x.matricula + ' · ' + x.tipo, amt: '', st: 'Firmado', ok: true, file: 'albaran', id: x.id }));
     me.solicitudes.filter(x => !x.bono && !/^Bono /.test(x.resumen || '')).forEach(x => items.push({ d: x.fecha, k: VK(x.vehiculo + ' ' + x.resumen), kind: 'p', t: 'Presupuesto', num: x.numero, sub: x.resumen, amt: x.total ? eur(x.total) : '', st: x.estado, ok: x.estado === 'Hecha' || x.estado === 'Programada', href: '#s=' + x.t }));
     const DET = { 'Contratos y documentos': 'Certificado / contrato', Propuestas: 'Propuesta', Reuniones: 'Reunión', 'Publicidad y fotos': 'Material y fotos', 'Recibidos del cliente': 'Enviado por ti' };
-    (me.documentos || []).forEach(x => items.push({ d: x.fecha, k: 'autocaravana', kind: x.recibido ? 'r' : x.carpeta === 'Publicidad y fotos' ? 'm' : 'c', t: x.recibido ? 'Enviado por ti' : x.ext === 'png' || x.ext === 'jpg' ? 'Imagen' : 'Documento', num: '', sub: x.nombre, amt: '', st: DET[x.carpeta] || x.carpeta, ok: true, file: 'doc', id: x.id }));
+    (me.documentos || []).forEach(x => { const guia = !x.recibido && x.carpeta !== 'Publicidad y fotos' && /^gu[ií]a\b/i.test(String(x.nombre || '').trim());   // v4.45 · las guías, en su propia sección
+      items.push({ d: x.fecha, k: 'autocaravana', kind: x.recibido ? 'r' : guia ? 'g' : x.carpeta === 'Publicidad y fotos' ? 'm' : 'c', t: x.recibido ? 'Enviado por ti' : guia ? 'Guía' : x.ext === 'png' || x.ext === 'jpg' ? 'Imagen' : 'Documento', num: '', sub: x.nombre, amt: '', st: guia ? 'Guía' : DET[x.carpeta] || x.carpeta, ok: true, file: 'doc', id: x.id, mio: !!x.recibido }); });
     items.sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
-    const F = { todo: 'Todos', f: 'Facturas', a: 'Albaranes', p: 'Presupuestos', c: 'Certificados y contratos', m: 'Material y fotos' };
+    const F = { todo: 'Todos', f: 'Facturas', a: 'Albaranes', p: 'Presupuestos', c: 'Certificados y contratos', g: 'Guías', m: 'Material y fotos', r: 'Enviados por ti' };
     const vis = items.filter(x => DOCF === 'todo' || x.kind === DOCF);
     const lastA = items.find(x => x.kind === 'a');
     h = (lastA ? '<section class="dhero"><div class="g"><small>ÚLTIMO ALBARÁN FIRMADO</small><b>' + esc(lastA.sub) + '</b><span>' + esc(fd(lastA.d)) + ' · Nº ' + esc(lastA.num) + '</span><button class="btn sm" data-file="albaran" data-id="' + esc(lastA.id) + '">Descargar albarán</button></div>' + veh(lastA.k || 'autocaravana', 'md') + '</section>' : '') +
-      (S.preview ? '' : '<details class="card dsend"><summary><b style="color:var(--navy)">📎 Enviar un documento a Efecto Mariposa</b></summary><p class="small muted" style="margin:6px 0 8px">PDF, JPG, PNG o Word, hasta 10 MB. Nos llega al momento.</p><label class="f">Archivo<input class="in" type="file" id="dsf" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,application/pdf,image/png,image/jpeg,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><label class="f" style="margin-top:8px">Nota (opcional)<textarea class="in" id="dsn" rows="2" maxlength="500" placeholder="Ej.: factura de noviembre, datos para el contrato…"></textarea></label><button class="btn sm" id="dsb" style="margin-top:8px">Enviar documento</button></details>') +
-      '<div class="fchips">' + Object.keys(F).map(k => '<button data-docf="' + k + '" class="' + (DOCF === k ? 'on' : '') + '">' + F[k] + (k === 'todo' ? '' : ' · ' + items.filter(x => x.kind === k).length) + '</button>').join('') + '</div>';
+      (S.preview ? '' : '<details class="card dsend"><summary><b style="color:var(--navy)">📎 Enviar un documento a Efecto Mariposa</b></summary><p class="small muted" style="margin:6px 0 8px">PDF, JPG, PNG o Word, hasta 10 MB. Nos llega al momento. Lo que envíes tú lo puedes borrar; lo que te mandamos nosotros se queda siempre.</p><label class="f">Archivo<input class="in" type="file" id="dsf" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,application/pdf,image/png,image/jpeg,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><label class="f" style="margin-top:8px">Nota (opcional)<textarea class="in" id="dsn" rows="2" maxlength="500" placeholder="Ej.: factura de noviembre, datos para el contrato…"></textarea></label><button class="btn sm" id="dsb" style="margin-top:8px">Enviar documento</button></details>') +
+      '<div class="fchips">' + Object.keys(F).filter(k => (k !== 'g' && k !== 'r') || items.some(x => x.kind === k)).map(k => '<button data-docf="' + k + '" class="' + (DOCF === k ? 'on' : '') + '">' + F[k] + (k === 'todo' ? '' : ' · ' + items.filter(x => x.kind === k).length) + '</button>').join('') + '</div>';
     let mes = '';
     h += vis.length ? vis.map(x => {
       const dd = fdate(x.d), m = dd ? dd.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }) : '';
       const head = m !== mes ? '<div class="mon">' + esc(m) + '</div>' : ''; mes = m;
-      const right = (x.amt ? '<b>' + esc(x.amt) + '</b>' : '') + (x.file ? '<span class="dl" aria-label="Descargar PDF">' + ico('down', 17) + '</span>' : '<span class="small" style="color:var(--green);font-weight:700">Ver ›</span>');
+      const right = (x.mio && !S.preview ? '<button class="ddel" data-ddel="' + esc(x.id) + '" aria-label="Borrar este documento" title="Borrar (solo lo que has enviado tú)">✕</button>' : '') + (x.amt ? '<b>' + esc(x.amt) + '</b>' : '') + (x.file ? '<span class="dl" aria-label="Descargar PDF">' + ico('down', 17) + '</span>' : '<span class="small" style="color:var(--green);font-weight:700">Ver ›</span>');
       return head + '<' + (x.href ? 'a href="' + esc(x.href) + '"' : 'div') + ' class="vrow"' + (x.file ? ' data-file="' + x.file + '" data-id="' + esc(x.id) + '"' : '') + '><span class="vth ' + x.kind + '">' + veh(x.k || 'autocaravana') + '</span><div class="g"><div><span class="kd ' + x.kind + '">' + x.t.toUpperCase() + '</span> <span class="small muted" style="display:inline">' + esc(x.num || '') + '</span></div><b>' + esc(x.sub) + '</b><span>' + esc(fd(x.d)) + ' · ' + esc(x.st || '') + '</span></div><div class="r">' + right + '</div></' + (x.href ? 'a' : 'div') + '>';
     }).join('') : '<div class="card center"><p class="small muted">' + (items.length ? 'No hay documentos de este tipo.' : 'Aquí tendrás tus facturas, los albaranes firmados y tus presupuestos.') + '</p></div>';
     h += '<p class="small muted center">Las fotos de cada servicio se guardan 30 días. Tus facturas (también las antiguas), albaranes, certificados y contratos quedan siempre aquí.</p>';
@@ -752,6 +755,11 @@ async function viewArea(tab, cached) {
   $$('[data-tab]').forEach(b => b.onclick = () => { window.scrollTo(0, 0); viewArea(b.dataset.tab); });
   $$('[data-gotab]').forEach(a => a.onclick = e => { e.preventDefault(); window.scrollTo(0, 0); viewArea(a.dataset.gotab, true); });
   $$('[data-docf]').forEach(b => b.onclick = () => { DOCF = b.dataset.docf; viewArea('docs', true); });
+  $$('[data-ddel]').forEach(b => b.onclick = async e => {   // v4.45 · solo puede borrar lo que ha enviado él; lo nuestro no
+    e.stopPropagation(); e.preventDefault();
+    if (!confirm('¿Borrar este documento que nos enviaste? Ya no lo verás aquí.')) return;
+    try { const r = await api('cDocBorrar', { id: b.dataset.ddel }); S.me.documentos = r.documentos; toast('Documento borrado'); viewArea('docs', true); } catch (er) { toast(er.message, true); }
+  });
   if ($('#dsb')) $('#dsb').onclick = () => {   // v4.43 · el cliente nos envía un documento
     const f = ($('#dsf').files || [])[0], b = $('#dsb');
     if (!f) return toast('Elige un archivo.', true);
@@ -765,6 +773,10 @@ async function viewArea(tab, cached) {
   if ($('#tobcalc')) $('#tobcalc').onclick = () => $('#bcalc').scrollIntoView({ behavior: 'smooth' });
   bindTiles(); if ($('#cxa')) cExtraLoad(); asisPos(); areaBind(me, tab);
   if (tab === 'colab') colabPanel($('#bizb'));
+  if ($('#cxhome')) api('cColab', {}).then(x => { const b = $('#cxhome'); if (!b) return; const t = (x.embudo && x.embudo.total) || {};
+    b.innerHTML = (x.pendienteAceptar ? '<span class="pill w">● Falta aceptar las condiciones</span>' : '<span class="pill">● Enlace activo</span>') +
+      '<div class="vmr"><span>👀 <b>' + (t.visitas || 0) + '</b> visitas</span><span>📝 <b>' + (t.presupuestos || 0) + '</b> presupuestos</span><span>💶 <b>' + eur(x.ano || 0) + '</b> este año</span></div>' +
+      (x.pendiente ? '<span>Pendiente de liquidar: <b>' + eur(x.pendiente) + '</b></span>' : ''); }).catch(() => { const b = $('#cxhome'); if (b) b.innerHTML = '<span>Tus visitas, presupuestos y comisiones, en tu panel.</span>'; });
   $$('[data-file]').forEach(el => el.onclick = async () => { toast('Preparando el PDF…'); try { const x = await api('cFile', { kind: el.dataset.file, id: el.dataset.id }); const a = document.createElement('a'); a.href = x.data; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast(e.message, true); } });
   const redraw = () => { const y = window.scrollY; viewArea('monedero', true).then(() => window.scrollTo(0, y)); };
   if ($('#bv')) $('#bv').onchange = e => { BQ.v = Number(e.target.value); redraw(); };
@@ -934,7 +946,8 @@ async function viewRecep(p) {
     (conf ? '<div class="card"><b style="color:var(--navy)">Pendientes de confirmar' + (pend.length ? ' (' + pend.length + ')' : '') + '</b>' + (pend.length ? pend.map(ficha).join('') : '<p class="small muted" style="margin-top:6px">Nadie esperando confirmación. ✓</p>') + '</div>' : '') +
     (conf || ver ? '<div class="card"><b style="color:var(--navy)">' + (ver ? 'Todos los servicios' : 'Ya respondidos') + '</b>' + ((conf ? resto : S2).length ? (conf ? resto : S2).map(ficha).join('') : '<p class="small muted" style="margin-top:6px">Todavía no hay servicios.</p>') + '</div>' : '') +
     '<button class="btn ghost wide" id="rref">Actualizar</button><p class="small muted center" style="margin:10px 0 20px">Efecto Mariposa Clean · 614 065 526</p></div>';
-  document.body.classList.add('wcol');
+  document.body.classList.add('wcol', 'recep');   // v4.45 · pantalla limpia para el personal
+  const av = APP.querySelector('.avl'); if (av) av.remove();
   $('#rref').onclick = () => viewRecep(p);
   $$('[data-rs],[data-rn]').forEach(b => b.onclick = async () => {
     const ok = !!b.dataset.rs, k = b.dataset.rs || b.dataset.rn, q = ($('#rq') || {}).value ? $('#rq').value.trim() : ''; LS.set('recepQuien', q);
@@ -1027,6 +1040,8 @@ function viewError(m) { APP.innerHTML = top('Efecto Mariposa', '', '') + '<div c
 const ASIS = { msgs: LS.get('asis') || [], info: null, busy: false, sid: LS.get('asisSid') || (Math.random().toString(36).slice(2) + Date.now().toString(36)) };
 LS.set('asisSid', ASIS.sid);
 const ASIS_Q = ['¿Qué hacéis?', 'Quiero un presupuesto para mi autocaravana', 'Te mando fotos para que me aconsejes', '¿Cómo funcionan los bonos?', '¿Venís a domicilio?', 'Quiero hablar con Enrique'];
+const ASIS_QC = ['¿Cuánto llevo ganado?', '¿Cómo doy acceso a recepción?', '¿Dónde está mi contrato?', 'Quiero un presupuesto para mí', 'Quiero hablar con Enrique'];   // v4.45 · colaboradores y empresas
+const asisColab = () => !!(S.me && S.me.cuenta && (S.me.cuenta.colab || S.me.esEmpresa));
 const asisAv = () => '<span class="asav" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v12M12 9C9 4 4 4 4 8c0 3 4 4 8 3M12 9c3-5 8-5 8-1 0 3-4 4-8 3M12 13c-3 1-6 3-5 6 1 2 4 0 5-4M12 13c3 1 6 3 5 6-1 2-4 0-5-4"/></svg></span>';
 async function asisInfo() { if (ASIS.info) return ASIS.info; try { ASIS.info = await api('pAsisInfo', {}); } catch (e) { ASIS.info = { activo: false, nombre: 'Aurora' }; } return ASIS.info; }
 function asisFab() {
@@ -1056,8 +1071,8 @@ async function viewAsis() {
   const draw = () => {
     APP.innerHTML = '<div class="top"><a class="ib" href="#' + (S.token ? 'area' : '') + '" aria-label="Volver">‹</a>' + asisAv() + '<div class="tt"><small>Asistente virtual · responde al momento</small><b>' + n + '</b></div>' + (ASIS.msgs.length ? '<button class="ib" id="asclr" aria-label="Empezar de nuevo" style="font-size:15px">↺</button>' : '<span style="width:44px"></span>') + '</div>' +
       '<div class="pad asch" id="asl">' +
-      '<div class="asm a">¡Hola' + (S.cuenta && S.cuenta.nombre ? ', ' + esc(S.cuenta.nombre.split(' ')[0]) : '') + '! Soy ' + n + ', la asistente de Efecto Mariposa. Pregúntame lo que quieras sobre nuestras limpiezas, precios, bonos o cómo trabajamos.</div>' +
-      (!ASIS.msgs.length ? '<div class="chips asq">' + ASIS_Q.map(q => '<button type="button" class="chip" data-asq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' : '') +
+      '<div class="asm a">¡Hola' + (S.cuenta && S.cuenta.nombre ? ', ' + esc(S.cuenta.nombre.split(' ')[0]) : '') + '! Soy ' + n + ', la asistente de Efecto Mariposa. ' + (asisColab() ? 'Pregúntame por tu colaboración, tus documentos o tu contrato, o pídeme un presupuesto para ti.' : 'Pregúntame lo que quieras sobre nuestras limpiezas, precios, bonos o cómo trabajamos.') + '</div>' +
+      (!ASIS.msgs.length ? '<div class="chips asq">' + (asisColab() ? ASIS_QC : ASIS_Q).map(q => '<button type="button" class="chip" data-asq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' : '') +
       ASIS.msgs.map((m, i) => '<div class="asm ' + m.r + '">' + (m.img ? '<div class="asimg">' + m.img.map(u => '<img src="' + u + '" alt="">').join('') + '</div>' : '') + esc(m.t).replace(/\n/g, '<br>') + (m.r === 'a' && asisAct(m.a, m.q, i) ? '<div class="asact">' + asisAct(m.a, m.q, i) + '</div>' : '') + '</div>').join('') +
       (ASIS.busy ? '<div class="asm a"><span class="asdots"><i></i><i></i><i></i></span></div>' : '') +
       '<p class="small muted center" style="margin-top:6px">Asistente automático: puede equivocarse. El precio exacto, en tu presupuesto. No escribas datos personales.</p></div>' +

@@ -396,3 +396,8 @@ p.valor{font-size:12.5px;line-height:1.5;margin:-2px 0 10px;padding:8px 12px;bac
 .accf{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .vth.m{background:#fdf6e6}.vth.r{background:#eef2f7}.kd.c{color:#16573e;background:#eef6f0}.kd.m{color:#8a6420;background:#fdf6e6}.kd.r{color:var(--navy);background:#eef2f7}
 details.dsend{margin-bottom:10px}details.dsend summary{cursor:pointer;list-style:none}details.dsend summary::-webkit-details-marker{display:none}
+/* v4.45 · guías, borrar lo propio y recepción limpia */
+.kd.g{color:#5b3d8a;background:#f2edf9}.vth.g{background:#f2edf9}
+.ddel{border:0;background:#fbeaea;color:#a33;width:30px;height:30px;border-radius:50%;font-size:13px;cursor:pointer;margin-right:6px;flex:none}.ddel:hover{background:#f5d5d5}
+body.recep .webback,body.recep .avl{display:none}
+.chome .vm .vmr b{color:#fff}
