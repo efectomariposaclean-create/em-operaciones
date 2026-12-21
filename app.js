@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.47.1';
+const VERSION = '4.47.2';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6517,7 +6517,7 @@ VIEWS.contenido = function () {
 };
 
 /* ---------- v4.47 · Correos programados en Captación ---------- */
-const SRV447 = () => verGE(srvVer(), '4.47.1');
+const SRV447 = () => verGE(srvVer(), '4.47.2');
 const progTxt = p => { if (!p) return ''; const f = new Date(p.slice(0, 10) + 'T12:00:00Z'); return f.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) + ', ' + p.slice(11, 16); };
 function capProgHtml(x) {
   const L = x.programados || []; if (!L.length) return '';
