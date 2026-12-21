@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.46.2';
+const VERSION = '4.47.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -6002,7 +6002,7 @@ function o30Noche(h) {
   return '<div class="card o30noche"><div class="row between"><h2>🌙 Mientras no estabas</h2><span class="tiny muted">desde ' + esc(new Date(h.desde).toLocaleString('es-ES', { weekday: 'short', hour: '2-digit', minute: '2-digit' })) + '</span></div>' +
     (it.length ? '<div class="o30chips">' + it.map(x => '<span>' + x[1] + ' <b>' + c[x[0]] + '</b> ' + x[2] + '</span>').join('') + '</div>' : '<p class="small muted" style="margin-top:6px">Noche tranquila: no ha entrado nada nuevo.</p>') +
     (cap ? '<p class="small" style="margin-top:6px">' + esc(cap.texto) + '</p>' : '') +
-    '<div class="o30cta">' + (b.captacion ? '<a class="btn sm" href="#/captacion">✉️ Revisar ' + b.captacion + (b.captacion > 1 ? ' correos' : ' correo') + ' de captación</a>' : '') + (b.solicitudes ? '<a class="btn sm ghost" href="#/captacion">💬 ' + b.solicitudes + (b.solicitudes > 1 ? ' respuestas preparadas' : ' respuesta preparada') + '</a>' : '') + '</div>' +
+    (b.programadosHoy ? '<p class="small" style="margin-top:6px">🕘 <b>' + b.programadosHoy + '</b> ' + (b.programadosHoy > 1 ? 'correos programados' : 'correo programado') + ' para hoy · <a href="#/captacion">ver</a></p>' : '') + '<div class="o30cta">' + (b.captacion ? '<a class="btn sm" href="#/captacion">✉️ Revisar ' + b.captacion + (b.captacion > 1 ? ' correos' : ' correo') + ' de captación</a>' : '') + (b.solicitudes ? '<a class="btn sm ghost" href="#/captacion">💬 ' + b.solicitudes + (b.solicitudes > 1 ? ' respuestas preparadas' : ' respuesta preparada') + '</a>' : '') + '</div>' +
     ((h.cobros || []).length || (h.pocosCreditos || []).length ? '<div class="o30chips warnc">' + (h.cobros || []).map(x => '<span>💳 ' + esc(x.nombre) + ' · ' + C.eur(x.coste) + ' · ' + esc(penDiaTxt(x.dia)) + '</span>').join('') + (h.pocosCreditos || []).map(x => '<span>⚠️ ' + esc(x.nombre) + ': quedan ≈ ' + x.quedan + ' ' + esc(x.unidad || '') + '</span>').join('') + '</div>' : '') + '</div>';
 }
 function o30Urg(h, el) {
@@ -6093,8 +6093,8 @@ VIEWS.captacion = function () {
       const cap = P.filter(b => b.tipo !== 'Solicitud'), sol = P.filter(b => b.tipo === 'Solicitud');
       $('#cpx', el).innerHTML = '<div class="o30tiles">' + o30Tile(e.nuevas, 'empresas por contactar', '', 'en tu lista') + o30Tile(e.contactadas, 'contactadas', '', 'esperando respuesta') + o30Tile(e.presupuesto, 'con presupuesto', '', '') + o30Tile(e.ganadas, 'ganadas', 'ok', '') + '</div>' +
         '<div class="card"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h2>🎯 Preparado para ti</h2><p class="small muted">' + (x.ultimaBusqueda ? 'Última búsqueda: ' + esc(new Date(x.ultimaBusqueda.fecha).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + ' · ' + x.ultimaBusqueda.n + ' empresas nuevas' : 'Cada noche Aurora busca empresas nuevas y te deja aquí el correo listo.') + '</p>' + (x.objetivo ? '<p class="small" style="margin-top:4px">🌙 Esta noche: <b>' + x.objetivo.n + '</b> correos' + (x.objetivo.nl != null ? ' y <b>' + x.objetivo.nl + '</b> llamadas' : '') + ' nuevas' + (x.objetivo.pendientes || x.objetivo.pendientesLl ? ' (tienes ' + [x.objetivo.pendientes ? x.objetivo.pendientes + ' correos' : '', x.objetivo.pendientesLl ? x.objetivo.pendientesLl + ' llamadas' : ''].filter(Boolean).join(' y ') + ' sin hacer)' : '') + ' · <a href="#" id="cpcfg">ajustar</a></p>' : '') + '</div><div class="row" style="gap:6px"><button class="btn sm ghost" id="cpgen">' + icon('spark', 's') + 'Preparar 5 más</button></div></div>' +
-        '<div class="seg pentabs" style="margin-top:10px"><button data-t="pend" class="' + (st.tab === 'pend' ? 'on' : '') + '">✉️ Correos (' + P.length + ')</button>' + (x.llamadas ? '<button data-t="llam" class="' + (st.tab === 'llam' ? 'on' : '') + '">📞 Llamadas (' + (x.llamadas.length + (x.programadas || []).length) + ')</button>' : '') + '<button data-t="hechos" class="' + (st.tab === 'hechos' ? 'on' : '') + '">Hechos</button></div></div>' +
-        (st.tab === 'llam' ? llHtml(x) : st.tab === 'pend' ? (sol.length ? '<h3 class="o30h3">💬 Respuestas a clientes (' + sol.length + ')</h3>' + sol.map(cpCard).join('') : '') + (cap.length ? '<h3 class="o30h3">✉️ Empresas (' + cap.length + ')</h3>' + cap.map(cpCard).join('') : '') + (!P.length ? '<div class="card empty">🎉 Todo revisado. Esta noche llegan más.</div>' : '')
+        '<div class="seg pentabs" style="margin-top:10px"><button data-t="pend" class="' + (st.tab === 'pend' ? 'on' : '') + '">✉️ Correos (' + P.length + ((x.programados || []).length ? ' · 🕘 ' + x.programados.length : '') + ')</button>' + (x.llamadas ? '<button data-t="llam" class="' + (st.tab === 'llam' ? 'on' : '') + '">📞 Llamadas (' + (x.llamadas.length + (x.programadas || []).length) + ')</button>' : '') + '<button data-t="hechos" class="' + (st.tab === 'hechos' ? 'on' : '') + '">Hechos</button></div></div>' +
+        (st.tab === 'llam' ? llHtml(x) : st.tab === 'pend' ? (sol.length ? '<h3 class="o30h3">💬 Respuestas a clientes (' + sol.length + ')</h3>' + sol.map(cpCard).join('') : '') + progHtml(x) + (cap.length ? '<div class="row between" style="margin:14px 2px 6px;gap:8px;flex-wrap:wrap"><h3 class="o30h3" style="margin:0">✉️ Empresas (' + cap.length + ')</h3>' + (SRV447() ? '<button class="btn sm" id="cpall">🕘 Programar todos los aprobados</button>' : '') + '</div>' + cap.map(cpCard).join('') : '') + (!P.length && !(x.programados || []).length ? '<div class="card empty">🎉 Todo revisado. Esta noche llegan más.</div>' : '')
           : '<div class="card"><div class="list">' + (x.hechos.length ? x.hechos.map(b => '<div class="li"><div class="grow"><b>' + esc(b.nombre) + '</b><div class="small muted">' + esc(b.asunto) + '</div></div><span class="chip ' + (b.estado === 'Enviado' ? 'ok' : b.estado === 'Omitido' ? 'warn' : '') + '" title="' + esc(b.motivo || '') + '">' + esc(b.estado === 'Omitido' ? 'Ya contactada' : b.estado + (b.pdf ? ' + PDF' : '')) + '</span></div>').join('') : '<p class="small muted">Aún nada.</p>') + '</div></div>');
       $$('[data-t]', el).forEach(b => b.onclick = () => { st.tab = b.dataset.t; draw(); });
       const cf = $('#cpcfg', el); if (cf) cf.onclick = e => { e.preventDefault(); if (x.objetivo && x.objetivo.llamadas != null) return llCfg(x, draw); sheet('Correos por noche', '<p class="small muted">Cada noche se preparan los del tope menos los que sigan sin revisar. Si se acumulan las llamadas de seguimiento, prepara menos.</p><div class="row" style="gap:8px"><div class="grow"><label class="f">Tope por noche</label><input class="in" type="number" id="k1" value="' + x.objetivo.tope + '"></div><div class="grow"><label class="f">Después, tope de</label><input class="in" type="number" id="k3" value="5"></div></div><label class="f">Hasta el día</label><input class="in" type="date" id="k2" value="2026-12-24"><div class="actions"><button class="btn" id="kok">Guardar</button></div>', (sh, close) => { $('#kok', sh).onclick = async () => { let r; if (await command(async () => { r = await api('capCfgSave', { cap: $('#k1', sh).value, hasta: $('#k2', sh).value, despues: $('#k3', sh).value }); }, 'Guardado')) { x.objetivo = r.objetivo; close(); draw(); } }; }); };
@@ -6104,6 +6104,7 @@ VIEWS.captacion = function () {
         const d = { id: id, asunto: ($('[data-as]', card) || {}).value, texto: $('[data-tx]', card).value, pdf: !!($('[data-pdf]', card) || {}).checked };
         if (await command(() => api('borSend', d, 60000), 'Enviado ✓')) { x.pendientes = x.pendientes.filter(z => z.id !== id); S.o30bor = x; draw(); }
       });
+      progBind(el, x, () => load());
       $$('[data-skip]', el).forEach(b => b.onclick = async () => { const id = b.dataset.skip; if (await command(() => api('borDescartar', { id: id }), 'Descartado')) { x.pendientes = x.pendientes.filter(z => z.id !== id); S.o30bor = x; draw(); } });
       llBind(el, x, () => load());
     };
@@ -6163,7 +6164,7 @@ function llBind(el, x, reload) {
 }
 function llCfg(x, draw) {
   const o = x.objetivo;
-  sheet('Cada noche', '<p class="small muted">Aurora prepara cada noche estos correos y llamadas nuevos, menos los que sigan sin hacer. Si se te acumulan los seguimientos atrasados, prepara menos.</p><div class="row" style="gap:8px"><div class="grow"><label class="f">✉️ Correos</label><input class="in" type="number" id="k1" value="' + o.correos + '"></div><div class="grow"><label class="f">📞 Llamadas</label><input class="in" type="number" id="k2" value="' + o.llamadas + '"></div></div><label class="f">Empiezas a llamar el</label><input class="in" type="date" id="k3" value="' + esc(o.desde || '') + '"><div class="actions"><button class="btn" id="kok">Guardar</button></div>', (sh, close) => {
+  sheet('Cada noche', '<p class="small muted">Aurora prepara cada noche estos correos y llamadas nuevos, aunque queden otros sin revisar. Los que apruebes puedes programarlos para que salgan solos.</p><div class="row" style="gap:8px"><div class="grow"><label class="f">✉️ Correos</label><input class="in" type="number" id="k1" value="' + o.correos + '"></div><div class="grow"><label class="f">📞 Llamadas</label><input class="in" type="number" id="k2" value="' + o.llamadas + '"></div></div><label class="f">Empiezas a llamar el</label><input class="in" type="date" id="k3" value="' + esc(o.desde || '') + '"><div class="actions"><button class="btn" id="kok">Guardar</button></div>', (sh, close) => {
     $('#kok', sh).onclick = async () => { let r; if (await command(async () => { r = await api('capCfgSave', { correos: $('#k1', sh).value, llamadas: $('#k2', sh).value, llamadasDesde: $('#k3', sh).value }); }, 'Guardado')) { x.objetivo = r.objetivo; close(); draw(); } };
   });
 }
@@ -6178,7 +6179,7 @@ function cpCard(b) {
     '<label class="f">' + (sol ? 'Mensaje (se envía por el chat de su solicitud)' : 'Correo') + '</label><textarea class="in cptx" data-tx rows="8">' + esc(b.texto) + '</textarea>' +
     ((b.puntos || []).length ? '<div class="cppts"><small>Recuadro que verán en el correo</small>' + b.puntos.map(p => '<div>✓ ' + esc(p) + '</div>').join('') + (b.webUrl ? '<em>Botón «Ver cómo trabajamos» → ' + esc(b.webUrl.replace(/^https:\/\/www\./, '')) + '</em>' : '') + '</div>' : '') +
     (b.pdfOk ? '<label class="cppdf"><input type="checkbox" data-pdf' + (b.pdf === 'Sugerido' ? ' checked' : '') + '> <span>Adjuntar la presentación en PDF<small>' + esc(b.grupoNombre) + '</small></span></label>' : '') +
-    '<div class="actions">' + (b.telefono ? '<a class="btn ghost" href="tel:' + esc(String(b.telefono).replace(/\s/g, '')) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<button class="btn ghost" data-skip="' + esc(b.id) + '">Descartar</button><button class="btn" data-send="' + esc(b.id) + '">' + icon('send', 's') + 'Enviar</button></div></div>';
+    '<div class="actions">' + (b.telefono ? '<a class="btn ghost" href="tel:' + esc(String(b.telefono).replace(/\s/g, '')) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<button class="btn ghost" data-skip="' + esc(b.id) + '">Descartar</button>' + (sol || !SRV447() ? '' : '<button class="btn ghost" data-prog="' + esc(b.id) + '">🕘 Programar</button>') + '<button class="btn" data-send="' + esc(b.id) + '">' + icon('send', 's') + 'Enviar</button></div></div>';
 }
 
 /* ---------- Dinero ---------- */
@@ -6514,6 +6515,37 @@ VIEWS.contenido = function () {
     }).catch(e => { $('#ctx', el).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
   } };
 };
+
+/* ---------- v4.47 · Correos programados en Captación ---------- */
+const SRV447 = () => verGE(srvVer(), '4.47.0');
+const progTxt = p => { if (!p) return ''; const f = new Date(p.slice(0, 10) + 'T12:00:00Z'); return f.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) + ', ' + p.slice(11, 16); };
+function progHtml(x) {
+  const L = x.programados || []; if (!L.length) return '';
+  return '<h3 class="o30h3">🕘 Programados (' + L.length + ')</h3><div class="card"><div class="list">' + L.map(b => '<div class="li" style="flex-wrap:wrap;gap:6px"><div class="grow" style="min-width:0"><b>' + esc(b.nombre) + '</b><div class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(b.asunto) + '</div>' + (b.motivo ? '<div class="tiny" style="color:var(--gold)">' + esc(b.motivo) + '</div>' : '') + '</div><span class="chip info">Programado · ' + esc(progTxt(b.programado)) + '</span><button class="btn sm ghost" data-preh="' + esc(b.id) + '">Cambiar hora</button><button class="btn sm ghost" data-pcan="' + esc(b.id) + '">Cancelar</button></div>').join('') + '</div><p class="tiny muted" style="margin-top:8px">Se envían solos a su hora (como si pulsaras «Enviar»), de lunes a viernes, máx. 5 al día.</p></div>';
+}
+function progSheet(id, card, done) {
+  const manana = new Date(Date.now() + 864e5), v = manana.toISOString().slice(0, 10) + 'T09:30';
+  sheet('Programar el envío', '<div class="list"><button class="btn ghost wide" data-pq="manana">🌅 Mañana a las 9:30</button><button class="btn ghost wide" data-pq="lunes" style="margin-top:8px">📅 El lunes a las 9:30</button></div><label class="f" style="margin-top:12px">O elige día y hora</label><input class="in" type="datetime-local" id="pqf" value="' + v + '"><div class="actions"><button class="btn" id="pqok">Programar</button></div><p class="tiny muted">Si cae en festivo o fin de semana con «Mañana» o «Lunes», pasa al siguiente día laborable.</p>', (sh, close) => {
+    const go = async d => {
+      d.id = id;
+      if (card) { const as = $('[data-as]', card), tx = $('[data-tx]', card), pf = $('[data-pdf]', card); if (as) d.asunto = as.value; if (tx) d.texto = tx.value; if (pf) d.pdf = !!pf.checked; }
+      let r; if (await command(async () => { r = await api('borProgramar', d, 60000); }, '')) { toast('Programado · ' + progTxt(r.programado)); close(); done(); }
+    };
+    $$('[data-pq]', sh).forEach(b => b.onclick = () => go({ cuando: b.dataset.pq }));
+    $('#pqok', sh).onclick = () => go({ cuando: 'fecha', fecha: $('#pqf', sh).value });
+  });
+}
+function progBind(el, x, reload) {
+  $$('[data-prog]', el).forEach(b => b.onclick = () => progSheet(b.dataset.prog, b.closest('.cpc'), reload));
+  $$('[data-preh]', el).forEach(b => b.onclick = () => progSheet(b.dataset.preh, null, reload));
+  $$('[data-pcan]', el).forEach(b => b.onclick = async () => { if (await command(() => api('borProgCancelar', { id: b.dataset.pcan }), 'Vuelve a Correos para revisar')) reload(); });
+  const all = $('#cpall', el); if (all) all.onclick = async () => {
+    const edits = {}; $$('.cpc', el).forEach(c => { const s = $('[data-send]', c); if (!s || !$('[data-prog]', c)) return; const as = $('[data-as]', c), pf = $('[data-pdf]', c); edits[s.dataset.send] = { asunto: as ? as.value : undefined, texto: $('[data-tx]', c).value, pdf: pf ? !!pf.checked : undefined }; });
+    const n = Object.keys(edits).length; if (!n) return;
+    if (!confirm('¿Programar los ' + n + ' correos? Se reparten solos: máx. 5 al día, de lunes a viernes entre las 9:00 y las 11:30.')) return;
+    let r; if (await command(async () => { r = await api('borProgramarTodos', { edits: edits }, 90000); }, '')) { const d = Object.keys(r.dias).sort(); toast(r.programados.length + ' programados · ' + d.map(k => progTxt(k + 'T00:00').split(',')[0] + ': ' + r.dias[k]).join(' · ')); reload(); }
+  };
+}
 
 start();
 
