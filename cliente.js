@@ -197,11 +197,13 @@ function resCard(s) {
 function resBind(s, t) {
   const R = s.res; if (!R) return;
   let pick = null, H = null;
+const otroDia = () => '<div class="small muted" style="margin-top:12px;line-height:1.45">¿Necesitas un día que no sale (festivo o algo urgente)? <a href="#" id="rotro">Pregúntanos aquí</a> o por <a href="https://wa.me/34614065526?text=' + encodeURIComponent('Hola, sobre mi presupuesto: ¿podría ser otro día? Me vendría bien el ') + '" target="_blank" rel="noopener">WhatsApp</a> y lo miramos.</div>';
+  const otroGo = () => { const o = $('#rotro'); if (o) o.onclick = e => { e.preventDefault(); const x = $('#txt'); if (x) { x.value = 'Hola, ¿podría ser otro día? Me vendría bien el '; x.scrollIntoView({ behavior: 'smooth', block: 'center' }); x.focus(); } else window.open('https://wa.me/34614065526', '_blank'); }; };
   const slots = async () => {
     const box = $('#rslots'); if (!box) return;
     box.innerHTML = '<div class="spin" style="margin:14px auto"></div>';
     try { H = await api('pSlots', { t: t }); } catch (e) { box.innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e.message) + '</p>'; return; }
-    if (!H.dias.length) { box.innerHTML = '<p class="small muted" style="margin-top:10px">Ahora mismo no hay huecos en las próximas semanas. Escríbenos por WhatsApp al 614 065 526 y lo buscamos contigo.</p>'; return; }
+    if (!H.dias.length) { box.innerHTML = '<p class="small muted" style="margin-top:10px">Ahora mismo no hay huecos en las próximas semanas. Escríbenos por WhatsApp al 614 065 526 y lo buscamos contigo.</p>' + otroDia(); otroGo(); return; }
     pick = { dia: H.dias[0].dia, hora: '' }; draw();
   };
   const draw = () => {
@@ -210,6 +212,7 @@ function resBind(s, t) {
       '<div class="small muted" style="margin:10px 0 6px">Hora de inicio · unas ' + String(H.horas).replace('.', ',') + ' h de trabajo</div><div class="chips">' + d.horas.map(h => '<button class="chip' + (pick.hora === h ? ' on' : '') + '" data-rh="' + h + '">' + h + '</button>').join('') + '</div>' +
       (pick.hora ? '<div class="note" style="margin-top:10px"><b>' + esc(FDL(pick.dia)) + ' a las ' + pick.hora + '</b><br>• Te guardamos el hueco <b>24 h</b> hasta recibir la señal del <b>50 % (' + eur(H.res.senal) + ')</b>.<br>• El otro 50 % (' + eur(H.res.resto) + ') lo pagas al terminar.<br>• Puedes cambiar o anular hasta 24 h antes. Después, solo por teléfono.</div>' +
         '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="racc"> Acepto estas condiciones de reserva</label><button class="btn wide" id="rgo" style="margin-top:10px">Reservar este hueco</button>' : '');
+    box.insertAdjacentHTML('beforeend', otroDia()); otroGo();
     $$('[data-rd]').forEach(b => b.onclick = () => { pick = { dia: b.dataset.rd, hora: '' }; draw(); });
     $$('[data-rh]').forEach(b => b.onclick = () => { pick.hora = b.dataset.rh; draw(); const g = $('#rgo'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
     const g = $('#rgo'); if (g) g.onclick = async () => { if (!$('#racc').checked) return toast('Marca que aceptas las condiciones.', true); busy(g, true); try { await api('pReservar', { t: t, dia: pick.dia, hora: pick.hora, acepto: true }); toast('¡Hueco guardado! Ahora la señal.'); S.me = null; viewSol(t); } catch (e) { busy(g, false); toast(e.message, true); if (/ocuparse/.test(e.message)) slots(); } };
