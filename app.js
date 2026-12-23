@@ -13,7 +13,7 @@
 'use strict';
 
 const CFG = window.EM_CONFIG || {};
-const VERSION = '4.47.2';
+const VERSION = '4.48.0';
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -73,6 +73,7 @@ function greet() { const h = Number(new Date().toLocaleString('en-GB', { timeZon
 /* ============================ Iconos ============================ */
 
 const ICONS = {
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   home: '<path d="M5 12H3l9-9 9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M9 21v-6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6"/>',
   car: '<circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3v-6l2-5h9l4 5h1a2 2 0 0 1 2 2v4h-2m-4 0H9m-6-6h15m-6 0V6"/>',
   rv: '<circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3V6a1 1 0 0 1 1-1h12l4 6v6h-1m-4 0H9"/><path d="M7 9h4v3H7zM15 11h5"/>',
@@ -4308,6 +4309,7 @@ async function resCfgSheet() {
     '<label class="f">Días cerrados (vacaciones, festivos)</label><div class="row" style="gap:8px"><input class="in" type="date" id="rbd"><button class="btn sm ghost" id="rba">Añadir</button></div><div class="chips" id="rbl" style="margin-top:6px"></div>' +
     '<h3 class="small" style="margin:16px 0 2px">Automatismos</h3>' +
     '<label class="small" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="rauf"' + (c.autoFactura ? ' checked' : '') + '> Factura final automática al entregar (descuenta la señal y se envía al cliente)</label>' +
+    (SRV448() ? '<label class="small" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rrsa"' + (c.resenaAuto !== false ? ' checked' : '') + '> Pedir la reseña de Google el día después de firmar el albarán</label>' : '') +
     '<label class="f">Enlace para reseñas de Google</label><input class="in" id="rrs" placeholder="https://g.page/r/…/review" value="' + esc(c.resenaUrl || '') + '"><p class="tiny muted">En tu Perfil de Empresa de Google: «Pedir reseñas» → copiar enlace. Se envía al cliente el día siguiente a la entrega (una vez cada 4 meses como mucho).</p>' +
     '<label class="f">Coste de una hora de trabajo (para el margen)</label><input class="in num" id="rch" type="number" step="0.5" value="' + (c.costeHora || 0) + '"><p class="tiny muted">Lo que te cuesta una hora de equipo (sueldo + Seguridad Social). Si trabajas tú solo, pon lo que quieres ganarte por hora.</p>' +
     '<div class="actions"><button class="btn" id="rsv">Guardar</button></div>', (sh, close) => {
@@ -4316,7 +4318,7 @@ async function resCfgSheet() {
       $('#rba', sh).onclick = () => { const v = $('#rbd', sh).value; if (v && bloq.indexOf(v) < 0) { bloq.push(v); bloq.sort(); drawB(); } };
       $('#rsv', sh).onclick = async () => {
         const horario = {}; [0, 1, 2, 3, 4, 5, 6].forEach(k => { horario[k] = $('[data-hon="' + k + '"]', sh).checked ? [Number($('[data-hf="' + k + '"]', sh).value), Number($('[data-ht="' + k + '"]', sh).value)] : null; });
-        if (await command(() => api('resCfgSave', { cfg: { activa: $('#ract', sh).checked, horario: horario, eurHora: $('#reh', sh).value, margenMin: $('#rmg', sh).value, bloqueados: bloq, autoFactura: $('#rauf', sh).checked, resenaUrl: $('#rrs', sh).value.trim(), costeHora: $('#rch', sh).value } }), 'Guardado')) close();
+        if (await command(() => api('resCfgSave', { cfg: { activa: $('#ract', sh).checked, horario: horario, eurHora: $('#reh', sh).value, margenMin: $('#rmg', sh).value, bloqueados: bloq, autoFactura: $('#rauf', sh).checked, resenaUrl: $('#rrs', sh).value.trim(), resenaAuto: $('#rrsa', sh) ? $('#rrsa', sh).checked : undefined, costeHora: $('#rch', sh).value } }), 'Guardado')) close();
       };
     });
 }
@@ -5997,7 +5999,7 @@ function o30Kpis(x) {
 function o30Noche(h) {
   if (!h) return '';
   const c = h.cuenta || {}, b = h.borradores || {};
-  const it = [['Captación', '🎯', 'búsqueda nocturna'], ['Recordatorio', '🔔', 'recordatorios enviados'], ['Reactivación', '♻️', 'clientes invitados a volver'], ['Urgente', '🔴', 'empresas nuevas'], ['Cobro', '💳', 'cobros próximos'], ['Cierre', '⏭', 'cierre del día']].filter(x => c[x[0]]);
+  const it = [['Captación', '🎯', 'búsqueda nocturna'], ['Recordatorio', '🔔', 'recordatorios enviados'], ['Reactivación', '♻️', 'clientes invitados a volver'], ['Urgente', '🔴', 'empresas nuevas'], ['Cobro', '💳', 'cobros próximos'], ['Cierre', '⏭', 'cierre del día'], ['Reseña', '⭐', c['Reseña'] > 1 ? 'reseñas' : 'reseña'], ['Temporada', '📅', 'avisos de temporada'], ['Baja', '🔕', 'no quiere más avisos']].filter(x => c[x[0]]);
   const cap = (h.items || []).find(x => x.tipo === 'Captación');
   return '<div class="card o30noche"><div class="row between"><h2>🌙 Mientras no estabas</h2><span class="tiny muted">desde ' + esc(new Date(h.desde).toLocaleString('es-ES', { weekday: 'short', hour: '2-digit', minute: '2-digit' })) + '</span></div>' +
     (it.length ? '<div class="o30chips">' + it.map(x => '<span>' + x[1] + ' <b>' + c[x[0]] + '</b> ' + x[2] + '</span>').join('') + '</div>' : '<p class="small muted" style="margin-top:6px">Noche tranquila: no ha entrado nada nuevo.</p>') +
@@ -6031,7 +6033,7 @@ VIEWS.inicio = function (r) {
   return v;
 };
 function o30DayHtml(x) {
-  return o30Hero(x) + o30Urg(x.hoy) + o30Kpis(x) +
+  return o30Hero(x) + o30Urg(x.hoy) + rc48Dia(x.hoy) + o30Kpis(x) +
     '<div class="card o30plan"><div class="row between"><h2>🗓️ Tu plan de hoy</h2><div class="row" style="gap:6px"><button class="btn sm ghost" data-o30add>' + icon('plus', 's') + 'Tarea</button><a class="small" href="#/pendientes">Pendientes ›</a></div></div>' + o30Timeline(x.plan, { corto: true }) + '</div>' + o30Noche(x.hoy);
 }
 function o30DayBind(b, draw) {
@@ -6298,10 +6300,10 @@ menu15 = function () {
     'Hoy', ['inicio', 'sun', 'Mi día'], ['pendientes', 'tasks', 'Pendientes'], ['agenda', 'calendar', 'Agenda'],
     'Negocio', ['captacion', 'send', 'Captación'], ['comercial', 'target', 'Leads y comercial'], ['clientes', 'building', 'Clientes'], ['solicitudes', 'mail', 'Presupuestos y reservas'], ['servicios', 'rv', 'Servicios'], ['incidencias', 'alert', 'Incidencias'],
     'Dinero', ['dinero', 'wallet', 'Dinero'], ['facturas', 'euro', 'Facturas'], ['contabilidad', 'calc', 'Contabilidad'],
-    'Marketing', ['contenido', 'film', 'Contenido de redes'], ['marketing', 'mega', 'Marketing y redes'], ['monedero', 'gift', 'Bonos y ofertas'], ['herramientas', 'card', 'Herramientas y créditos'],
+    'Marketing', ['contenido', 'film', 'Contenido de redes'], ['marketing', 'mega', 'Marketing y redes']].concat(SRV448() ? [['recordatorios', 'star', 'Reseñas y temporada']] : [], [['monedero', 'gift', 'Bonos y ofertas'], ['herramientas', 'card', 'Herramientas y créditos'],
     'Objetivos', ['objetivos', 'flag', 'Objetivos'], ['panel', 'chart', 'Panel'],
     'Equipo', ['equipo', 'users', 'Equipo'], ['horario', 'clock', 'Control horario'], ['jornada', 'clock', 'Mi jornada'], ['almacen', 'box', 'Almacén'],
-    'Sistema', ['ia', 'chat', 'Inteligencia artificial'], ['buscar', 'search', 'Buscar e historial'], ['albaranes', 'file', 'Albaranes']];
+    'Sistema', ['ia', 'chat', 'Inteligencia artificial'], ['buscar', 'search', 'Buscar e historial'], ['albaranes', 'file', 'Albaranes']]);
   const ya = {}; nuevo.forEach(x => { if (Array.isArray(x)) ya[x[0]] = 1; });
   old.forEach(x => { if (!ya[x[0]] && ['ajustes', 'sistema'].indexOf(x[0]) < 0) { nuevo.push(x); ya[x[0]] = 1; } });
   nuevo.push(['ajustes', 'sliders', 'Ajustes'], ['sistema', 'shield', 'Sistema']);
@@ -6546,6 +6548,84 @@ function progBind(el, x, reload) {
     let r; if (await command(async () => { r = await api('borProgramarTodos', { edits: edits }, 90000); }, '')) { const d = Object.keys(r.dias).sort(); toast(r.programados.length + ' programados · ' + d.map(k => progTxt(k + 'T00:00').split(',')[0] + ': ' + r.dias[k]).join(' · ')); reload(); }
   };
 }
+
+/* ---------- v4.48 · Reseñas de Google y avisos de temporada ---------- */
+const SRV448 = () => verGE(srvVer(), '4.48.0');
+const rc48D = d => d ? Number(d.slice(8, 10)) + '/' + Number(d.slice(5, 7)) : '';
+const rc48N = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+/* Mi día: solo sale si hay algo que necesita un toque tuyo */
+function rc48Dia(h) {
+  if (!h || !SRV448()) return '';
+  const t = h.temporada, w = h.resenasWa || [];
+  if (!t && !w.length) return '';
+  return (t ? '<a class="card rc48dia" href="#/recordatorios"><span class="em">' + esc(t.ico) + '</span><div class="grow"><b>' + esc(t.nombre) + '</b><small>' + (t.tarde ? 'Tenía que salir el ' : 'Sale el ') + esc(t.diaTxt) + ' a ' + rc48N(t.n, 'cliente', 'clientes') + '. Falta tu ok.</small></div><span class="btn sm">Ver</span></a>' : '') +
+    (w.length ? '<a class="card rc48dia" href="#/recordatorios"><span class="em">⭐</span><div class="grow"><b>Pide la reseña por WhatsApp</b><small>' + esc(w.map(x => x.nombre).join(', ')) + ': sin correo. El mensaje ya está escrito.</small></div><span class="btn sm">Abrir</span></a>' : '');
+}
+const rc48Est = k => k.estado === 'Falta tu ok' && k.dias > 7 ? 'Preparado' : k.estado === 'Lista' ? 'Ok, sale solo' : k.estado === 'Parada' ? 'No se envía' : k.estado;   // sin prisas: el ok solo se pide la última semana
+const rc48Chip = k => ({ 'Falta tu ok': 'warn', 'Ok, sale solo': 'ok' })[rc48Est(k)] || '';
+const rc48Mail = m => '<div class="rc48m"><div class="as"><small>Asunto</small><b>' + esc(m.asunto) + '</b></div><div class="cu"><h3>' + esc(m.titulo) + '</h3>' + m.lineas.map(l => '<p>' + esc(l) + '</p>').join('') + '<span class="bt">' + esc(m.boton || 'Pedir mi presupuesto') + '</span><small>Si prefieres no recibir más correos como este, date de baja aquí.</small></div></div>';
+const rc48Wa = (x, que, camp) => '<a class="btn sm ghost" target="_blank" rel="noopener" data-rcwa="' + esc(x.id) + '" data-que="' + que + '" data-camp="' + esc(camp || '') + '" href="https://wa.me/' + waNum(x.tel) + '?text=' + encodeURIComponent(x.wa) + '">' + icon('whatsapp', 's') + 'WhatsApp</a>';
+function rc48Html(x) {
+  const r = x.resena, L = r.lista, est = i => i.estado === 'pedida' ? '<span class="chip ok">Pedida ' + esc(rc48D(i.pedida)) + '</span>' : i.estado === 'cola' ? '<span class="chip info">' + (i.sale <= C.hoy() ? 'Sale hoy' : 'Sale el ' + esc(rc48D(i.sale))) + '</span>' : i.estado === 'baja' ? '<span class="chip">No quiere avisos</span>' : String(i.tel).length >= 9 ? rc48Wa(i, 'resena') : '<span class="chip">Sin teléfono</span>';
+  const u = x.ultima;
+  return '<div class="card"><div class="row between"><h2>⭐ Reseñas en Google</h2><label class="switch" aria-label="Pedir reseñas solas"><input type="checkbox" id="rcres"' + (r.auto ? ' checked' : '') + '><span></span></label></div>' +
+    '<p class="small muted" style="margin-top:4px">' + (r.auto ? 'Se piden solas: a las 11:00 del día siguiente a firmar el albarán.' : 'Apagado: ahora mismo no se le pide a nadie.') + '</p>' +
+    (L.length ? '<div class="list" style="margin-top:6px">' + L.map(i => '<div class="li"><div class="grow"><b>' + esc(i.nombre) + '</b><div class="small muted">' + esc([i.veh, rc48D(i.dia)].filter(Boolean).join(' · ')) + '</div></div>' + est(i) + '</div>').join('') + '</div>' : '<p class="small muted" style="margin-top:8px">Aún no hay clientes particulares atendidos.</p>') +
+    '<div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn sm ghost" id="rcver">👁 Ver el correo</button><button class="btn sm ghost" data-rcpr="resena">✉️ Mandarme una prueba</button></div></div>' +
+    '<div class="card"><h2>📅 Avisos de temporada</h2><p class="small muted" style="margin-top:4px">A tus clientes particulares, 3 veces al año. Se preparan solos.</p>' +
+    x.campanas.map(k => '<button class="rc48c" data-rck="' + esc(k.id) + '"><span class="em">' + esc(k.ico) + '</span><div class="grow"><b>' + esc(k.nombre) + '</b><small>' + esc(k.diaTxt) + ' · ' + (k.correo.length ? rc48N(k.correo.length, 'correo', 'correos') : 'nadie por correo') + (k.whatsapp.length ? ' · ' + k.whatsapp.length + ' por WhatsApp' : '') + '</small></div><span class="chip ' + rc48Chip(k) + '">' + esc(rc48Est(k)) + '</span></button>').join('') +
+    '<div class="row between" style="margin-top:12px;gap:12px"><div class="grow"><b style="font-size:14px">Enviar sin preguntarme</b><p class="tiny muted">' + (x.siempre ? 'Salen solos en su día. Te aviso una semana antes por si quieres pararlo.' : 'Una semana antes te sale en Mi día y le das el ok.') + '</p></div><label class="switch" aria-label="Enviar sin preguntarme"><input type="checkbox" id="rcsi"' + (x.siempre ? ' checked' : '') + '><span></span></label></div>' +
+    (u ? '<div class="note small">' + esc(u.ico + ' ' + u.nombre) + ': enviado el ' + esc(rc48D(u.dia)) + ' a ' + rc48N(u.n, 'cliente', 'clientes') + '. ' + (u.pedidos ? '<b>' + rc48N(u.pedidos, 'ha pedido', 'han pedido') + ' presupuesto.</b>' : 'Aún nadie ha pedido presupuesto desde el aviso.') + (u.whatsapp || []).map(w => '<div class="row between" style="margin-top:8px;gap:8px"><span class="grow">' + esc(w.nombre) + '</span>' + rc48Wa(w, 'temporada', u.id) + '</div>').join('') + '</div>' : '') + '</div>';
+}
+function rc48Sheet(id, draw) {
+  const k = S.rc48.campanas.find(c => c.id === id); if (!k) return;
+  const cerca = k.dias <= 7, casa = k.correo.concat(k.whatsapp).filter(p => /caravana|camper/.test(p.veh)).length, otros = k.correo.length + k.whatsapp.length - casa;
+  let g = casa || !otros ? 'casa' : 'coche';
+  const nom = p => '<span class="chip">' + (p.hecho ? '✓ ' : '') + esc(p.nombre) + '</span>';
+  sheet(k.ico + ' ' + k.nombre,
+    '<div class="row wrap" style="gap:6px;margin-bottom:8px"><span class="chip ' + rc48Chip(k) + '">' + esc(rc48Est(k)) + '</span><span class="chip">Sale el ' + esc(k.diaTxt) + ', de 10 a 13 h</span></div>' +
+    '<div class="iatabs"><button data-rcg="casa">Autocaravana · camper</button><button data-rcg="coche">Coche · furgoneta</button></div><div id="rcmx"></div>' +
+    '<h3 class="rc48h">Por correo (' + k.correo.length + ')</h3>' + (k.correo.length ? '<div class="row wrap" style="gap:6px">' + k.correo.map(nom).join('') + '</div>' : '<p class="small muted">Nadie, de momento.</p>') +
+    (k.whatsapp.length ? '<h3 class="rc48h">Por WhatsApp, lo mandas tú (' + k.whatsapp.length + ')</h3><div class="list">' + k.whatsapp.map(p => '<div class="li"><div class="grow"><b>' + esc(p.nombre) + '</b><div class="small muted">' + esc(p.motivo) + '</div></div>' + (p.hecho ? '<span class="chip ok">Enviado</span>' : cerca ? rc48Wa(p, 'temporada', k.id) : '<span class="chip">Desde el ' + esc(rc48D(penAddDays(k.dia, -7))) + '</span>') + '</div>').join('') + '</div>' : '') +
+    (k.fuera.length ? '<details class="rc48f"><summary>No se les manda (' + k.fuera.length + ')</summary>' + k.fuera.map(p => '<div class="row between small" style="padding:6px 0;gap:10px"><span class="grow">' + esc(p.nombre) + '</span><span class="muted" style="text-align:right;max-width:60%">' + esc(p.motivo) + '</span></div>').join('') + '</details>' : '') +
+    '<p class="tiny muted" style="margin-top:10px">La lista se vuelve a calcular el día que sale: entran los clientes nuevos y se quitan los que hayan reservado.</p>' +
+    (k.estado === 'Falta tu ok' ? '<button class="btn wide" data-rca="ok" style="margin-top:10px">✅ Dar el ok</button>' : k.estado === 'Parada' ? '<button class="btn wide" data-rca="seguir" style="margin-top:10px">▶️ Volver a ponerlo en marcha</button>' : k.ok ? '<button class="btn ghost wide" data-rca="quitar" style="margin-top:10px">Quitar el ok</button>' : '') +
+    '<div class="rc48b"><button class="btn sm ghost" id="rctx">✏️ Cambiar texto</button><button class="btn sm ghost" id="rcpr2">✉️ Mandarme una prueba</button><button class="btn sm ghost" id="rcdi">📅 Cambiar día</button>' + (k.estado !== 'Parada' ? '<button class="btn sm ghost" data-rca="parar">🚫 No enviar este</button>' : '') + '</div>', (sh, close) => {
+      const pinta = () => { $$('[data-rcg]', sh).forEach(b => b.classList.toggle('on', b.dataset.rcg === g)); $('#rcmx', sh).innerHTML = rc48Mail(Object.assign({}, k.textos[g], { lineas: ['Hola, Ana:'].concat(k.textos[g].lineas) })); };
+      pinta(); $$('[data-rcg]', sh).forEach(b => b.onclick = () => { g = b.dataset.rcg; pinta(); });
+      rc48WaBind(sh, () => { close(); draw(); });
+      $$('[data-rca]', sh).forEach(b => b.onclick = async () => { const a = b.dataset.rca; if (await command(async () => { S.rc48 = await api('recTemp', { id: k.id, accion: a }, 60000); }, a === 'ok' ? 'Hecho. Sale solo el ' + k.diaTxt : a === 'parar' ? 'Este aviso no saldrá' : 'Guardado')) { close(); if (S.midia && S.midia.hoy && a !== 'quitar' && a !== 'seguir') delete S.midia.hoy.temporada; draw(); } });
+      $('#rcpr2', sh).onclick = () => rc48Prueba({ id: k.id, g: g });
+      $('#rcdi', sh).onclick = () => sheet('Cambiar el día', '<label class="f">Día en que sale</label><input class="in" type="date" id="rcdv" min="' + C.hoy() + '" value="' + esc(k.dia) + '"><p class="tiny muted">Si cae en fin de semana o festivo, sale el siguiente día laborable.</p><div class="actions"><button class="btn" id="rcdg">Guardar</button></div>', (s2, c2) => { $('#rcdg', s2).onclick = async () => { if (await command(async () => { S.rc48 = await api('recTemp', { id: k.id, accion: 'dia', dia: $('#rcdv', s2).value }, 60000); }, 'Día cambiado')) { c2(); close(); draw(); } }; });
+      $('#rctx', sh).onclick = () => { const b = k.textos[g].base; sheet('Texto · ' + (g === 'casa' ? 'autocaravana y camper' : 'coche y furgoneta'),
+        '<label class="f">Asunto</label><input class="in" id="rcta" maxlength="120" value="' + esc(b.asunto) + '"><label class="f">Título</label><input class="in" id="rctt" maxlength="100" value="' + esc(b.titulo) + '"><label class="f">Mensaje</label><textarea class="in" id="rctm" rows="11" maxlength="1500">' + esc(b.texto) + '</textarea><p class="tiny muted">Lo que va entre llaves se rellena solo: déjalo como está. {vehiculo} es «caravana», «coche»…; {fechas}, las de Semana Santa; {o}, {lo}, {el} y {del} hacen que concuerde.</p><div class="actions">' + (k.textos[g].cambiado ? '<button class="btn ghost" id="rctf">Volver al original</button>' : '') + '<button class="btn" id="rctg">Guardar</button></div>', (s2, c2) => {
+          const go = async d => { if (await command(async () => { S.rc48 = await api('recTexto', Object.assign({ t: k.t, g: g }, d), 60000); }, 'Texto guardado')) { c2(); close(); draw(); rc48Sheet(k.id, draw); } };
+          $('#rctg', s2).onclick = () => go({ asunto: $('#rcta', s2).value, titulo: $('#rctt', s2).value, texto: $('#rctm', s2).value });
+          const f = $('#rctf', s2); if (f) f.onclick = () => go({ fabrica: true });
+        }); };
+    });
+}
+async function rc48Prueba(d) { let r; if (await command(async () => { r = await api('recPrueba', d, 60000); }, '')) toast('Prueba enviada a ' + r.a); }
+/* Al abrir WhatsApp queda apuntado, para no pedírselo dos veces */
+function rc48WaBind(box, done) { $$('[data-rcwa]', box).forEach(a => a.addEventListener('click', () => { const d = { id: a.dataset.rcwa, que: a.dataset.que, camp: a.dataset.camp }; setTimeout(async () => { if (await command(async () => { S.rc48 = await api('recWa', d, 60000); }, 'Apuntado')) { if (S.midia && S.midia.hoy) S.midia.hoy.resenasWa = (S.midia.hoy.resenasWa || []).filter(x => x.id !== d.id); done(); } }, 600); })); }
+VIEWS.recordatorios = function () {
+  if (!isDir()) return { title: 'Reseñas y temporada', back: true, html: '<div class="card empty">Solo dirección.</div>' };
+  if (!SRV448()) return { title: 'Reseñas y temporada', back: true, html: '<div class="card empty">Falta poner el servidor nuevo (4.48.0).</div>' };
+  return { title: 'Reseñas y temporada', back: true, html: '<div id="rc48" class="stack">' + (S.rc48 ? rc48Html(S.rc48) : '<div class="card empty">Cargando…</div>') + '</div>', mount: el => {
+    const box = $('#rc48', el);
+    const draw = () => { if (!document.body.contains(box) || !S.rc48) return; box.innerHTML = rc48Html(S.rc48); wire(); };
+    const cfg = (id, k) => { const i = $(id, box); if (i) i.onchange = async () => { const d = {}; d[k] = i.checked; if (!(await command(async () => { S.rc48 = await api('recCfg', d, 60000); }, 'Guardado'))) i.checked = !i.checked; draw(); }; };
+    const wire = () => {
+      cfg('#rcres', 'resenaAuto'); cfg('#rcsi', 'siempre');
+      $('#rcver', box).onclick = () => sheet('Así pide la reseña', rc48Mail(S.rc48.resena.ejemplo) + '<p class="tiny muted" style="margin-top:10px">Se le pide a todos los particulares, como mucho una vez cada 4 meses. Google no deja pedirla solo a los contentos ni dar nada a cambio. Si alguien firma con observaciones, le sale 4 días después, para que te dé tiempo a llamarle.</p>');
+      $$('[data-rcpr]', box).forEach(b => b.onclick = () => rc48Prueba({ que: 'resena' }));
+      $$('[data-rck]', box).forEach(b => b.onclick = () => rc48Sheet(b.dataset.rck, draw));
+      rc48WaBind(box, draw);
+    };
+    if (S.rc48) wire();
+    api('recPanel', {}, 60000).then(x => { S.rc48 = x; draw(); }).catch(e => { if (!S.rc48) box.innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+  } };
+};
 
 start();
 

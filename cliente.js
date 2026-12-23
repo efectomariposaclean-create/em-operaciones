@@ -621,6 +621,18 @@ function viewInvite(m) {
     catch (e) { busy(b, false); toast(e.message, true); }
   };
 }
+/* v4.48 · Baja de avisos y ofertas desde el enlace del correo (un toque, y se puede deshacer) */
+async function viewBaja(t) {
+  APP.innerHTML = '<div class="spin"></div>';
+  let r; try { r = await api('pBaja', { t: t, accion: 'ver' }); } catch (e) { return viewError(e.message); }
+  const draw = () => {
+    APP.innerHTML = top('Tus avisos', 'Efecto Mariposa Clean', '') + '<div class="pad"><div class="card" style="display:flex;flex-direction:column;gap:12px">' + (r.baja
+      ? '<b style="color:var(--navy);font-size:17px">Hecho, no te escribiremos más para esto</b><p class="small muted" style="margin:0">Solo recibirás lo que tenga que ver con tus servicios: presupuestos, citas y facturas.</p><button class="btn ghost" id="bjg">Ha sido sin querer, quiero recibirlos</button>'
+      : '<b style="color:var(--navy);font-size:17px">¿Quieres dejar de recibir avisos y ofertas?</b><p class="small muted" style="margin:0">Son solo unos pocos correos al año. Seguirás recibiendo lo de tus servicios: presupuestos, citas y facturas.</p><button class="btn" id="bjg">Sí, darme de baja</button><a class="btn ghost" href="#">No, me quedo</a>') + '</div></div>';
+    $('#bjg').onclick = async () => { const b = $('#bjg'); busy(b, true); try { r = await api('pBaja', { t: t, accion: r.baja ? 'alta' : 'baja' }); draw(); } catch (e) { busy(b, false); toast(e.message, true); } };
+  };
+  draw();
+}
 async function viewMagic(m) {
   APP.innerHTML = '<div class="spin"></div>';
   try { setSession(await api('pMagic', { m: m })); history.replaceState(null, '', location.pathname + '#area'); toast('Has entrado. Puedes poner una contraseña nueva en «Mi cuenta».'); route(); }
@@ -1049,7 +1061,7 @@ const asisAv = () => '<span class="asav" aria-hidden="true"><svg viewBox="0 0 24
 async function asisInfo() { if (ASIS.info) return ASIS.info; try { ASIS.info = await api('pAsisInfo', {}); } catch (e) { ASIS.info = { activo: false, nombre: 'Aurora' }; } return ASIS.info; }
 function asisFab() {
   const old = document.getElementById('asisfab'); if (old) old.remove();
-  const busy = () => /^#(asis|presupuesto|datos|nuevo|bono=|s=|inv=|entrar|registro|olvido)/.test(location.hash) || document.querySelector('.bar');
+  const busy = () => /^#(asis|presupuesto|datos|nuevo|bono=|s=|inv=|baja=|entrar|registro|olvido)/.test(location.hash) || document.querySelector('.bar');
   if (busy()) return;
   asisInfo().then(i => { if (!i.activo || busy() || document.getElementById('asisfab')) return;
     const visto = sessionStorage.getItem('asisVisto');
@@ -1123,6 +1135,7 @@ function route() {
   if (h.indexOf('recep=') === 0) return viewRecep(h.slice(6));
   if (h.indexOf('m=') === 0) return viewMagic(h.slice(2));
   if (h.indexOf('inv=') === 0) return viewInvite(h.slice(4));
+  if (h.indexOf('baja=') === 0) return viewBaja(h.slice(5));
   if (h.indexOf('bono=') === 0) return viewBonoUsar(h.slice(5));
   if (h.indexOf('ver=') === 0) { S.preview = true; S.token = h.slice(4); S.me = null; history.replaceState(null, '', location.pathname + '#area'); return viewArea(); }
   if (h.indexOf('info=') === 0) return viewInfo(h.slice(5));
