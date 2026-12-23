@@ -839,3 +839,6 @@ body:has(.scrim) #dirfab{display:none}
 .rc48f{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.rc48f summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--muted)}
 .rc48b{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.rc48b .btn{width:100%;justify-content:center}
 #rc48 .li .chip,#rc48 .rc48c .chip{flex:none}
+.rc48v{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.rc48v button{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:#fff;color:var(--navy);font-weight:700;font-size:12.5px;cursor:pointer}
+.rc48v button.on{background:var(--navy);border-color:var(--navy);color:#fff}
