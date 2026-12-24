@@ -14,6 +14,23 @@
 
 const CFG = window.EM_CONFIG || {};
 const VERSION = '4.48.1';
+/* v4.48.1b · Fichas con varios teléfonos («… / …», «WhatsApp …»): cada botón usa un solo número.
+   Llamar: el primero. WhatsApp: el que lo diga; si no, el primer móvil. */
+function telsDe(t) {
+  const L = [];
+  String(t || '').split(/[\/,;|]|\s{2,}/).forEach(p => {
+    const d = p.replace(/[^\d+]/g, ''), n = d.replace(/\D/g, ''), wa = /whats/i.test(p), eti = p.replace(/[\d+().\-\s]+/g, ' ').trim().slice(0, 30);
+    if (d[0] === '+' && d.indexOf('+34') !== 0) { if (n.length >= 8) L.push({ n: d, wa: wa, eti: eti }); return; }   // de otro país: tal cual
+    (n.match(/(?:34)?[6-9]\d{8}/g) || (n.length >= 9 ? [n] : [])).forEach(x => L.push({ n: x.length === 11 ? '+' + x : x, wa: wa, eti: eti }));
+  });
+  return L;
+}
+function telVer(n) { return String(n).replace(/^\+?(34)?(\d{3})(\d{3})(\d{3})$/, (m, a, b, c, d) => (a ? '+34 ' : '') + b + ' ' + c + ' ' + d); }
+function telLlama(t) { const L = telsDe(t); return L.length ? L[0].n : String(t || '').replace(/[^\d+]/g, ''); }
+function waNum(t) {
+  const L = telsDe(t), x = L.find(e => e.wa) || L.find(e => /^(\+34)?[67]\d{8}$/.test(e.n)) || L[0];
+  return (x ? x.n : String(t || '')).replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+}
 const ROOT = document.getElementById('root');
 
 /* ============================ Utilidades ============================ */
@@ -1558,7 +1575,7 @@ async function shareTracking(s) {
   if (!(await command(async () => { r = await api('shareLink', { id: s.id }); }))) return;
   const plate = s.matricula || s.chasis;
   const msg = 'Hola, aquí puedes seguir el servicio de tu vehículo ' + plate + ' con Efecto Mariposa: ' + r.url;
-  const tel = String(r.telefono || '').replace(/[^0-9]/g, '');
+  const tel = waNum(r.telefono);
   sheet('Compartir seguimiento', '<p class="small muted">Enlace privado de ' + esc(plate) + '. Muestra el avance, las fotos y las incidencias visibles. ' + (r.expires ? 'Disponible hasta el ' + esc(fDate(r.expires)) + '.' : 'Seguirá activo hasta ' + 15 + ' días después de la entrega.') + '</p>' +
     '<input class="in" id="shu" readonly value="' + esc(r.url) + '" style="margin-top:10px;font-size:13px">' +
     '<div class="actions" style="flex-wrap:wrap"><button class="btn ghost" id="shc">' + icon('copy', 's') + 'Copiar</button><a class="btn green" target="_blank" rel="noopener" href="https://wa.me/' + (tel.length >= 9 ? (tel.length === 9 ? '34' + tel : tel) : '') + '?text=' + encodeURIComponent(msg) + '">' + icon('chat', 's') + 'WhatsApp</a>' +
@@ -2496,7 +2513,7 @@ function comPlantilla(c, k) {
 }
 function comAsunto(k) { return { nuevo: 'Limpieza profesional de autocaravanas · Efecto Mariposa', cerrar: 'Tu presupuesto de Efecto Mariposa', no: 'Nueva temporada · Efecto Mariposa' }[k] || 'Efecto Mariposa Clean'; }
 function comCard(c) {
-  const e = comEstado(c), r = resumen(c), tel = String(c.telefono || '').replace(/[^\d]/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const e = comEstado(c), r = resumen(c), tel = waNum(c.telefono), telc = telLlama(c.telefono);
   const txt = comPlantilla(c, e.k), mail = String(c.email || '').split(/[\s,;]+/)[0], u = ultimaConv(c);
   const d = c.proxFecha ? C.days(c.proxFecha) : null;
   const when = d == null ? 'Sin fecha' : d < 0 ? 'Hace ' + (-d) + ' d' : d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : C.dShort(c.proxFecha);
@@ -2505,7 +2522,7 @@ function comCard(c) {
   const ab = (h, ic, t, cls, blank) => '<a class="cab ' + cls + '"' + (blank ? ' target="_blank" rel="noopener"' : '') + ' href="' + h + '">' + icon(ic, 's') + t + '</a>';
   return '<div class="ccard' + (d != null && d < 0 ? ' late' : '') + '"><a class="cch" href="#/contacto/' + esc(c.id) + '"><span class="cav">' + esc(initials(c.nombre)) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(c.nombre) + '</b><div class="cchips"><span class="cc">' + esc(c.tipo || 'Prospecto') + '</span><span class="cc ' + EST[1] + '">' + EST[0] + (e.intentos ? ' · ' + e.intentos + '/3' : '') + '</span>' + (c.prioridad === 'A' ? '<span class="cc a">Prioridad A</span>' : '') + (c.importe && e.k === 'cerrar' ? '<span class="cc w">' + C.eur0(c.importe) + '</span>' : '') + '</div></div>' + (vk ? '<span class="cveh">' + veh(vk) + '</span>' : '') + '</a>' +
     '<a class="cnext" href="#/contacto/' + esc(c.id) + '">' + icon('chev', 's') + '<div class="grow" style="min-width:0"><b>' + esc(c.proxAccion || r.hacer) + (c.contacto ? ' · con ' + esc(c.contacto) : '') + '</b>' + (u ? '<span>' + esc(u) + '</span>' : '') + '</div><em class="' + (d == null || d < 0 ? 'bad' : d === 0 ? 'warn' : '') + '">' + esc(when) + '</em></a>' +
-    '<div class="cacts">' + (tel ? ab('tel:+' + esc(tel), 'phone', 'Llamar', 'g') + ab('https://wa.me/' + esc(tel) + '?text=' + encodeURIComponent(txt), 'whatsapp', 'WhatsApp', 'g', true) : '') + (mail ? ab('mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean\n614 065 526'), 'mail', 'Correo', 'n') : '') +
+    '<div class="cacts">' + (tel ? ab('tel:' + esc(telc), 'phone', 'Llamar', 'g') + ab('https://wa.me/' + esc(tel) + '?text=' + encodeURIComponent(txt), 'whatsapp', 'WhatsApp', 'g', true) : '') + (mail ? ab('mailto:' + esc(mail) + '?subject=' + encodeURIComponent(comAsunto(e.k)) + '&body=' + encodeURIComponent(txt + '\n\nUn saludo,\nEnrique · Efecto Mariposa Clean\n614 065 526'), 'mail', 'Correo', 'n') : '') +
     (e.k === 'no' ? '<button class="cab o" data-react="' + esc(c.id) + '">' + icon('refresh', 's') + 'Reintentar</button>' : '<button class="cab o" data-reg="' + esc(c.id) + '">' + icon('check', 's') + 'Hecho</button>') + '</div></div>';
 }
 function comLunes() { const d = new Date(C.hoy() + 'T12:00:00Z'), w = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - w); return d.toISOString().slice(0, 10); }
@@ -2555,7 +2572,7 @@ function prospectCard(c) {
   const r = resumen(c);
   return '<div class="card pcard"><a class="row between" href="#/contacto/' + esc(c.id) + '" style="text-decoration:none;color:inherit;align-items:flex-start;gap:8px"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block;font-size:15px">' + esc(c.nombre) + '</b><div class="small muted">' + esc(r.estado) + '</div></div>' + whenChip(c.proxFecha) + '</a>' +
     '<div class="todo">' + icon('chev', 's') + '<span>' + esc(r.hacer.length > 110 ? r.hacer.slice(0, 104).replace(/\s+\S*$/, '') + '…' : r.hacer) + '</span></div>' +
-    '<div class="row" style="gap:6px;margin-top:8px">' + (c.telefono ? '<a class="btn sm ghost" href="tel:' + esc(String(c.telefono).replace(/[^\d+]/g, '')) + '">' + icon('phone', 's') + 'Llamar</a><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + esc(String(c.telefono).replace(/[^\d]/g, '').replace(/^(?!34)(\d{9})$/, '34$1')) + '">' + icon('whatsapp', 's') + 'WhatsApp</a>' : '') + '<button class="btn sm green" data-reg="' + esc(c.id) + '" style="margin-left:auto">' + icon('check', 's') + 'Hecho</button></div></div>';
+    '<div class="row" style="gap:6px;margin-top:8px">' + (c.telefono ? '<a class="btn sm ghost" href="tel:' + esc(telLlama(c.telefono)) + '">' + icon('phone', 's') + 'Llamar</a><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + esc(waNum(c.telefono)) + '">' + icon('whatsapp', 's') + 'WhatsApp</a>' : '') + '<button class="btn sm green" data-reg="' + esc(c.id) + '" style="margin-left:auto">' + icon('check', 's') + 'Hecho</button></div></div>';
 }
 function whenChip(day) {
   if (!day) return '<span class="chip">Sin fecha</span>';
@@ -2572,7 +2589,7 @@ function factChip(f) { return '<span class="chip ' + ({ Cobrada: 'ok', Parcial: 
 function crmWait(title) { loadCrm(); return { title: title, back: false, html: '<div class="card empty">' + icon('refresh') + '<p>Cargando…</p></div>' }; }
 function rowLink(to, main, sub, right) { return '<a class="li row-l" href="#/' + to + '"><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + main + '</b><div class="small muted ellipsis">' + sub + '</div></div>' + (right || '') + '</a>'; }
 function telLinks(tel, email) {
-  const t = String(tel || '').replace(/[^\d+]/g, ''), w = t.replace(/^\+/, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const t = telLlama(tel), w = waNum(tel);
   return '<div class="row" style="gap:6px;flex-wrap:wrap">' + (t ? '<a class="btn sm ghost" href="tel:' + esc(t) + '">' + icon('phone', 's') + 'Llamar</a><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + esc(w) + '">' + icon('whatsapp', 's') + 'WhatsApp</a>' : '') + (email ? '<a class="btn sm ghost" href="mailto:' + esc(String(email).split(/[\s,;]+/)[0]) + '">' + icon('mail', 's') + 'Correo</a>' : '') + '</div>';
 }
 function noteHtml(n, ctx) {
@@ -2599,9 +2616,9 @@ function bindNoteEdit(el, notas) {
 }
 /* Ficha: contacto en filas con su botón, y próxima acción destacada. */
 function contactRows(tel, email, dir) {
-  const t = String(tel || '').replace(/[^\d+]/g, ''), w = t.replace(/^\+/, '').replace(/^(?!34)(\d{9})$/, '34$1'), m = String(email || '').split(/[\s,;]+/)[0];
+  const P = telsDe(tel), t = telLlama(tel), w = waNum(tel), m = String(email || '').split(/[\s,;]+/)[0];
   const row = (ic, lbl, val, href, act, blank, cp) => '<div class="crow"><span class="cri">' + icon(ic, 's') + '</span><div class="grow" style="min-width:0"><small>' + lbl + '</small><b class="ellipsis" style="display:block">' + esc(val) + '</b></div>' + (cp ? '<button class="iconbtn" data-copy="' + esc(val) + '" aria-label="Copiar">' + icon('copy', 's') + '</button>' : '') + (href ? '<a class="btn sm ghost" href="' + href + '"' + (blank ? ' target="_blank" rel="noopener"' : '') + '>' + act + '</a>' : '') + '</div>';
-  return '<div class="crows">' + (t ? row('phone', 'Teléfono', tel, 'tel:' + esc(t), 'Llamar', false, true) + row('whatsapp', 'WhatsApp', tel, 'https://wa.me/' + esc(w), 'Escribir', true) : '<div class="crow"><span class="cri">' + icon('phone', 's') + '</span><span class="small muted">Sin teléfono · añádelo con el lápiz</span></div>') +
+  return '<div class="crows">' + (t ? (P.length > 1 ? P.map((x, i) => row('phone', 'Teléfono ' + (i + 1) + (x.eti ? ' · ' + esc(x.eti) : ''), telVer(x.n), 'tel:' + esc(x.n), 'Llamar', false, true)).join('') : row('phone', 'Teléfono', tel, 'tel:' + esc(t), 'Llamar', false, true)) + row('whatsapp', 'WhatsApp', P.length > 1 ? telVer('+' + w) : tel, 'https://wa.me/' + esc(w), 'Escribir', true) : '<div class="crow"><span class="cri">' + icon('phone', 's') + '</span><span class="small muted">Sin teléfono · añádelo con el lápiz</span></div>') +
     (m ? row('mail', 'Correo', m, 'mailto:' + esc(m), 'Enviar', false, true) : '<div class="crow"><span class="cri">' + icon('mail', 's') + '</span><span class="small muted">Sin correo</span></div>') +
     (dir ? row('pin', 'Dirección', dir, 'https://www.google.com/maps/search/' + encodeURIComponent(dir), 'Mapa', true) : '') + '</div>';
 }
@@ -3133,7 +3150,7 @@ function dirActCard(a, i) {
   return '<div class="dxa"><b>' + T[0] + '</b><p class="small" style="margin:4px 0 0">' + det + '</p>' + st + '</div>';
 }
 async function dirDo(a) {
-  if (a.tipo === 'whatsapp') { const t = String(a.telefono || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'); window.open('https://wa.me/' + t + '?text=' + encodeURIComponent(a.texto || ''), '_blank'); return; }
+  if (a.tipo === 'whatsapp') { const t = waNum(a.telefono); window.open('https://wa.me/' + t + '?text=' + encodeURIComponent(a.texto || ''), '_blank'); return; }
   if (a.tipo === 'nota') { if (a.kind === 'cliente') await api('clientCrm', { id: a.id, nota: a.texto, canal: a.canal || 'Nota' }); else await api('contactNote', { id: a.id, texto: a.texto, canal: a.canal || 'Nota' }); }
   else if (a.tipo === 'proxima') { if (a.kind === 'cliente') await api('clientCrm', { id: a.id, proxAccion: a.accion, proxFecha: a.fecha }); else await api('contactSave', { id: a.id, proxAccion: a.accion, proxFecha: a.fecha }); }
   else if (a.tipo === 'prospecto') { const r = await api('contactSave', { nombre: a.nombre, telefono: a.telefono, vehiculo: a.vehiculo, tipo: a.tipoCliente || 'Particular', fase: 'Nuevo', proxAccion: a.accion || 'Primer contacto', proxFecha: a.fecha || shiftDay(madridDay(), 1), origen: 'Asistente' }); if (a.nota && r && r.id) await api('contactNote', { id: r.id, texto: a.nota, canal: 'Nota' }); }
@@ -3717,7 +3734,7 @@ async function loadAtender() {
       '<input class="in" id="gsearch" placeholder="Buscar persona: nombre, teléfono o matrícula" autocomplete="off" style="margin-top:8px"><div id="gres"></div>' +
       blocks.map(b => '<details style="margin-top:10px"' + (S.ui['at_' + b[0]] ? ' open' : '') + ' data-at="' + b[0] + '"><summary class="row" style="gap:6px;cursor:pointer;list-style:none"><span class="chip ' + b[2] + '">' + A[b[0]].length + '</span><b class="small grow">' + esc(b[1]) + '</b>' + icon('chev', 's') + '</summary>' + A[b[0]].slice(0, 30).map(x => '<a class="li" href="#/' + esc(b[3](x)) + '" style="padding:8px 0;display:flex;align-items:center;gap:8px;text-decoration:none;color:inherit"><div class="grow small">' + esc(b[4](x)) + '</div>' + (b[0] === 'sinSolicitud' && x.telefono ? '<span class="btn sm soft" data-wa="' + esc(x.telefono) + '" data-n="' + esc(String(x.nombre).split(' ')[0]) + '">WhatsApp</span>' : '') + icon('chev', 's') + '</a>').join('') + '</details>').join('') + '</div>';
     $$('[data-at]', box).forEach(d => d.ontoggle = () => { S.ui['at_' + d.dataset.at] = d.open; });
-    $$('[data-wa]', box).forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const t = String(b.dataset.wa).replace(/\D/g, ''); window.open('https://wa.me/' + (t.length === 9 ? '34' + t : t) + '?text=' + encodeURIComponent('Hola, ' + b.dataset.n + ' 😊 Soy Enrique, de Efecto Mariposa. Vi que creaste tu cuenta: ¿te ayudo a pedir tu presupuesto? Si tienes cualquier duda, dime y lo vemos.'), '_blank'); });
+    $$('[data-wa]', box).forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const t = waNum(b.dataset.wa); window.open('https://wa.me/' + (t.length === 9 ? '34' + t : t) + '?text=' + encodeURIComponent('Hola, ' + b.dataset.n + ' 😊 Soy Enrique, de Efecto Mariposa. Vi que creaste tu cuenta: ¿te ayudo a pedir tu presupuesto? Si tienes cualquier duda, dime y lo vemos.'), '_blank'); });
     const q = $('#gsearch', box);
     q.oninput = () => {
       const t = norm(q.value), out = $('#gres', box);
@@ -3849,7 +3866,7 @@ VIEWS.monedero = function () {
       $$('[data-bn]', sh).forEach(b => b.onclick = () => { nb = b.dataset.bn; nv = Number(b.dataset.bv); $$('[data-bn]', sh).forEach(x => x.classList.toggle('on', x === b)); });
       $('#bsv', sh).onclick = async () => { if (await command(() => api('walletSave', { tipo: 'bono', cliente: $('#bc', sh).value, nombre: nb, visitas: nv, caduca: $('#bk', sh).value }), 'Bono creado')) { close(); reload(); } };
     });
-    $('#gnew', el).onclick = () => sheet('Nuevo vale regalo', '<label class="f" style="margin-top:0">Código</label><input class="in" id="gc" placeholder="Automático: el siguiente VR' + new Date().getFullYear() + '…" style="text-transform:uppercase"><p class="tiny muted">Déjalo vacío para que salga el siguiente número. Escríbelo solo si ya lo diste (por ejemplo VR2026001).</p>' +
+    $('#gnew', el).onclick = () => sheet('Nuevo vale regalo', '<label class="f" style="margin-top:0">Código</label><input class="in" id="gc" placeholder="Automático: uno al azar, tipo EM-XXXX-XXXX" style="text-transform:uppercase"><p class="tiny muted">Déjalo vacío para que salga el siguiente número. Escríbelo solo si ya lo diste (por ejemplo VR2026001).</p>' +
       '<label class="f">Importe (€)</label><input class="in" id="gs" inputmode="decimal" placeholder="25"><div class="grid2"><div><label class="f">De (quien regala)</label><input class="in" id="gd" value="Efecto Mariposa"></div><div><label class="f">Para</label><input class="in" id="gp"></div></div>' +
       '<label class="f">Cliente (opcional, si ya lo es)</label><select class="in" id="gcl"><option value="">— Sin asignar: lo usa quien tenga el código —</option>' + D.clients().filter(c => c.tipo === 'particular').sort((a, b) => a.nombre.localeCompare(b.nombre)).map(c => '<option value="' + esc(c.id) + '">' + esc(c.nombre) + '</option>').join('') + '</select>' +
       '<label class="f">Correo de quien lo recibe (opcional, le enviamos el vale)</label><input class="in" id="ge" type="email"><label class="f">Caduca</label><input class="in" type="date" id="gk"><p class="tiny muted">Si lo dejas vacío, caduca dentro de 1 año.</p><div class="actions"><button class="btn" id="gsv">Crear vale</button></div>', (sh, close) => {
@@ -4063,7 +4080,7 @@ function usersSheet(x) {
         (c.clienteId ? '<span class="chip ok">Cliente</span>' : c.pendiente ? '<span class="chip warn">Sin activar</span>' : '<span class="chip">Sin servicio</span>') + '</div>' +
         '<div class="small muted">' + esc([c.email, c.telefono].filter(Boolean).join(' · ')) + '</div>' +
         '<div class="tiny muted" style="margin-top:2px">' + esc(c.tipo.charAt(0).toUpperCase() + c.tipo.slice(1)) + ' · alta ' + esc(fRelD(c.creado)) + ' · último acceso ' + esc(fRelD(c.ultimo)) + ' · ' + esc(c.procedencia) + (c.cliente ? ' · ' + esc(c.cliente) : '') + (c.ofertas ? ' · recibe ofertas' : '') + '</div>' +
-        '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + (c.clienteId ? '<button class="btn sm ghost" data-uc="' + esc(c.clienteId) + '">Ficha</button>' : '') + (c.telefono ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + esc(String(c.telefono).replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1')) + '">WhatsApp</a>' : '') + (c.email ? '<a class="btn sm ghost" href="mailto:' + esc(c.email) + '">Correo</a>' : '') + '</div></div>').join('') || '<p class="small muted" style="padding:10px 0">Nadie con ese filtro.</p>';
+        '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + (c.clienteId ? '<button class="btn sm ghost" data-uc="' + esc(c.clienteId) + '">Ficha</button>' : '') + (c.telefono ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + esc(waNum(c.telefono)) + '">WhatsApp</a>' : '') + (c.email ? '<a class="btn sm ghost" href="mailto:' + esc(c.email) + '">Correo</a>' : '') + '</div></div>').join('') || '<p class="small muted" style="padding:10px 0">Nadie con ese filtro.</p>';
       $$('[data-uf]', sh).forEach(b => b.onclick = () => { F = b.dataset.uf; draw(); });
       $$('[data-uc]', sh).forEach(b => b.onclick = () => { $$('.scrim').forEach(s => s.remove()); document.body.style.overflow = ''; go('ficha/' + b.dataset.uc); });
     };
@@ -4251,7 +4268,6 @@ function informeSheet() {
 /* ================================================================== */
 const SRV413 = () => verGE(srvVer(), [4, 13, 0].join('.'));
 const DIAS_N = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-const waNum = t => String(t || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
 
 /* ---------- Solicitud: reserva y cobros ---------- */
 const _sol0 = VIEWS.solicitud;
@@ -4342,7 +4358,7 @@ function agdHtml(x) {
     return '<div class="row between" style="margin-top:10px"><b class="small">' + g[0] + ' · ' + g[1].length + ' servicio' + (g[1].length > 1 ? 's' : '') + '</b>' + (ruta ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="' + esc(ruta) + '">' + icon('pin', 's') + 'Ruta</a>' : '') + '</div><div class="list">' +
       g[1].map(c => { const txt = 'Hola ' + String(c.nombre).split(' ')[0] + ', soy Enrique de Efecto Mariposa 🦋 Te recuerdo que ' + (g[0] === 'Hoy' ? 'hoy' : 'mañana') + (c.hora ? ' a las ' + c.hora : '') + ' vamos con tu vehículo (' + c.resumen + '). Si puedes, déjalo sin objetos personales, con la nevera vacía y los armarios accesibles. ' + (c.resto ? 'Al terminar quedan ' + c.resto.toFixed(2).replace('.', ',') + ' € por Bizum o transferencia. ' : '') + '¡Nos vemos!';
         return '<div class="li" style="display:block"><div class="row between" style="gap:8px"><div class="grow" style="min-width:0"><b>' + esc(c.hora || 'Sin hora') + ' · ' + esc(c.nombre) + '</b><div class="small muted ellipsis">' + esc(c.resumen + ' · ' + (c.direccion || c.lugar)) + '</div></div>' + (c.senal ? '<span class="chip ok">Señal ✓</span>' : '<span class="chip warn">Sin señal</span>') + '</div>' +
-          '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + (c.telefono ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + waNum(c.telefono) + '?text=' + encodeURIComponent(txt) + '">' + icon('whatsapp', 's') + 'Recordatorio</a><a class="btn sm ghost" href="tel:' + esc(c.telefono) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<a class="btn sm ghost" href="#/solicitud/' + esc(c.id) + '">Ver</a>' + (c.recordado ? '<span class="tiny muted" style="align-self:center">Correo de víspera enviado</span>' : '') + '</div></div>'; }).join('') + '</div>';
+          '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + (c.telefono ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + waNum(c.telefono) + '?text=' + encodeURIComponent(txt) + '">' + icon('whatsapp', 's') + 'Recordatorio</a><a class="btn sm ghost" href="tel:' + esc(telLlama(c.telefono)) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<a class="btn sm ghost" href="#/solicitud/' + esc(c.id) + '">Ver</a>' + (c.recordado ? '<span class="tiny muted" style="align-self:center">Correo de víspera enviado</span>' : '') + '</div></div>'; }).join('') + '</div>';
   }).join('') + '</div>';
 }
 function agdBind() {}
@@ -4433,14 +4449,14 @@ VIEWS.persona = function (r) {
   const u = S.data.users.find(x => x.id === r.id); if (!u) return VIEWS.equipo();
   const F = S.pf && S.pf.id === u.id ? S.pf : null;
   if (!F) { api('equipoFicha', { id: u.id }).then(x => { S.pf = x; if (route().name === 'persona') render(); }).catch(e => toast(e.message, true)); return { title: u.nombre, back: true, html: '<div class="card empty">Cargando su ficha…</div>' }; }
-  const tel = F.telefono, wa = String(tel || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const tel = F.telefono, wa = waNum(tel);
   const dC = F.carnet ? Math.round((Date.parse(F.carnet + 'T12:00:00Z') - Date.now()) / 864e5) : null;
   const H = F.horas, cont = F.horasContrato;
   const pend = F.tareas.filter(t => t.estado !== 'Hecha'), hechas = F.tareas.filter(t => t.estado === 'Hecha');
   const tRow = t => '<div class="li tkr' + (t.estado === 'Hecha' ? ' done' : '') + '" data-tk="' + esc(t.id) + '"><span class="tkc">' + (t.estado === 'Hecha' ? '✓' : '') + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(t.titulo) + '</b><div class="small muted">' + esc([t.tipo, t.fecha ? C.d(t.fecha) : 'Sin fecha'].join(' · ')) + '</div></div>' + icon('chev', 's') + '</div>';
   const html = '<div class="card phero"><span class="av" style="width:64px;height:64px;font-size:22px">' + esc(initials(u.nombre)) + '</span><div class="grow" style="min-width:0"><h2 style="margin:0">' + esc(u.nombre) + '</h2><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><span class="chip info">' + esc(F.eqRol || 'Sin rol') + '</span>' + (H.trabajandoAhora ? '<span class="chip ok">● Trabajando ahora</span>' : '') + (u.activo ? '' : '<span class="chip">Pausado</span>') + '</div></div><button class="btn sm ghost" id="ped">' + icon('edit', 's') + 'Editar</button></div>' +
     '<div class="card"><h2>' + icon('phone', 's') + ' Contacto</h2><div class="list">' +
-    '<div class="li"><div class="grow"><small class="muted">Teléfono</small><b style="display:block">' + esc(tel || '—') + '</b></div>' + (tel ? '<a class="btn sm ghost" href="tel:' + esc(tel) + '">Llamar</a><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' +
+    '<div class="li"><div class="grow"><small class="muted">Teléfono</small><b style="display:block">' + esc(tel || '—') + '</b></div>' + (tel ? '<a class="btn sm ghost" href="tel:' + esc(telLlama(tel)) + '">Llamar</a><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' +
     '<div class="li"><div class="grow"><small class="muted">Correo</small><b style="display:block;overflow-wrap:anywhere">' + esc(F.email || '—') + '</b></div>' + (F.email ? '<a class="btn sm ghost" href="mailto:' + esc(F.email) + '">Correo</a>' : '') + '</div>' +
     '<div class="li"><div class="grow"><small class="muted">Carné de conducir</small><b style="display:block">' + (F.carnet ? 'Caduca el ' + esc(C.d(F.carnet)) : 'Sin fecha') + '</b></div>' + (dC != null && dC < 60 ? '<span class="chip ' + (dC < 0 ? 'bad' : 'warn') + '">' + (dC < 0 ? 'Caducado' : 'Caduca en ' + dC + ' días') + '</span>' : '') + '</div></div></div>' +
     '<div class="card"><div class="row between"><h2>' + icon('clock', 's') + ' Horas</h2><a class="link small" href="#/horario">Control horario</a></div><div class="dpn">' +
@@ -4531,7 +4547,7 @@ VIEWS.clientes = function (r) {
   const T = [['part', 'Particulares', cs.filter(c => c.tipo !== 'empresa' && !(isCol(c) && c.colab.solo)).length], ['emp', 'Empresas', cs.filter(c => c.tipo === 'empresa').length + pendE.length], ['col', 'Colaboradores', cs.filter(isCol).length], ['pros', 'Prospectos', pros.length], ['inac', 'Inactivos', inac.length]];
   let extra = '';
   if (tab === 'pros') extra = '<div class="card list" style="padding:2px 14px;margin-top:10px">' + (pros.length ? pros.slice(0, 120).map(c => rowLink('contacto/' + c.id, esc(c.nombre), esc([c.tipo, c.fase, c.proxAccion ? c.proxAccion + (c.proxFecha ? ' · ' + C.dShort(c.proxFecha) : '') : ''].filter(Boolean).join(' · ')), faseChip(c.fase))).join('') : '<p class="small muted" style="padding:12px 0">Nadie.</p>') + '</div><a class="btn ghost wide" href="#/comercial" style="margin-top:10px">Abrir Comercial</a>';
-  if (tab === 'inac') extra = '<p class="small muted" style="margin:10px 2px 0">Clientes que llevan más de 6 meses sin venir. Un mensaje a tiempo los recupera.</p><div class="card list" style="padding:2px 14px;margin-top:8px">' + (inac.length ? inac.map(c => { const d = Math.round((Date.now() - Date.parse(String(c.ultimo).slice(0, 10) + 'T12:00:00Z')) / 864e5), wa = String(c.telefono || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'); return '<div class="li"><a class="grow" href="#/ficha/' + esc(c.id) + '" style="text-decoration:none;color:inherit;min-width:0"><b class="ellipsis" style="display:block">' + esc(c.nombre) + '</b><span class="small muted">Último servicio ' + esc(C.dShort(c.ultimo)) + ' · hace ' + Math.round(d / 30) + ' meses</span></a>' + (c.telefono ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola ' + String(c.contacto || c.nombre).split(' ')[0] + ', soy Enrique de Efecto Mariposa 🦋 Hace tiempo que no dejamos tu vehículo como nuevo. ¿Te reservo un hueco este mes? Esta semana tengo días libres.') + '">' + icon('whatsapp', 's') + 'Recuperar</a>' : '') + '</div>'; }).join('') : '<p class="small muted" style="padding:12px 0">Ninguno: ¡todos vuelven! 👏</p>') + '</div>';
+  if (tab === 'inac') extra = '<p class="small muted" style="margin:10px 2px 0">Clientes que llevan más de 6 meses sin venir. Un mensaje a tiempo los recupera.</p><div class="card list" style="padding:2px 14px;margin-top:8px">' + (inac.length ? inac.map(c => { const d = Math.round((Date.now() - Date.parse(String(c.ultimo).slice(0, 10) + 'T12:00:00Z')) / 864e5), wa = waNum(c.telefono); return '<div class="li"><a class="grow" href="#/ficha/' + esc(c.id) + '" style="text-decoration:none;color:inherit;min-width:0"><b class="ellipsis" style="display:block">' + esc(c.nombre) + '</b><span class="small muted">Último servicio ' + esc(C.dShort(c.ultimo)) + ' · hace ' + Math.round(d / 30) + ' meses</span></a>' + (c.telefono ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola ' + String(c.contacto || c.nombre).split(' ')[0] + ', soy Enrique de Efecto Mariposa 🦋 Hace tiempo que no dejamos tu vehículo como nuevo. ¿Te reservo un hueco este mes? Esta semana tengo días libres.') + '">' + icon('whatsapp', 's') + 'Recuperar</a>' : '') + '</div>'; }).join('') : '<p class="small muted" style="padding:12px 0">Ninguno: ¡todos vuelven! 👏</p>') + '</div>';
   const pendHtml = tab === 'emp' && pendE.length ? '<div class="banner warn" style="display:block;margin-top:10px"><b>' + pendE.length + ' empresa' + (pendE.length > 1 ? 's se han' : ' se ha') + ' dado de alta en el área</b><p class="small" style="margin:4px 0 0">Ya pueden pedir y reservar. Si es una flota que ya trabaja con vosotros, enlázala para que vea sus vehículos, fotos y albaranes.</p>' + pendE.map(a => '<div class="row" style="gap:8px;margin-top:8px;border-top:1px solid rgba(0,0,0,.08);padding-top:8px"><div class="grow"><b>' + esc(a.empresaNombre || a.nombre) + '</b><div class="small">' + esc([a.cif, a.nombre, a.telefono, a.email].filter(Boolean).join(' · ')) + '</div></div><button class="btn sm" data-enl="' + esc(a.id) + '">Enlazar</button></div>').join('') + '</div>' : '';
   v.html = '<div class="cltabs"><div class="chips cltb">' + T.map(t => '<button type="button" data-clt="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + ' · ' + t[2] + '</button>').join('') + '</div></div><div class="clwrap" data-tab="' + tab + '">' + (pendHtml + v.html.replace('<div class="kpis k4" style="margin-top:10px">', '<div class="kpis k4 clk" style="margin-top:10px">')) + extra + '</div>';
   const m = v.mount;
@@ -4619,7 +4635,7 @@ function agDraw(x) {
   const hoy = x.hoy, G = [['Atrasado', i => i.fecha && i.fecha < hoy, 'bad'], ['Hoy', i => i.fecha === hoy, 'warn'], ['Próximos días', i => i.fecha > hoy, ''], ['Sin fecha', i => !i.fecha, '']];
   if (n) n.textContent = x.items.filter(i => !i.fecha || i.fecha <= hoy).length;
   const ic = k => k === 'tarea' ? 'tasks2' : k === 'cliente' ? 'building' : 'target';
-  b.innerHTML = x.items.length ? G.map(g => { const L = x.items.filter(g[1]); return L.length ? '<div class="agg"><b class="small ' + g[2] + '">' + g[0] + ' · ' + L.length + '</b>' + L.slice(0, 40).map(i => { const wa = String(i.tel || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'); return '<div class="agi" data-pk="' + i.kind + '" data-pi="' + esc(i.id) + '"><span class="ic">' + icon(ic(i.kind), 's') + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(i.nombre) + '</b><span class="small muted">' + esc(i.accion) + (i.fecha && g[0] !== 'Hoy' ? ' · ' + esc(C.dShort(i.fecha)) : '') + '</span></div>' + (i.tel ? '<a class="ib" href="tel:' + esc(i.tel) + '" aria-label="Llamar">' + icon('phone', 's') + '</a><a class="ib" target="_blank" rel="noopener" href="https://wa.me/' + wa + '" aria-label="WhatsApp">' + icon('whatsapp', 's') + '</a>' : '') + '</div>'; }).join('') + '</div>' : ''; }).join('') : '<p class="small muted">Nada pendiente. 👌</p>';
+  b.innerHTML = x.items.length ? G.map(g => { const L = x.items.filter(g[1]); return L.length ? '<div class="agg"><b class="small ' + g[2] + '">' + g[0] + ' · ' + L.length + '</b>' + L.slice(0, 40).map(i => { const wa = waNum(i.tel); return '<div class="agi" data-pk="' + i.kind + '" data-pi="' + esc(i.id) + '"><span class="ic">' + icon(ic(i.kind), 's') + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(i.nombre) + '</b><span class="small muted">' + esc(i.accion) + (i.fecha && g[0] !== 'Hoy' ? ' · ' + esc(C.dShort(i.fecha)) : '') + '</span></div>' + (i.tel ? '<a class="ib" href="tel:' + esc(telLlama(i.tel)) + '" aria-label="Llamar">' + icon('phone', 's') + '</a><a class="ib" target="_blank" rel="noopener" href="https://wa.me/' + wa + '" aria-label="WhatsApp">' + icon('whatsapp', 's') + '</a>' : '') + '</div>'; }).join('') + '</div>' : ''; }).join('') : '<p class="small muted">Nada pendiente. 👌</p>';
   $$('[data-pi]', b).forEach(e => e.onclick = ev => { if (ev.target.closest('a')) return; const k = e.dataset.pk, id = e.dataset.pi; if (k === 'contacto') go('contacto/' + id); else if (k === 'cliente') go('ficha/' + id); else api('tareasList', { todas: true }).then(L => tareaSheet(L.find(t => t.id === id) || { id: id })); });
 }
 
@@ -4772,7 +4788,7 @@ VIEWS.contacto = function (r) {
   if (!S.sols) loadSols();
   const csols = (S.sols || []).filter(x => x.contacto === c.id);
   const e = comEstado(c), u = ultimaConv(c), d = c.proxFecha ? C.days(c.proxFecha) : null;
-  const tel = String(c.telefono || '').replace(/[^\d+]/g, ''), wa = tel.replace(/^\+/, '').replace(/^(?!34)(\d{9})$/, '34$1'), mail = String(c.email || '').split(/[\s,;]+/)[0];
+  const tel = telLlama(c.telefono), wa = waNum(c.telefono), mail = String(c.email || '').split(/[\s,;]+/)[0];
   const txt = comPlantilla(c, e.k);
   const lleva = quien(c.responsable);
   const html =
@@ -5047,7 +5063,7 @@ VIEWS.clientes = function (r) {
   const L = base.filter(x => okRel(x) && okTipo(x) && okFrio(x)).sort((a, b) => q ? a.nombre.localeCompare(b.nombre, 'es') : String(b.last).localeCompare(String(a.last)) || a.nombre.localeCompare(b.nombre, 'es'));
   const lim = U.cLim || 80;
   const pendE = ((S.dpx && S.dpx.cuentas) || []).filter(c => c.enlazar);
-  const wa = t => String(t || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const wa = waNum;
   const html = '<div class="row" style="gap:8px"><div class="search grow"><input class="in" id="clq" type="search" placeholder="Buscar por nombre, teléfono o correo" value="' + esc(U.clQ || '') + '"></div><button class="btn green" id="clnew2">' + icon('plus') + '<span class="hide-s">Nueva ficha</span></button></div>' +
     '<div class="fpills cseg">' + [['todos', 'Todos'], ['clientes', 'Clientes'], ['pros', 'Prospectos'], ['colab', 'Colaboradores'], ['arch', 'Archivados']].map(t => '<button data-crel="' + t[0] + '" class="' + (rel === t[0] ? 'on' : '') + '">' + t[1] + ' · ' + cnt(t[0]) + '</button>').join('') + '</div>' +
     '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><div class="chips">' + [['', 'Empresas y particulares'], ['emp', '🏢 Empresas'], ['par', '👤 Particulares']].map(t => '<button data-ctp="' + t[0] + '" class="' + (tipo === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div><button class="chipt' + (frio ? ' on' : '') + '" id="cfrio">❄️ Sin contacto en más de 12 meses</button></div>' +
@@ -5104,7 +5120,7 @@ function plantillasCli(cl) {
   return T;
 }
 function mensajeSheet(cl) {
-  const T = plantillasCli(cl), tel = String(cl.telefono || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'), mail = String(cl.email || '').split(/[\s,;]+/)[0];
+  const T = plantillasCli(cl), tel = waNum(cl.telefono), mail = String(cl.email || '').split(/[\s,;]+/)[0];
   sheet('Mensaje para ' + cl.nombre, '<p class="small muted" style="margin-top:0">La app lo propone; tú lo revisas y lo envías. No se manda nada solo.</p><div class="chips">' + T.map((t, i) => '<button type="button" data-mt="' + i + '" class="' + (i ? '' : 'on') + '">' + t[1] + '</button>').join('') + '</div><textarea class="in" id="mtx" rows="7" style="margin-top:10px">' + esc(T[0][2]) + '</textarea>' +
     '<div class="actions" style="flex-wrap:wrap;gap:8px"><button class="btn ghost" id="mcp">' + icon('copy', 's') + 'Copiar</button>' + (mail ? '<button class="btn ghost" id="mml">' + icon('mail', 's') + 'Correo</button>' : '') + (tel ? '<button class="btn green" id="mwa">' + icon('whatsapp', 's') + 'WhatsApp</button>' : '') + '</div>', (sh, close) => {
       $$('[data-mt]', sh).forEach(b => b.onclick = () => { $('#mtx', sh).value = T[Number(b.dataset.mt)][2]; $$('[data-mt]', sh).forEach(x => x.classList.toggle('on', x === b)); });
@@ -5120,7 +5136,7 @@ VIEWS.ficha = function (r) {
   if (!SRV418() || !v || !v.html || !S.crm) return v;
   const cl = C.client(r.id); if (!cl) return v;
   const crm = cl.crm || {}, it = cliItem(cl), d = crm.proxFecha ? C.days(crm.proxFecha) : null, u = ultimaConv(it);
-  const tel = String(cl.telefono || '').replace(/[^\d+]/g, ''), wa = tel.replace(/^\+/, '').replace(/^(?!34)(\d{9})$/, '34$1'), mail = String(cl.email || '').split(/[\s,;]+/)[0];
+  const tel = telLlama(cl.telefono), wa = waNum(cl.telefono), mail = String(cl.email || '').split(/[\s,;]+/)[0];
   const rec = recomendado(cl), cad = Number(crm.cadencia) || 0;
   const box = '<div class="nx2' + (d != null && d < 0 ? ' late' : !crm.proxAccion ? ' none' : '') + '" style="margin-top:10px"><div class="row between" style="gap:8px"><small>PRÓXIMA ACCIÓN</small>' + (crm.proxFecha ? whenChip(crm.proxFecha) : '') + '</div><b>' + esc(crm.proxAccion || 'Sin próxima acción') + '</b>' + (crm.proxFecha ? '<span>' + esc(fDate(crm.proxFecha + 'T12:00:00Z')) + '</span>' : '<span>Registra lo que hagas y pon el siguiente paso</span>') + (u ? '<p class="nx2u">Última vez: ' + esc(u) + '</p>' : '') +
     '<div class="nx2a">' + (tel ? '<a class="nxb" data-go2="Llamada" href="tel:' + esc(tel) + '">' + icon('phone') + '<span>Llamar</span></a><a class="nxb" data-go2="WhatsApp" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '">' + icon('whatsapp') + '<span>WhatsApp</span></a>' : '') + (mail ? '<a class="nxb" data-go2="Correo" href="mailto:' + esc(mail) + '">' + icon('mail') + '<span>Correo</span></a>' : '') + '<button class="nxb g" id="freg">' + icon('check') + '<span>Registrar</span></button></div>' +
@@ -5365,7 +5381,7 @@ VIEWS.persona = function (r) {
   if (!v || !v.html || !S.pf || S.pf.id !== r.id) return v;
   const F = S.pf, u = S.data.users.find(x => x.id === r.id) || {}, url = location.origin + location.pathname;
   const txt = 'Hola ' + String(u.nombre || '').split(' ')[0] + ', ya tienes tu acceso a la app de Efecto Mariposa 🦋\n\n1) Entra aquí: ' + url + '\n2) Tu PIN: te lo paso aparte (no lo compartas).\n3) En el móvil, ábrela en Chrome o Safari y pulsa «Añadir a pantalla de inicio» para tenerla como una app.\n\nDentro tienes tu agenda, tus servicios, el almacén, tu jornada y tus documentos. Y para cualquier duda, Aurora (el botón verde): le puedes hablar o mandarle una foto.\n\nEnrique';
-  const wa = String(F.telefono || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+  const wa = waNum(F.telefono);
   const box = '<div class="card"><h2>📲 Enviar acceso</h2><p class="small muted" style="margin:4px 0 8px">Le llega el enlace de la app y cómo instalarla. El PIN mándaselo aparte.</p><div class="row" style="gap:8px;flex-wrap:wrap">' + (wa ? '<a class="btn green" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) + '">' + icon('whatsapp', 's') + 'WhatsApp</a>' : '') + (F.email ? '<a class="btn ghost" href="mailto:' + esc(F.email) + '?subject=' + encodeURIComponent('Tu acceso a la app de Efecto Mariposa') + '&body=' + encodeURIComponent(txt) + '">' + icon('mail', 's') + 'Correo</a>' : '') + '<button class="btn ghost" id="pcopy">' + icon('copy', 's') + 'Copiar enlace</button></div></div>';
   v.html = v.html.replace('<div class="card"><h2>' + icon('phone', 's') + ' Contacto</h2>', box + '<div class="card"><h2>' + icon('phone', 's') + ' Contacto</h2>');
   const m = v.mount; v.mount = el => { if (m) m(el); const c = $('#pcopy', el); if (c) c.onclick = () => { try { navigator.clipboard.writeText(url); toast('Enlace copiado'); } catch (e) { toast(url); } }; };
@@ -6120,7 +6136,7 @@ function llHead(b) {
   const web = b.web ? ' · <a href="' + esc(/^https?:/.test(b.web) ? b.web : 'https://' + b.web) + '" target="_blank" rel="noopener">web ›</a>' : '';
   return '<div class="cpchips"><span class="chip info">📞 Llamada</span>' + (b.grupoNombre ? '<span class="chip cpg">' + esc(b.grupoNombre) + '</span>' : '') + (Number(b.intentos) ? '<span class="chip warn">Intento ' + (Number(b.intentos) + 1) + '</span>' : '') + '</div><b class="cpn">' + esc(b.nombre) + '</b>' +
     (b.motivo ? '<div class="small" style="margin-top:2px">' + esc(b.motivo) + '</div>' : '') + '<div class="small muted">' + esc(b.ubicacion || '') + web + '</div>' +
-    (b.telefono ? '<a class="lltel" href="tel:' + esc(String(b.telefono).replace(/\s/g, '')) + '">' + icon('phone', 's') + esc(b.telefono) + '</a>' : '');
+    (b.telefono ? '<a class="lltel" href="tel:' + esc(telLlama(b.telefono)) + '">' + icon('phone', 's') + esc(b.telefono) + '</a>' : '');
 }
 function llGuion(b, abierto) {
   const g = String(b.texto || '').split(/\n+/).filter(Boolean).map(l => { const m = l.match(/^(Saludo|Pregunta|Propuesta|Cierre):\s*(.*)$/i); return m ? '<div><b>' + esc(m[1]) + '</b>' + esc(m[2]) + '</div>' : '<div>' + esc(l) + '</div>'; }).join('');
@@ -6181,7 +6197,7 @@ function cpCard(b) {
     '<label class="f">' + (sol ? 'Mensaje (se envía por el chat de su solicitud)' : 'Correo') + '</label><textarea class="in cptx" data-tx rows="8">' + esc(b.texto) + '</textarea>' +
     ((b.puntos || []).length ? '<div class="cppts"><small>Recuadro que verán en el correo</small>' + b.puntos.map(p => '<div>✓ ' + esc(p) + '</div>').join('') + (b.webUrl ? '<em>Botón «Ver cómo trabajamos» → ' + esc(b.webUrl.replace(/^https:\/\/www\./, '')) + '</em>' : '') + '</div>' : '') +
     (b.pdfOk ? '<label class="cppdf"><input type="checkbox" data-pdf' + (b.pdf === 'Sugerido' ? ' checked' : '') + '> <span>Adjuntar la presentación en PDF<small>' + esc(b.grupoNombre) + '</small></span></label>' : '') +
-    '<div class="actions">' + (b.telefono ? '<a class="btn ghost" href="tel:' + esc(String(b.telefono).replace(/\s/g, '')) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<button class="btn ghost" data-skip="' + esc(b.id) + '">Descartar</button>' + (sol || !SRV447() ? '' : '<button class="btn ghost" data-prog="' + esc(b.id) + '">🕘 Programar</button>') + '<button class="btn" data-send="' + esc(b.id) + '">' + icon('send', 's') + 'Enviar</button></div></div>';
+    '<div class="actions">' + (b.telefono ? '<a class="btn ghost" href="tel:' + esc(telLlama(b.telefono)) + '">' + icon('phone', 's') + 'Llamar</a>' : '') + '<button class="btn ghost" data-skip="' + esc(b.id) + '">Descartar</button>' + (sol || !SRV447() ? '' : '<button class="btn ghost" data-prog="' + esc(b.id) + '">🕘 Programar</button>') + '<button class="btn" data-send="' + esc(b.id) + '">' + icon('send', 's') + 'Enviar</button></div></div>';
 }
 
 /* ---------- Dinero ---------- */

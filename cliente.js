@@ -431,7 +431,7 @@ async function viewData() {
     (vehs.length ? '<label class="f">¿Para qué vehículo?<select class="in" id="vsel"><option value="">Otro vehículo</option>' + vehs.map(v => '<option value="' + esc(v.id) + '">' + esc([v.tipo, v.modelo, v.matricula].filter(Boolean).join(' · ')) + '</option>').join('') + '</select></label>' : '') +
     '<div id="vnew"><label class="f">Marca y modelo (opcional)<input class="in" id="modelo" placeholder="Adria Coral 670"></label>' +
     '<label class="f">Matrícula (opcional)<input class="in" id="vmat" placeholder="1234 ABC" style="text-transform:uppercase"></label><p class="small muted" style="margin-top:-4px">Si la pones, tu presupuesto, fotos y servicio quedan unidos a tu vehículo.</p></div>' +
-    '<label class="f">¿Tienes un vale regalo? (opcional)<div style="display:flex;gap:8px;margin-top:5px"><input class="in" id="vale" placeholder="VR2026001" style="margin:0;text-transform:uppercase" value="' + esc(LS.get('vale', '')) + '"><button type="button" class="btn sm ghost" id="valeb">Comprobar</button></div></label><div id="valei" class="small" style="color:var(--green)"></div>' +
+    '<label class="f">¿Tienes un vale regalo? (opcional)<div style="display:flex;gap:8px;margin-top:5px"><input class="in" id="vale" placeholder="EM-XXXX-XXXX" style="margin:0;text-transform:uppercase" value="' + esc(LS.get('vale', '')) + '"><button type="button" class="btn sm ghost" id="valeb">Comprobar</button></div></label><div id="valei" class="small" style="color:var(--green)"></div>' +
     (S.token ? '' : conocioSel()) +
     '<label class="f">¿Algo que debamos saber?<textarea class="in" id="notas" placeholder="Manchas, olor a humedad, pelo de perro…"></textarea></label>' +
     '<label class="ck"><input type="checkbox" id="priv"> <span>He leído y acepto la política de privacidad. Usamos tus datos solo para gestionar tu presupuesto y tus servicios.</span></label>' +
@@ -609,8 +609,20 @@ async function viewBonoUsar(id) {
   };
   draw();
 }
+/* v4.48.1b · Cuenta sin confirmar: el servidor le ha mandado un correo y hasta entonces no enseña sus datos (cMe → confirmar) */
+function confirmaHtml(me) {
+  return me.confirmar && !S.preview ? '<div class="card" style="display:flex;flex-direction:column;gap:8px"><b style="color:var(--navy);font-size:16px">📩 Confirma tu correo para ver lo tuyo</b><p class="small muted" style="margin:0">Te hemos mandado un correo a <b>' + esc(me.cuenta.email) + '</b>. Ábrelo, pulsa el botón y escribe tu contraseña (puede ser la misma). Así tus limpiezas, facturas y vales solo los ves tú. Solo se hace una vez.</p><button class="btn sm ghost" id="cfmas">No me llega: enviármelo otra vez</button></div>' : '';
+}
+function confirmaBind(me) {
+  const b = $('#cfmas');
+  if (b) b.onclick = async () => {
+    busy(b, true);
+    try { await api('pForgot', { email: me.cuenta.email }); busy(b, false); b.textContent = 'Enviado. Mira también en spam'; b.disabled = true; }
+    catch (e) { busy(b, false); toast(e.message, true); }
+  };
+}
 function viewInvite(m) {
-  APP.innerHTML = top('Crea tu contraseña', 'Área de clientes', '') + '<div class="pad"><div class="card" style="display:flex;flex-direction:column;gap:10px"><p class="small muted" style="margin:0">Te han dado acceso al área de clientes de Efecto Mariposa. Elige una contraseña (mínimo 8 caracteres) y entrarás siempre con tu correo y esa contraseña.</p>' +
+  APP.innerHTML = top('Crea tu contraseña', 'Área de clientes', '') + '<div class="pad"><div class="card" style="display:flex;flex-direction:column;gap:10px"><p class="small muted" style="margin:0">Elige la contraseña con la que vas a entrar en tu área de Efecto Mariposa (mínimo 8 caracteres). Si ya tenías una, puedes poner la misma.</p>' +
     '<label class="f">Contraseña nueva<input class="in" type="password" id="ip" autocomplete="new-password"></label><label class="f">Repítela<input class="in" type="password" id="ip2" autocomplete="new-password"></label><button class="btn" id="igo">Guardar y entrar</button></div></div>';
   $('#igo').onclick = async () => {
     const b = $('#igo'), p = $('#ip').value;
@@ -736,7 +748,7 @@ async function viewArea(tab, cached) {
     h = '<section class="wsum"><small>Tu monedero</small><div class="big">' + (nAct ? libresT + ' limpieza' + (libresT === 1 ? '' : 's') + ' libre' + (libresT === 1 ? '' : 's') : saldoV ? eur(saldoV) : 'Sin bonos activos') + '</div><span>' + [nAct ? nAct + ' bono' + (nAct > 1 ? 's' : '') + ' activo' + (nAct > 1 ? 's' : '') : '', saldoV ? eur(saldoV) + ' en vales regalo' : ''].filter(Boolean).join(' · ') + (nAct || saldoV ? '' : 'Ahorra hasta un 12 % con un bono') + '</span>' + veh(VK(bonos[0] && ((bonos[0].comp && bonos[0].comp.vehiculo) || bonos[0].nombre)) || 'autocaravana', 'wsv') + '<button class="btn sm" id="tobcalc">' + ico('plus', 16) + ' Comprar un bono</button></section>' +
       bonos.map(bonoCard).join('') +
       gifts.map(m => '<div class="wcard gift' + (m.estado === 'Usado' || m.estado === 'Caducado' ? ' off' : '') + '"><div class="wtop"><span>🎁 VALE REGALO</span><span class="wst">' + esc(m.estado === 'Asignado' ? 'Tuyo' : m.estado) + '</span></div><div class="wamt">' + eur(m.saldo) + '</div><div class="wcode">' + esc(m.codigo) + '</div><div class="wsub">' + (m.de ? 'De ' + esc(m.de) + ' · ' : '') + 'de ' + eur(m.inicial) + (m.caduca ? ' · válido hasta el ' + fd(m.caduca) : '') + '</div>' + (m.estado === 'Usado' ? '<div class="stamp">USADO</div>' : '') + '</div>').join('') +
-      '<div class="card"><b style="color:var(--navy)">¿Tienes un vale regalo?</b><p class="small muted" style="margin-top:2px">Guárdalo aquí para no perderlo. Se descuenta del total cuando pidas tu servicio.</p><div style="display:flex;gap:8px;margin-top:8px"><input class="in" id="gc" placeholder="VR2026001" style="margin:0;text-transform:uppercase"><button class="btn sm" id="gcb">Añadir</button></div></div>' +
+      '<div class="card"><b style="color:var(--navy)">¿Tienes un vale regalo?</b><p class="small muted" style="margin-top:2px">Guárdalo aquí para no perderlo. Se descuenta del total cuando pidas tu servicio.</p><div style="display:flex;gap:8px;margin-top:8px"><input class="in" id="gc" placeholder="EM-XXXX-XXXX" style="margin:0;text-transform:uppercase"><button class="btn sm" id="gcb">Añadir</button></div></div>' +
       '<div class="card" id="bcalc"><b style="color:var(--navy);font-size:16px">Calcula tu bono</b><p class="small muted" style="margin:3px 0 8px">Varias limpiezas al año para tu vehículo, con descuento. Pagas el 50 % para activarlo y el resto poco a poco en cada visita.</p>' +
       '<div class="seg">' + [['auto', 'Autocaravana / camper'], ['coche', 'Coche']].map(x => '<button data-bt="' + x[0] + '" class="' + (BQ.tipo === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>' +
       (BQ.tipo === 'coche' ? '<label class="f">Tamaño del coche<select class="in" id="bcv">' + CARS.map((c, i) => '<option value="' + i + '"' + (i === BQ.cv ? ' selected' : '') + '>' + c[0] + '</option>').join('') + '</select></label>' :
@@ -766,7 +778,8 @@ async function viewArea(tab, cached) {
   if (tab === 'inicio') h = h.replace('<div id="cxa"></div>', '<div id="cxa"></div>' + todoAMano(me));
   if (tab === 'monedero') h = '<div id="invx">' + (S.inv ? invitaHtml(S.inv) : '') + '</div>' + h;
   if (tab === 'cuenta') h = perfilTop(me) + h;
-  APP.innerHTML = top(saludo(me), subArea(me), null) + '<div class="pad">' + (S.preview ? '<p class="note warn">👁️ Estás viendo el área tal como la ve este cliente. No se puede cambiar nada.</p>' : '') + h + '</div><nav class="bnav">' + navHtml(TABS, tab) + '</nav>';
+  APP.innerHTML = top(saludo(me), subArea(me), null) + '<div class="pad">' + (S.preview ? '<p class="note warn">👁️ Estás viendo el área tal como la ve este cliente. No se puede cambiar nada.</p>' : '') + confirmaHtml(me) + h + '</div><nav class="bnav">' + navHtml(TABS, tab) + '</nav>';
+  confirmaBind(me);
   $$('[data-tab]').forEach(b => b.onclick = () => { window.scrollTo(0, 0); viewArea(b.dataset.tab); });
   $$('[data-gotab]').forEach(a => a.onclick = e => { e.preventDefault(); window.scrollTo(0, 0); viewArea(a.dataset.gotab, true); });
   $$('[data-docf]').forEach(b => b.onclick = () => { DOCF = b.dataset.docf; viewArea('docs', true); });
@@ -832,7 +845,8 @@ async function viewBiz(me, tab) {
       '<button class="btn sm" id="dsv">Guardar mis datos</button></div>' +
       '<div class="card" style="display:flex;flex-direction:column;gap:10px"><details><summary>Cambiar contraseña</summary><label class="f" style="margin-top:8px">Actual<input class="in" type="password" id="pa"></label><label class="f" style="margin-top:8px">Nueva<input class="in" type="password" id="pn" autocomplete="new-password"></label><button class="btn sm" id="pwb" style="margin-top:8px">Guardar</button></details><button class="btn ghost" id="out">Cerrar sesión</button></div><p class="small muted center">¿Dudas? Llámanos al <a href="tel:614065526">614 065 526</a></p>';
   }
-  APP.innerHTML = top(saludo(me), subArea(me), null) + '<div class="pad">' + (TABS.length > 1 ? '<div class="seg">' + TABS.map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' : '') + '<div id="bizb">' + h + '</div></div>';
+  APP.innerHTML = top(saludo(me), subArea(me), null) + '<div class="pad">' + confirmaHtml(me) + (TABS.length > 1 ? '<div class="seg">' + TABS.map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' : '') + '<div id="bizb">' + h + '</div></div>';
+  confirmaBind(me);
   $$('[data-tab]').forEach(b => b.onclick = () => viewArea(b.dataset.tab, true));
   if ($('#bflota')) $('#bflota').onclick = async () => { const b = $('#bflota'); if (S.preview) return toast('En la vista previa no se abre la flota.', true); busy(b, true); try { const r = await api('cPortal', {}); location.href = 'index.html' + r.url.slice(r.url.indexOf('#')); } catch (e) { busy(b, false); toast(e.message, true); } };
   if ($('#dsv')) $('#dsv').onclick = async () => { try { const r = await api('cSave', Object.assign({ nombre: $('#dn').value.trim(), email: $('#de').value.trim() }, $('#dt').value.trim() ? { telefono: $('#dt').value.trim() } : {})); S.cuenta = r.cuenta; LS.set('cuenta', r.cuenta); toast('Datos guardados'); S.me = null; viewArea('cuenta'); } catch (x) { toast(x.message, true); } };
