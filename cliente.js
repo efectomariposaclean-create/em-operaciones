@@ -333,7 +333,7 @@ function viewHome() {
 
 /* ---------------- Presupuesto en 1 minuto ---------------- */
 /* v4.36 · Precios claros */
-const PORQUE = ['<b>Horas reales de trabajo:</b> unas 4 h el estándar y una jornada el intensivo.', '<b>Maquinaria profesional:</b> inyección-extracción, generador de ozono, hidrolimpiadora y generador eléctrico propio.', '<b>Productos para cada material:</b> tejidos, metacrilato, siliconas y juntas.', '<b>Todo documentado:</b> fotos de antes y después, parte firmado y seguro de responsabilidad civil.', '<b>Vamos nosotros:</b> no mueves el vehículo ni pierdes el día.'];
+const PORQUE = ['<b>Horas reales de trabajo:</b> unas 4 h el estándar y una jornada el intensivo.', '<b>Maquinaria profesional:</b> inyección-extracción, generador de ozono, hidrolimpiadora y generador eléctrico propio.', '<b>Productos para cada material:</b> tejidos, metacrilato, siliconas y juntas.', '<b>Todo documentado:</b> fotos de antes y después y parte de trabajo firmado.', '<b>Vamos nosotros:</b> no mueves el vehículo ni pierdes el día.'];
 const PORQUE_HTML = '<details class="qi pq"><summary>¿Por qué este precio?</summary><ol>' + PORQUE.map(x => '<li>' + x + '</li>').join('') + '</ol></details>';
 function viewQuote() {
   const q = S.q || (S.q = defQ());
@@ -1008,7 +1008,7 @@ async function viewCamp(arg) {
   };
   draw(x);
 }
-const GUIA_WA = 'Te explico rápido: la limpieza estándar (unas 4 h) es la completa que necesita la mayoría: salón, cocina, baño, dormitorio, suelos, cristales por dentro y frigorífico. Si ha estado parada meses, tiene humedad u olores o la vas a vender, la intensiva es una puesta a punto de una jornada, con tapicerías, ozono y desmontaje de asientos. Vamos nosotros con maquinaria profesional, lo dejamos todo documentado con fotos y parte firmado, y tenemos seguro de responsabilidad civil. Calcula el precio exacto de tu vehículo aquí: efectomariposaclean.es/presupuesto.html';
+const GUIA_WA = 'Te explico rápido: la limpieza estándar (unas 4 h) es la completa que necesita la mayoría: salón, cocina, baño, dormitorio, suelos, cristales por dentro y frigorífico. Si ha estado parada meses, tiene humedad u olores o la vas a vender, la intensiva es una puesta a punto de una jornada, con tapicerías, ozono y desmontaje de asientos. Vamos nosotros con maquinaria profesional y lo dejamos todo documentado con fotos y parte firmado. Calcula el precio exacto de tu vehículo aquí: efectomariposaclean.es/presupuesto.html';
 function viewGuia() {
   const tier = (p, t, hi) => '<div' + (hi ? ' style="background:#e6f4ec;border:2px solid #1f7a55"' : '') + '><b>' + p + '</b><span class="small">' + t + '</span></div>';
   APP.innerHTML = top('Guía del colaborador', 'Programa de colaboradores', S.token ? 'area' : 'colabora') + '<div class="pad"><div class="card guia" style="position:relative;overflow:hidden">' +
